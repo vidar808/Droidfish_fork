@@ -7,7 +7,6 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
-import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "org.petero.droidfish.custom"
@@ -17,6 +16,7 @@ RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"
 def adb(*args, timeout=30, binary=False):
     serial = os.environ.get("QA_ANDROID_SERIAL", "")
     if not serial.startswith("emulator-"):
+        import pytest  # here, so run_instrumentation.py can import this module without pytest
         pytest.skip("QA_ANDROID_SERIAL must select a disposable emulator")
     return subprocess.run(["adb", "-s", serial, *args], capture_output=True,
                           text=not binary, timeout=timeout)
