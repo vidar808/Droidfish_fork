@@ -53,6 +53,19 @@ public class ChessBoardPlayListener implements View.OnTouchListener {
         this.cb = cb;
     }
 
+    /** Shared tap, keyboard and accessibility path, including promotion handling. */
+    boolean activateSquare(int sq) {
+        if (sq < 0 || sq >= 64 || !df.ctrl.humansTurn())
+            return false;
+        Move m = cb.mousePressed(sq);
+        if (m != null) {
+            df.setAutoMode(DroidFish.AutoMode.OFF);
+            df.ctrl.makeHumanMove(m, true);
+        }
+        df.setEgtbHints(cb.getSelectedSquare());
+        return true;
+    }
+
     @Override
     public boolean onTouch(View v, MotionEvent event) {
         int action = event.getActionMasked();
@@ -101,12 +114,7 @@ public class ChessBoardPlayListener implements View.OnTouchListener {
                             df.ctrl.makeHumanMove(m, false);
                         }
                     } else if (pendingClick && (sq == sq0)) {
-                        Move m = cb.mousePressed(sq);
-                        if (m != null) {
-                            df.setAutoMode(DroidFish.AutoMode.OFF);
-                            df.ctrl.makeHumanMove(m, true);
-                        }
-                        df.setEgtbHints(cb.getSelectedSquare());
+                        activateSquare(sq);
                     }
                 }
                 cb.setDragState(-1, 0, 0);

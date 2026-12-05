@@ -1137,6 +1137,7 @@ public class DroidFish extends AppCompatActivity
 
         ChessBoardPlayListener cbpListener = new ChessBoardPlayListener(this, cb);
         cb.setOnTouchListener(cbpListener);
+        cb.setSquareActivationListener(cbpListener::activateSquare);
 
         moveList.setOnLongClickListener(v -> {
             reShowDialog(MOVELIST_MENU_DIALOG);
@@ -4344,6 +4345,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void movePlayed(Position pos, Move move, boolean computerMove) {
+        cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);
         } else if (moveSoundEnabled && computerMove) {

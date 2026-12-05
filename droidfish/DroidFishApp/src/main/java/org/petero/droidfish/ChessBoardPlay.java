@@ -19,28 +19,215 @@
 package org.petero.droidfish;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
+import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.view.ChessBoard;
 
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.os.Bundle;
 import android.util.AttributeSet;
 import android.util.Pair;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Toast;
+
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.customview.widget.ExploreByTouchHelper;
 
 /** Chess board widget suitable for play mode. */
 public class ChessBoardPlay extends ChessBoard {
     private PGNOptions pgnOptions = null;
     boolean oneTouchMoves;
+    private final BoardAccessibility accessibility;
+    private final Paint keyboardFocusPaint = new Paint();
+    private SquareActivationListener squareActivationListener;
+
+    interface SquareActivationListener {
+        boolean activate(int square);
+    }
 
     public ChessBoardPlay(Context context, AttributeSet attrs) {
         super(context, attrs);
         oneTouchMoves = false;
+        accessibility = new BoardAccessibility();
+        ViewCompat.setAccessibilityDelegate(this, accessibility);
+        keyboardFocusPaint.setStyle(Paint.Style.STROKE);
+        keyboardFocusPaint.setColor(Color.CYAN);
+    }
+
+    void setSquareActivationListener(SquareActivationListener listener) {
+        squareActivationListener = listener;
+        accessibility.invalidateRoot();
+    }
+
+    @Override protected void onBoardStateChanged() {
+        // The base constructor can call this before the helper exists.
+        if (accessibility != null)
+            accessibility.invalidateRoot();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        computeOrigin(w, h);
+        onBoardStateChanged();
+    }
+
+    @Override public boolean dispatchHoverEvent(MotionEvent event) {
+        return accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers()) {
+            int square = accessibility.getKeyboardFocusedVirtualViewId();
+            if (square >= 0) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                    return activateAccessibleSquare(square);
+                return true;
+            }
+        }
+        return accessibility.dispatchKeyEvent(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override protected void onFocusChanged(boolean gainFocus, int direction, Rect previous) {
+        super.onFocusChanged(gainFocus, direction, previous);
+        if (accessibility != null)
+            accessibility.onFocusChanged(gainFocus, direction, previous);
+    }
+
+    private boolean activateAccessibleSquare(int square) {
+        if (!isEnabled() || squareActivationListener == null ||
+                !squareActivationListener.activate(square))
+            return false;
+        accessibility.invalidateRoot();
+        accessibility.sendEventForVirtualView(square, AccessibilityEvent.TYPE_VIEW_CLICKED);
+        if (userSelectedSquare && selectedSquare >= 0)
+            announceForAccessibility(accessibility.description(selectedSquare));
+        return true;
+    }
+
+    private String pieceDescription(int piece) {
+        if (piece == Piece.EMPTY)
+            return getContext().getString(R.string.board_empty);
+        int name;
+        switch (Piece.makeWhite(piece)) {
+        case Piece.WKING: name = R.string.board_king; break;
+        case Piece.WQUEEN: name = R.string.board_queen; break;
+        case Piece.WROOK: name = R.string.board_rook; break;
+        case Piece.WBISHOP: name = R.string.board_bishop; break;
+        case Piece.WKNIGHT: name = R.string.board_knight; break;
+        default: name = R.string.board_pawn; break;
+        }
+        return getContext().getString(R.string.board_piece,
+                getContext().getString(Piece.isWhite(piece) ? R.string.white : R.string.black),
+                getContext().getString(name));
+    }
+
+    /** Results go to the user's accessibility service, including captures and mate. */
+    void announceMove(Position before, Move move) {
+        AccessibilityManager manager = (AccessibilityManager)getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (manager == null || !manager.isEnabled() || move == null || move.from == move.to)
+            return;
+        String result = getContext().getString(R.string.board_move,
+                pieceDescription(before.getPiece(move.from)),
+                TextIO.squareToString(move.from), TextIO.squareToString(move.to));
+        boolean capture = before.getPiece(move.to) != Piece.EMPTY ||
+                (Piece.makeWhite(before.getPiece(move.from)) == Piece.WPAWN &&
+                        Position.getX(move.from) != Position.getX(move.to));
+        if (capture)
+            result += ", " + getContext().getString(R.string.board_capture);
+        if (move.promoteTo != Piece.EMPTY)
+            result += ", " + getContext().getString(R.string.board_promotion,
+                    pieceDescription(move.promoteTo));
+        String san = TextIO.moveToString(before, move, false, false);
+        if (san.endsWith("#"))
+            result += ", " + getContext().getString(R.string.board_checkmate);
+        else if (san.endsWith("+"))
+            result += ", " + getContext().getString(R.string.board_check);
+        announceForAccessibility(result);
+    }
+
+    /** Stable logical square IDs; screen bounds and traversal follow the displayed board. */
+    private final class BoardAccessibility extends ExploreByTouchHelper {
+        private long cachedPosition;
+        private int cachedSelection = -2;
+        private long legalDestinations;
+
+        BoardAccessibility() { super(ChessBoardPlay.this); }
+
+        @Override protected int getVirtualViewAt(float x, float y) {
+            if (sqSize <= 0)
+                return INVALID_ID;
+            XYCoord xy = pixToSq((int)x, (int)y);
+            return xy.x >= 0 && xy.x < 8 && xy.y >= 0 && xy.y < 8
+                    ? Position.getSquare(xy.x, xy.y) : INVALID_ID;
+        }
+
+        @Override protected void getVisibleVirtualViews(List<Integer> ids) {
+            if (sqSize <= 0)
+                return;
+            for (int row = 0; row < 8; row++)
+                for (int col = 0; col < 8; col++)
+                    ids.add(Position.getSquare(flipped ? 7 - col : col,
+                            flipped ? row : 7 - row));
+        }
+
+        private long destinations() {
+            int selection = userSelectedSquare ? selectedSquare : -1;
+            long hash = pos.zobristHash();
+            if (selection != cachedSelection || hash != cachedPosition) {
+                cachedPosition = hash;
+                cachedSelection = selection;
+                legalDestinations = 0;
+                if (selection >= 0)
+                    for (Move m : new MoveGen().legalMoves(pos))
+                        if (m.from == selection)
+                            legalDestinations |= 1L << m.to;
+            }
+            return legalDestinations;
+        }
+
+        String description(int square) {
+            String result = TextIO.squareToString(square) + ", " + pieceDescription(pos.getPiece(square));
+            if (userSelectedSquare && selectedSquare == square)
+                result += ", " + getContext().getString(R.string.board_selected);
+            if ((destinations() & (1L << square)) != 0)
+                result += ", " + getContext().getString(R.string.board_legal_destination);
+            return result;
+        }
+
+        @Override protected void onPopulateNodeForVirtualView(int id, AccessibilityNodeInfoCompat node) {
+            node.setContentDescription(description(id));
+            node.setClassName("android.widget.Button");
+            node.setSelected(userSelectedSquare && selectedSquare == id);
+            node.setClickable(squareActivationListener != null);
+            node.setEnabled(isEnabled());
+            if (squareActivationListener != null)
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+            XYCoord p = sqToPix(Position.getX(id), Position.getY(id));
+            node.setBoundsInParent(new Rect(p.x, p.y, p.x + sqSize, p.y + sqSize));
+        }
+
+        @Override protected boolean onPerformActionForVirtualView(int id, int action, Bundle args) {
+            return id >= 0 && id < 64 && action == AccessibilityNodeInfoCompat.ACTION_CLICK &&
+                    activateAccessibleSquare(id);
+        }
+
+        @Override protected void onVirtualViewKeyboardFocusChanged(int id, boolean focused) {
+            invalidate();
+        }
     }
 
     public void setPgnOptions(PGNOptions pgnOptions) {
@@ -91,6 +278,14 @@ public class ChessBoardPlay extends ChessBoard {
 
     @Override
     protected void drawExtraSquares(Canvas canvas) {
+        int square = accessibility.getKeyboardFocusedVirtualViewId();
+        if (isFocused() && square >= 0) {
+            XYCoord p = sqToPix(Position.getX(square), Position.getY(square));
+            float inset = Math.max(2, sqSize / 24f);
+            keyboardFocusPaint.setStrokeWidth(inset);
+            canvas.drawRect(p.x + inset, p.y + inset, p.x + sqSize - inset,
+                    p.y + sqSize - inset, keyboardFocusPaint);
+        }
     }
 
     public Move mousePressed(int sq) {
