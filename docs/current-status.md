@@ -22,7 +22,7 @@ The available automated scope passes. The verified integration is [`72438f9`](ht
 | Debug and release APKs (`inspect_apk.py --require-16k`, `inspect_release.py`) | 64-bit engines 16 KB-aligned; network stored uncompressed; per-ABI APKs carry only their ABI; Play bundle has all ABIs, no all-files permission, and keeps the network uncompressed. The debug-key-signed release APK installs and runs on API 36 without an extracted network copy. |
 | Visual check on API 36 | Main screen, settings, board editor and trainer (portrait and landscape) respect system bars. This check found and fixed missing theme colours when Android restores the editor or trainer directly. |
 
-GitHub CI (`android-emulator.yml`) passes on API 30, 36 and the 16 KB image; the APK and release workflows pass.
+GitHub CI (`android-emulator.yml`, run 47512999385) passes on API 21, 30, 36 and the 16 KB image; the APK and release workflows pass.
 
 Known intermittent results: `MateAnalysisDisplayTest` failed in 2 of about 10 local full runs on API 21 and once in CI on the 16 KB image. The engine's last line of a search (same search id) does not reach the screen, which stays one depth behind. The test now records a timeline and the throttle state on failure. `GameplayConfigurationTest.blackSettingsClockAppliedByActualController` failed once on API 21. Physical ARM devices, signed release upgrades and Play delivery remain to be qualified ([issue #3](https://github.com/vidar808/Droidfish_fork/issues/3)).
 
