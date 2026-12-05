@@ -981,7 +981,11 @@ class cEngine {
     std::thread mWorker;
     void StartThinkThread(POS *p) {
         mDpCompleted = 0;
-        mWorker = std::thread([&] { Think(p); });
+        // DroidFish: capture p by value. [&] captured the parameter by
+        // reference; the thread then read it after this function had
+        // returned (stack-use-after-return), giving a garbage position
+        // pointer and a SIGSEGV in the search thread.
+        mWorker = std::thread([this, p] { Think(p); });
     }
 
     ~cEngine() { WaitThinkThread(); };  // should fix crash on windows on console closing

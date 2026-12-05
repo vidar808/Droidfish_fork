@@ -33,10 +33,11 @@ uint64_t perft(int depth, Position &position, bool first,
 
   if (depth <= 1) {
     std::array<Move, ListSize> list;
-    int nmoves = movegen(position, list, checkers, Generate::GenAll);
+    int nmoves =
+        movegen_dispatch<Generate::GenAll>(position, list.data(), checkers);
 
     for (int i = 0; i < nmoves; i++) {
-      total_nodes += is_legal(position, list[i]);
+      total_nodes += is_legal_fast_unchecked(position, list[i]);
     }
 
     return total_nodes;
@@ -50,7 +51,7 @@ uint64_t perft(int depth, Position &position, bool first,
                                false)) // Loop through all of the moves,
                                        // skipping illegal ones.
   {
-    if (!is_legal(position, move)) {
+    if (!is_legal_fast_unchecked(position, move)) {
       continue;
     }
     Position new_position = position;
@@ -145,11 +146,10 @@ void bench(Position &position, ThreadInfo &thread_info) {
 Move uci_to_internal(const Position &position, std::string uci) {
   // Converts a uci move into an internal move.
   std::array<Move, ListSize> list;
-  int nmoves =
-      movegen(position, list,
-              attacks_square(position, get_king_pos(position, position.color),
-                             position.color ^ 1),
-              Generate::GenAll);
+  int nmoves = movegen_dispatch<Generate::GenAll>(
+      position, list.data(),
+      attacks_square(position, get_king_pos(position, position.color),
+                     position.color ^ 1));
 
   for (int i = 0; i < nmoves; i++) {
     if (internal_to_uci(position, list[i]) == uci)
@@ -204,14 +204,16 @@ void uci(ThreadInfo &thread_info, Position &position) {
     }
 
     else if (command == "uci") {
-      printf("id name Patricia 5.0\n"
+      printf("id name Patricia 5.1\n"
              "id author Adam Kulju\n"
              "option name Hash type spin default 32 min 1 max 131072\n"
              "option name Threads type spin default 1 min 1 max 1024\n"
              "option name SyzygyPath type string default null\n"
              "option name MultiPV type spin default 1 min 1 max 255\n"
              "option name Skill_Level type spin default 21 min 1 max 21\n"
-             "option name UCI_Chess960 type check default false\n");
+             "option name Move_Overhead type spin default 50 min 0 max 5000\n"
+             "option name UCI_Chess960 type check default false\n"
+             "option name XtremeEAS type check default false\n");
 
       /*for (auto &param : params) {
         std::cout << "option name " << param.name << " type spin default "
@@ -237,7 +239,23 @@ void uci(ThreadInfo &thread_info, Position &position) {
       input_stream >> name;
       input_stream >> command;
 
-      if (name == "UCI_LimitStrength" || name == "UCI_Chess960") {
+      if (name == "XtremeEAS") {
+        std::string value;
+        input_stream >> value;
+        thread_data.xtreme_eas = (value == "true");
+        continue;
+      }
+
+      // DroidFish: UCI_LimitStrength is not supported by Patricia (it uses
+      // Skill_Level). Upstream handled it together with UCI_Chess960, so
+      // "setoption name UCI_LimitStrength value true" switched on Chess960.
+      if (name == "UCI_LimitStrength") {
+        std::string value;
+        input_stream >> value;
+        continue;
+      }
+
+      if (name == "UCI_Chess960") {
         std::string value;
         input_stream >> value;
         if (value == "true") {
@@ -301,8 +319,8 @@ void uci(ThreadInfo &thread_info, Position &position) {
       else if (name == "Skill_Level") {
         if (value == 21) {
           thread_info.is_human = false;
-        } 
-        
+        }
+
         else {
           thread_info.is_human = true;
           int to_elo = skill_levels[value - 1];
@@ -314,10 +332,14 @@ void uci(ThreadInfo &thread_info, Position &position) {
         thread_info.multipv = value;
       }
 
+      else if (name == "Move_Overhead") {
+        thread_data.move_overhead = value;
+      }
+
       else {
         for (auto &param : params) {
           if (name == param.name) {
-            param.value = value;
+            *param.value = value;
             if (name == "LMRBase" || name == "LMRRatio") {
               init_LMR();
             }
@@ -423,7 +445,7 @@ void uci(ThreadInfo &thread_info, Position &position) {
         } else if (token == "movetime") {
           int time;
           input_stream >> time;
-          thread_info.max_time = time;
+          thread_info.max_time = std::max(2, time - thread_data.move_overhead);
           thread_info.opt_time = INT32_MAX / 2;
           goto run;
         }
@@ -431,7 +453,7 @@ void uci(ThreadInfo &thread_info, Position &position) {
 
       // Calculate time allotted to search
 
-      time = std::max(2, time - 50);
+      time = std::max(2, time - thread_data.move_overhead);
       thread_info.max_time = time * 8 / 10;
       thread_info.opt_time = (time / 20 + increment) * 6 / 10;
 
