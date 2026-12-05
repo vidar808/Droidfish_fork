@@ -1,3 +1,13 @@
 {"a": "rodent@1600", "b": "stockfish@1600", "tc": "10+0.1", "wins": 15, "draws": 13, "losses": 32, "elo": -101.2, "low": -188.8, "high": -24.8, "openings_seed": 1}
 {"a": "rodent@2200", "b": "stockfish@2200", "tc": "10+0.1", "wins": 18, "draws": 23, "losses": 19, "elo": -5.8, "low": -76.0, "high": 63.9, "openings_seed": 1}
 {"a": "patricia@skill=10", "b": "stockfish@2000", "tc": "10+0.1", "wins": 6, "draws": 6, "losses": 48, "elo": -301.3, "low": -452.1, "high": -208.9, "openings_seed": 1}
+{"a": "rodent@1400", "b": "stockfish@1400", "tc": "10+0.1", "wins": 62, "draws": 11, "losses": 25, "elo": 138.0, "low": 72.8, "high": 214.1, "openings_seed": 2}
+{"a": "rodent@1600", "b": "stockfish@1600", "tc": "10+0.1", "wins": 31, "draws": 22, "losses": 45, "elo": -50.0, "low": -113.3, "high": 10.1, "openings_seed": 2}
+{"a": "rodent@1900", "b": "stockfish@1900", "tc": "10+0.1", "wins": 30, "draws": 22, "losses": 46, "elo": -57.2, "low": -120.9, "high": 2.8, "openings_seed": 2}
+{"a": "rodent@2200", "b": "stockfish@2200", "tc": "10+0.1", "wins": 44, "draws": 32, "losses": 22, "elo": 79.3, "low": 23.7, "high": 139.3, "openings_seed": 2}
+{"a": "rodent@2600", "b": "stockfish@2600", "tc": "10+0.1", "wins": 57, "draws": 26, "losses": 15, "elo": 159.2, "low": 100.6, "high": 227.8, "openings_seed": 2}
+{"a": "rodent-tal@2200", "b": "stockfish@2200", "tc": "10+0.1", "wins": 39, "draws": 35, "losses": 24, "elo": 53.6, "low": -1.0, "high": 110.9, "openings_seed": 2}
+{"a": "rodent-petrosian@2200", "b": "stockfish@2200", "tc": "10+0.1", "wins": 37, "draws": 32, "losses": 29, "elo": 28.4, "low": -27.9, "high": 86.3, "openings_seed": 2}
+{"a": "patricia@skill=5", "b": "stockfish@1500", "tc": "10+0.1", "wins": 31, "draws": 5, "losses": 62, "elo": -113.8, "low": -190.3, "high": -46.8, "openings_seed": 2}
+{"a": "patricia@skill=10", "b": "stockfish@1700", "tc": "10+0.1", "wins": 39, "draws": 8, "losses": 51, "elo": -42.8, "low": -111.6, "high": 22.9, "openings_seed": 2}
+{"a": "patricia@skill=15", "b": "stockfish@2200", "tc": "10+0.1", "wins": 47, "draws": 16, "losses": 35, "elo": 42.8, "low": -19.8, "high": 108.3, "openings_seed": 2}

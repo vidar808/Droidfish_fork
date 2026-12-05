@@ -10,6 +10,18 @@
     "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
     "options": {"Threads": 1, "Hash": 16, "UseBook": false}
   },
+  "rodent-tal": {
+    "path": "bin/rodent4",
+    "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
+    "options": {"Threads": 1, "Hash": 16, "UseBook": false, "PersonalityFile": "tal.txt"},
+    "env": {"RODENT4PERSONALITIES": "@repo/droidfish/DroidFishApp/src/main/assets/rodent/personalities"}
+  },
+  "rodent-petrosian": {
+    "path": "bin/rodent4",
+    "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
+    "options": {"Threads": 1, "Hash": 16, "UseBook": false, "PersonalityFile": "petrosian.txt"},
+    "env": {"RODENT4PERSONALITIES": "@repo/droidfish/DroidFishApp/src/main/assets/rodent/personalities"}
+  },
   "patricia": {
     "path": "bin/patricia",
     "uci_options": ["Skill_Level"],

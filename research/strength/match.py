@@ -10,13 +10,16 @@ confidence interval, and writes every game to a PGN file.
       --pair "rodent@1600" "stockfish@1600" --games 60 --tc 10+0.1 --concurrency 8
 
 An engine spec is NAME@ELO (UCI_LimitStrength + UCI_Elo), NAME@skill=N (Patricia
-Skill_Level), or NAME (full strength). NAME refers to engines.json.
+Skill_Level), or NAME (full strength). NAME refers to engines.json, whose
+entries give the binary, fixed UCI options and optional environment variables
+("@repo/..." values are paths in this repository).
 """
 import argparse
 import concurrent.futures as cf
 import json
 import math
 from pathlib import Path
+import os
 import random
 import sqlite3
 import sys
@@ -77,7 +80,8 @@ def parse_spec(spec, engines):
     path = base["path"]
     if not Path(path).is_absolute():
         path = str((HERE / path).resolve())
-    return dict(label=spec, path=path, options=options)
+    env = {k: resolve(v) for k, v in base.get("env", {}).items()}
+    return dict(label=spec, path=path, options=options, env=env)
 
 
 def resolve(value):
@@ -93,7 +97,8 @@ def play_game(white, black, opening, limit, index):
     engines = {}
     try:
         for color, spec in ((chess.WHITE, white), (chess.BLACK, black)):
-            e = chess.engine.SimpleEngine.popen_uci(spec["path"], timeout=30)
+            env = dict(os.environ, **spec["env"]) if spec.get("env") else None
+            e = chess.engine.SimpleEngine.popen_uci(spec["path"], timeout=30, env=env)
             e.configure({k: resolve(v) for k, v in spec["options"].items()
                          if k in e.options and not e.options[k].is_managed()})
             engines[color] = e
