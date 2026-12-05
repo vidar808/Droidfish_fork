@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,13 +37,30 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
                                                  text=True, timeout=timeout)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
+    # sys.boot_completed is set before the package manager and storage work; an
+    # install right after it fails with "Failure [0]" on Android 5 (seen in CI).
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        try:
+            pm = adb("shell", "pm", "path", "android", timeout=20).stdout
+            storage = adb("shell", "test -w /sdcard/ && echo ok", timeout=10).stdout
+            if "package:" in pm and "ok" in storage:
+                break
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(3)
     api = int(adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() or 0)
     for path in (apk, test_apk):
         # Runtime permissions must be granted at install: a grant to the running test
         # process does not give it write access to shared storage on Android 6-10.
         # Android 5 has no runtime permissions and rejects "-g".
-        p = adb("install", "-r", "-t", *(["-g"] if api >= 23 else []), str(path), timeout=300)
-        if p.returncode or "Success" not in p.stdout:
+        for attempt in range(4):
+            p = adb("install", "-r", "-t", *(["-g"] if api >= 23 else []), str(path), timeout=300)
+            if p.returncode == 0 and "Success" in p.stdout:
+                break
+            log(f"{serial}: install {Path(path).name} attempt {attempt + 1} failed: {p.stdout.strip()[-200:]}")
+            time.sleep(10)
+        else:
             raise RuntimeError(f"{serial}: install {path} failed: {p.stdout}{p.stderr}")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
