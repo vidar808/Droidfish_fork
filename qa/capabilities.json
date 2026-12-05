@@ -22,7 +22,8 @@
       "android-core",
       "android-gameplay-configuration",
       "android-remote-gameplay",
-      "android-local-engines"
+      "android-local-engines",
+      "android-ui"
     ],
     "full": [
       "qa-runner",
@@ -39,7 +40,8 @@
       "android-core",
       "android-gameplay-configuration",
       "android-remote-gameplay",
-      "android-local-engines"
+      "android-local-engines",
+      "android-ui"
     ]
   },
   "suites": [
@@ -488,6 +490,72 @@
         "cache_dir={result}/cache/android-configuration",
         "--junitxml={result}/android-gameplay-configuration.xml"
       ]
+    },
+    {
+      "id": "android-ui",
+      "description": "Square accessibility, keyboard moves, completed animation and final mate PV on screen",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 240,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_ui.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-ui.device.xml",
+      "device_receipt": "android-ui.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_ui.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-ui",
+        "--junitxml={result}/android-ui.xml"
+      ]
+    },
+    {
+      "id": "android-talkback",
+      "description": "Opt-in actual TalkBack exploration and double-tap moves in both orientations",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 180,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_talkback.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-talkback.device.xml",
+      "device_receipt": "android-talkback.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_talkback.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-talkback",
+        "--junitxml={result}/android-talkback.xml"
+      ]
     }
   ],
   "capabilities": [
@@ -597,7 +665,7 @@
         "deployment-contract",
         "container-runtime"
       ],
-      "scope": "Context checks plus an actual fresh container search when Docker is available."
+      "scope": "Actual fresh container search, documented Compose restart and recreation, synthetic configuration and named-volume persistence when Docker/Compose are available."
     },
     {
       "name": "Standalone server installation and service template",
@@ -625,8 +693,10 @@
     },
     {
       "name": "Accessibility, themes and visual performance",
-      "suites": [],
-      "scope": "Not inferred from protocol/model passes; TalkBack, touch targets and frame/thermal measurements remain manual."
+      "suites": [
+        "android-ui"
+      ],
+      "scope": "64 square nodes, selected/legal destinations, keyboard moves in both orientations, terminal animation screenshot and final mate PV. Actual TalkBack has its own opt-in android-talkback suite. Font/theme/localization usability and physical-device frame/thermal budgets remain in issue #3."
     },
     {
       "name": "Process death, archive recovery and tablebases",

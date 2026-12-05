@@ -71,3 +71,22 @@ def test_recursive_glob_includes_direct_children():
     assert runner.SourceReference.matches("a/Direct.java", "a/**/*.java")
     assert runner.SourceReference.matches("a/b/Deep.java", "a/**/*.java")
     assert not runner.SourceReference.matches("a/b/Deep.java", "a/*.java")
+
+
+@pytest.mark.parametrize("smudged", [True, False])
+def test_lfs_reference_accepts_payload_and_rejects_unhydrated_pointer(repo, monkeypatch, smudged):
+    path, _ = repo
+    payload = b"real network data\x00" * 2048
+    oid = hashlib.sha256(payload).hexdigest()
+    pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {len(payload)}\n"
+    (path / "input.txt").write_text(pointer)
+    subprocess.run(["git", "-C", str(path), "add", "input.txt"], check=True)
+    subprocess.run(["git", "-C", str(path), "commit", "-qm", "LFS pointer fixture"], check=True)
+    sha = subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"], text=True).strip()
+    assert runner.SourceReference(path, sha).hash("input.txt") == oid
+    if smudged:
+        (path / "input.txt").write_bytes(payload)
+    monkeypatch.setattr(runner, "ROOT", path)
+    monkeypatch.setattr(runner, "CATALOG", path / "qa/capabilities.json")
+    assert runner.main(["--source-ref", sha, "--output", str(path / "results")]) == (0 if smudged else 1)
+    assert (path / "executed").exists() is smudged

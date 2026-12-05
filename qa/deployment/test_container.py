@@ -18,6 +18,17 @@ def docker(*args, timeout=30):
     return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
 
 
+def require_docker():
+    if not shutil.which("docker"):
+        pytest.skip("Docker executable unavailable")
+    try:
+        available = docker("info", "--format", "{{.ServerVersion}}", timeout=8)
+    except (subprocess.TimeoutExpired, OSError):
+        pytest.skip("Docker daemon unavailable")
+    if available.returncode:
+        pytest.skip("Docker daemon unavailable: " + available.stderr.strip()[:200])
+
+
 async def connect_when_ready(port, seconds):
     """Return a Client once the server completes the UCI handshake.
 
@@ -44,18 +55,11 @@ async def connect_when_ready(port, seconds):
 
 @pytest.mark.asyncio
 async def test_fresh_container_real_engine_search(tmp_path):
-    if not shutil.which("docker"):
-        pytest.skip("Docker executable unavailable")
-    try:
-        available = docker("info", "--format", "{{.ServerVersion}}", timeout=8)
-    except (subprocess.TimeoutExpired, OSError):
-        pytest.skip("Docker daemon unavailable")
-    if available.returncode:
-        pytest.skip("Docker daemon unavailable: " + available.stderr.strip()[:200])
+    require_docker()
     name = "droidfish-qa-" + uuid.uuid4().hex[:12]
     tag = name + ":test"
     config = json.loads((ROOT / "chess-uci-server/example_config.json").read_text())
-    config.update(host="0.0.0.0", enable_upnp=False, enable_mdns=False,
+    config.update(host="0.0.0.0", enable_upnp=False, enable_mdns=False, enable_tailscale=False,
                   enable_single_port=True, enable_tls=False, auth_method="none",
                   relay_server_url="", enable_trusted_sources=False, base_port=9998,
                   default_engine="Stockfish", engines={"Stockfish": {"path": "/usr/games/stockfish", "port": 9998}},
@@ -84,3 +88,87 @@ async def test_fresh_container_real_engine_search(tmp_path):
             await client.close()
         docker("rm", "-f", "-v", name)
         docker("image", "rm", tag)
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(540)
+async def test_compose_restart_and_recreation_preserve_config_and_data(tmp_path):
+    """Exercise the documented Compose service with isolated ports, volume and config."""
+    require_docker()
+    version = docker("compose", "version")
+    if version.returncode:
+        pytest.skip("Docker Compose plugin unavailable")
+    source = ROOT / "chess-uci-server/deploy/linux/docker-compose.yml"
+    resolved = docker("compose", "-f", str(source), "config", "--format", "json")
+    assert resolved.returncode == 0, resolved.stderr
+    documented = json.loads(resolved.stdout)
+    service = documented["services"]["chess-uci-server"]
+    assert service["restart"] == "unless-stopped"
+    assert any(v["target"] == "/app/data" and v["type"] == "volume" for v in service["volumes"])
+    name = "droidfish-compose-qa-" + uuid.uuid4().hex[:12]
+    config = json.loads((ROOT / "chess-uci-server/example_config.json").read_text())
+    config.update(enable_upnp=False, enable_mdns=False, enable_tailscale=False,
+                  enable_trusted_sources=False, enable_single_port=True, enable_tls=False,
+                  auth_method="none", relay_server_url="", base_port=9998,
+                  default_engine="Stockfish", engines={"Stockfish": {"path": "/usr/games/stockfish", "port": 9998}},
+                  base_log_dir="/app/data", connection_file_path="/app/data/connection.chessuci",
+                  custom_variables={"Hash": "16", "Threads": "1"})
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    service.pop("container_name", None)
+    service["image"] = name + ":test"
+    service["ports"] = [dict(target=9998, published="0", host_ip="127.0.0.1", protocol="tcp")]
+    service["volumes"].append(dict(type="bind", source=str(config_path), target="/app/config.json", read_only=True))
+    service.update(cpus=1, mem_limit="512m")
+    manifest = tmp_path / "compose.json"
+    manifest.write_text(json.dumps(dict(services={"chess-uci-server": service},
+                                        volumes={"chess-data": {"name": name + "-data"}})))
+
+    def compose(*args, timeout=40):
+        return docker("compose", "-p", name, "-f", str(manifest), *args, timeout=timeout)
+
+    async def search():
+        result = compose("port", "chess-uci-server", "9998")
+        assert result.returncode == 0, result.stderr
+        port = int(result.stdout.strip().rsplit(":", 1)[1])
+        client, error = await connect_when_ready(port, 60)
+        if client is None:
+            logs = compose("logs", "--no-color")
+            pytest.fail(f"Compose server never completed UCI handshake: {error!r}\n" + logs.stdout[-4000:])
+        try:
+            await client.ready()
+            assert len(await client.move(depth=2)) in (4, 5)
+        finally:
+            await client.close()
+
+    def retained_state():
+        # Only synthetic inputs; no host credentials, live services or volumes.
+        check = compose("exec", "-T", "chess-uci-server", "python", "-c",
+                        "import json,pathlib; "
+                        "assert pathlib.Path('/app/data/qa-marker').read_text() == 'retained'; "
+                        "c=json.loads(pathlib.Path('/app/config.json').read_text()); "
+                        "assert c['custom_variables'] == {'Hash':'16','Threads':'1'}; "
+                        "assert c['engines']['Stockfish']['path'] == '/usr/games/stockfish'")
+        assert check.returncode == 0, check.stderr
+
+    try:
+        started = compose("up", "-d", "--build", "chess-uci-server", timeout=360)
+        assert started.returncode == 0, started.stdout[-2000:] + started.stderr[-4000:]
+        await search()
+        marker = compose("exec", "-T", "chess-uci-server", "python", "-c",
+                         "from pathlib import Path; Path('/app/data/qa-marker').write_text('retained')")
+        assert marker.returncode == 0, marker.stderr
+        restarted = compose("restart", "chess-uci-server")
+        assert restarted.returncode == 0, restarted.stderr
+        retained_state()
+        await search()
+        stopped = compose("down")  # Retain the uniquely named data volume.
+        assert stopped.returncode == 0, stopped.stderr
+        recreated = compose("up", "-d", "chess-uci-server")
+        assert recreated.returncode == 0, recreated.stderr
+        retained_state()
+        await search()
+    finally:
+        cleaned = compose("down", "--volumes", "--remove-orphans")
+        docker("image", "rm", name + ":test")
+        assert cleaned.returncode == 0, cleaned.stderr

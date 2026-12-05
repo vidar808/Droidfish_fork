@@ -7,6 +7,7 @@ import hashlib
 import fnmatch
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -20,7 +21,7 @@ CATALOG = ROOT / "qa/capabilities.json"
 
 
 class SourceReference:
-    """Hash effective input bytes from an immutable Git tree, including symlinks."""
+    """Hash effective input bytes from a Git tree, including symlinks and LFS payloads."""
     def __init__(self, root, ref):
         self.root, self.cache = root, {}
         p = subprocess.run(["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
@@ -77,7 +78,20 @@ class SourceReference:
         if oid not in self.cache:
             proc = subprocess.Popen(["git", "cat-file", "blob", oid], cwd=self.root, stdout=subprocess.PIPE)
             try:
-                self.cache[oid] = hashlib.file_digest(proc.stdout, "sha256").hexdigest()
+                prefix = proc.stdout.read(1024)
+                pointer = re.fullmatch(
+                    rb"version https://git-lfs.github.com/spec/v1\n"
+                    rb"oid sha256:([0-9a-f]{64})\nsize (0|[1-9][0-9]*)\n", prefix)
+                if pointer:
+                    # Compare the smudged working file with the immutable object OID.
+                    # No LFS download or filter execution is needed. An unsmudged
+                    # pointer in the worktree will fail this payload comparison.
+                    self.cache[oid] = pointer[1].decode("ascii")
+                else:
+                    digest = hashlib.sha256(prefix)
+                    while chunk := proc.stdout.read(1024 * 1024):
+                        digest.update(chunk)
+                    self.cache[oid] = digest.hexdigest()
             finally:
                 proc.stdout.close()
                 if proc.wait():
