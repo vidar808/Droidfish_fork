@@ -57,6 +57,7 @@ import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
+import org.petero.droidfish.engine.NetworkEngineFiles;
 import org.petero.droidfish.engine.UCIOptions;
 import org.petero.droidfish.gamelogic.DroidChessController;
 import org.petero.droidfish.gamelogic.ChessParseError;
@@ -3068,21 +3069,6 @@ public class DroidFish extends AppCompatActivity
         return builder.create();
     }
 
-    private static boolean reservedEngineName(String name) {
-        return "stockfish".equals(name) ||
-               "rodent4".equals(name) ||
-               "patricia".equals(name) ||
-               name.endsWith(".ini") ||
-               name.endsWith(".json") ||
-               name.endsWith(".pb.gz") ||
-               name.endsWith(".bin") ||
-               name.endsWith(".dat") ||
-               name.endsWith(".log") ||
-               name.endsWith(".txt") ||
-               name.endsWith(".md") ||
-               name.endsWith(".nnue");
-    }
-
     private Dialog selectEngineDialog(final boolean abortOnCancel) {
         final ArrayList<String> items = new ArrayList<>();
         final ArrayList<String> ids = new ArrayList<>();
@@ -3112,7 +3098,7 @@ public class DroidFish extends AppCompatActivity
             }
 
             String[] fileNames = FileUtil.findFilesInDirectory(engineDir,
-                                                               fname -> !reservedEngineName(fname));
+                                                               fname -> !NetworkEngineFiles.reservedName(fname));
             for (String file : fileNames) {
                 ids.add(base + file);
                 items.add(file);
@@ -3887,50 +3873,25 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    /** The folder holding engine and network engine files. */
+    private static File engineFolder() {
+        return new File(FileUtil.storageRoot() + File.separator + engineDir);
+    }
+
     /** Return true if any network engine NETE files exist that have a
      *  selectedEngine (line 14) — i.e. actual engines, not server configs. */
     private boolean hasNetworkEngines() {
-        String sep = File.separator;
-        String base = FileUtil.storageRoot() + sep + engineDir + sep;
-        String[] fileNames = FileUtil.findFilesInDirectory(engineDir, filename -> {
-            if (reservedEngineName(filename))
-                return false;
-            if (!EngineUtil.isNetEngine(filename))
-                return false;
-            try {
-                String[] lines = FileUtil.readFile(base + filename);
-                return lines.length >= 14 && !lines[13].trim().isEmpty();
-            } catch (IOException e) {
-                return false;
-            }
-        });
-        return fileNames.length > 0;
+        return !NetworkEngineFiles.withSelectedEngine(engineFolder()).isEmpty();
     }
 
     /** Dialog to select a network engine for UCI option configuration.
      *  Only shows NETE files that have a selectedEngine (line 14),
      *  filtering out bare server configs (those belong in Configure Network Server). */
     private Dialog networkEngineUciDialog() {
-        String sep = File.separator;
-        String base = FileUtil.storageRoot() + sep + engineDir + sep;
-        String[] fileNames = FileUtil.findFilesInDirectory(engineDir, filename -> {
-            if (reservedEngineName(filename))
-                return false;
-            if (!EngineUtil.isNetEngine(filename))
-                return false;
-            try {
-                String[] lines = FileUtil.readFile(base + filename);
-                return lines.length >= 14 && !lines[13].trim().isEmpty();
-            } catch (IOException e) {
-                return false;
-            }
-        });
         final List<String> itemList = new ArrayList<>();
-        final List<String> idList = new ArrayList<>();
-        for (String fileName : fileNames) {
-            idList.add(base + fileName);
-            itemList.add(fileName);
-        }
+        final List<String> idList = NetworkEngineFiles.withSelectedEngine(engineFolder());
+        for (String path : idList)
+            itemList.add(new File(path).getName());
         final int numItems = itemList.size();
         final String[] items = itemList.toArray(new String[0]);
         final String[] ids = idList.toArray(new String[0]);
@@ -3978,33 +3939,11 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog networkEngineDialog() {
-        String[] fileNames = FileUtil.findFilesInDirectory(engineDir, filename -> {
-            if (reservedEngineName(filename))
-                return false;
-            return EngineUtil.isNetEngine(filename);
-        });
-        String sep = File.separator;
-        String base = FileUtil.storageRoot() + sep + engineDir + sep;
-
+        final File folder = engineFolder();
         // Group NETE files by server (host:port) so multi-engine imports
         // from the same server appear as a single entry.
-        java.util.LinkedHashMap<String, java.util.List<String>> serverGroups = new java.util.LinkedHashMap<>();
-        for (String fileName : fileNames) {
-            String path = base + fileName;
-            String serverKey = path; // default: unique per file
-            try {
-                String[] lines = FileUtil.readFile(path);
-                if (lines.length >= 3) {
-                    serverKey = lines[1].trim() + ":" + lines[2].trim();
-                }
-            } catch (IOException ignore) {}
-            java.util.List<String> group = serverGroups.get(serverKey);
-            if (group == null) {
-                group = new ArrayList<>();
-                serverGroups.put(serverKey, group);
-            }
-            group.add(path);
-        }
+        java.util.LinkedHashMap<String, java.util.List<String>> serverGroups =
+                NetworkEngineFiles.groupByServer(NetworkEngineFiles.all(folder));
 
         // Build dialog items: one entry per server, plus New + Setup Guide
         List<String> itemList = new ArrayList<>();
@@ -4043,8 +3982,8 @@ public class DroidFish extends AppCompatActivity
             if (item == setupGuideIdx) {
                 showNetworkEngineSetupGuide();
             } else if (item == setupGuideIdx - 1) {
-                String name = generateServerName();
-                String pathName = base + name;
+                String name = NetworkEngineFiles.uniqueServerName(folder);
+                String pathName = new File(folder, name).getPath();
                 networkEngineToConfig = pathName;
                 launchNetworkEngineConfig(pathName);
             } else {
@@ -4088,7 +4027,7 @@ public class DroidFish extends AppCompatActivity
             if (engineName.contains("/")) {
                 nameOk = false;
                 errMsg = R.string.slash_not_allowed;
-            } else if (reservedEngineName(engineName) || file.exists()) {
+            } else if (NetworkEngineFiles.reservedName(engineName) || file.exists()) {
                 nameOk = false;
                 errMsg = R.string.engine_name_in_use;
             }
@@ -4116,21 +4055,6 @@ public class DroidFish extends AppCompatActivity
         return dialog;
     }
 
-    /** Generate a unique server config name, e.g. "Network Server", "Network Server 2", etc. */
-    private String generateServerName() {
-        String sep = File.separator;
-        String baseDir = FileUtil.storageRoot() + sep + engineDir + sep;
-        String baseName = "Network Server";
-        if (!new File(baseDir + baseName).exists() && !reservedEngineName(baseName))
-            return baseName;
-        for (int i = 2; i < 100; i++) {
-            String name = baseName + " " + i;
-            if (!new File(baseDir + name).exists() && !reservedEngineName(name))
-                return name;
-        }
-        return baseName + " " + System.currentTimeMillis();
-    }
-
     /** Launch the NetworkEngineConfig Activity for the given config path. */
     private void launchNetworkEngineConfig(String configPath) {
         Intent intent = new Intent(this, NetworkEngineConfig.class);
@@ -4146,7 +4070,7 @@ public class DroidFish extends AppCompatActivity
             msg = msg.substring(msg.lastIndexOf('/')+1);
 
         // Find associated engine files sharing the same host:port
-        List<File> associated = findAssociatedNeteFiles(networkEngineToConfig);
+        List<File> associated = NetworkEngineFiles.associated(networkEngineToConfig);
         String displayMsg = getString(R.string.network_engine) + ": " + msg;
         if (!associated.isEmpty()) {
             displayMsg += "\n\n" + associated.size() + " associated engine(s) will also be removed.";
@@ -4189,45 +4113,6 @@ public class DroidFish extends AppCompatActivity
         });
         builder.setOnCancelListener(dialog -> reShowDialog(NETWORK_ENGINE_DIALOG));
         return builder.create();
-    }
-
-    /** Find all NETE files in the engine directory that share the same host:port
-     *  as the given config file (excluding that file itself). */
-    private List<File> findAssociatedNeteFiles(String configPath) {
-        List<File> matches = new ArrayList<>();
-        File configFile = new File(configPath);
-        File dir = configFile.getParentFile();
-        if (dir == null || !dir.isDirectory())
-            return matches;
-
-        String serverKey;
-        try {
-            String[] lines = FileUtil.readFile(configPath);
-            if (lines.length < 3) return matches;
-            serverKey = lines[1].trim() + ":" + lines[2].trim();
-        } catch (IOException e) {
-            return matches;
-        }
-
-        File[] files = dir.listFiles();
-        if (files == null) return matches;
-
-        for (File f : files) {
-            if (!f.isFile() || f.equals(configFile))
-                continue;
-            if (!EngineUtil.isNetEngine(f.getAbsolutePath()))
-                continue;
-            try {
-                String[] lines = FileUtil.readFile(f.getAbsolutePath());
-                if (lines.length >= 3) {
-                    String key = lines[1].trim() + ":" + lines[2].trim();
-                    if (key.equals(serverKey)) {
-                        matches.add(f);
-                    }
-                }
-            } catch (IOException ignore) {}
-        }
-        return matches;
     }
 
     /** Open a load/save file dialog. Uses OI file manager if available. */

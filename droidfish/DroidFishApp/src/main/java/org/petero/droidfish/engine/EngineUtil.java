@@ -19,10 +19,6 @@
 package org.petero.droidfish.engine;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 
 import com.kalab.chess.enginesupport.ChessEngine;
 
@@ -66,15 +62,7 @@ public class EngineUtil {
 
     /** Return true if file "engine" is a network engine. */
     public static boolean isNetEngine(String engine) {
-        boolean netEngine = false;
-        try (InputStream inStream = new FileInputStream(engine);
-             InputStreamReader inFile = new InputStreamReader(inStream)) {
-            char[] buf = new char[4];
-            if ((inFile.read(buf) == 4) && "NETE".equals(new String(buf)))
-                netEngine = true;
-        } catch (IOException ignore) {
-        }
-        return netEngine;
+        return NetworkEngineFiles.isNetworkEngine(engine);
     }
 
     public static final String openExchangeDir = "oex";
