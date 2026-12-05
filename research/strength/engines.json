@@ -1,0 +1,23 @@
+{
+  "stockfish": {
+    "path": "bin/stockfish",
+    "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
+    "options": {"Threads": 1, "Hash": 16,
+                "EvalFile": "@repo/droidfish/DroidFishApp/src/main/assets/nn-1a298aa575a0.nnue"}
+  },
+  "rodent": {
+    "path": "bin/rodent4",
+    "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
+    "options": {"Threads": 1, "Hash": 16, "UseBook": false}
+  },
+  "patricia": {
+    "path": "bin/patricia",
+    "uci_options": ["Skill_Level"],
+    "options": {"Threads": 1, "Hash": 16}
+  },
+  "stockfish16-host": {
+    "path": "/usr/games/stockfish",
+    "uci_options": ["UCI_LimitStrength", "UCI_Elo"],
+    "options": {"Threads": 1, "Hash": 16}
+  }
+}
