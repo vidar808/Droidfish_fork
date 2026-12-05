@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "org.petero.droidfish.custom"
-RUNNER = PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"
+RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"
 
 
 def adb(*args, timeout=30, binary=False):
@@ -25,9 +25,11 @@ def adb(*args, timeout=30, binary=False):
 def install():
     paths = [ROOT / "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
              ROOT / "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk"]
+    api = int(adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() or 0)
     for path in paths:
         assert path.is_file(), f"Build current app/test APK first: {path}"
-        p = adb("install", "-r", "-t", str(path), timeout=90)
+        # Grant runtime permissions at install (Android 5 rejects -g); see run_instrumentation.py.
+        p = adb("install", "-r", "-t", *(["-g"] if api >= 23 else []), str(path), timeout=90)
         assert p.returncode == 0 and "Success" in p.stdout, p.stdout + p.stderr
     # These tests create no real user state; only the selected disposable emulator.
     p = adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")

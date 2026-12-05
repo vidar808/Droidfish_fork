@@ -42,6 +42,52 @@ Select a bounded subset with repeated `--suite`. Android child suites require a 
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-core --device emulator-5580 --strict
 ```
 
+## Emulator matrix
+
+`qa/android/emulators.py` runs the whole instrumentation suite on several Android versions at once. Each emulator has a fixed port, so serials are stable:
+
+| Name | Serial | Image | Why |
+|---|---|---|---|
+| `df_api21` | emulator-5560 | API 21 x86_64 | minSdk (real SD card image) |
+| `df_api26` | emulator-5562 | API 26 x86_64 | runtime storage permission era |
+| `df_api30` | emulator-5564 | API 30 x86_64 | scoped storage / all-files access |
+| `droidfish_test` | emulator-5580 | API 34 x86_64 | historical baseline |
+| `df_api36` | emulator-5566 | API 36 x86_64 | targetSdk: edge-to-edge, predictive back |
+| `df_api36_16k` | emulator-5568 | API 36 x86_64, 16 KB pages | Play's 16 KB page requirement |
+
+```bash
+python3 qa/android/emulators.py create                 # installs images, creates AVDs
+python3 qa/android/emulators.py start                  # boots the default set headless
+python3 qa/android/emulators.py test --tablebases download   # builds, then tests; or a local Syzygy 3-4-5 folder
+python3 qa/android/emulators.py test df_api36 --class org.petero.droidfish.StorageAccessTest
+python3 qa/android/emulators.py stop
+```
+
+`test` builds the debug and test APKs (skip with `--no-build`), then runs `qa/android/run_instrumentation.py` on every device in parallel and writes `qa/results/matrix/<name>.json` plus the raw output and JUnit XML in `qa/results/matrix/<name>/`. A `--class` value can name one method as `Class#method`. `RemoteCapabilityTest` needs the Python real-engine fixture and runs only through `qa/run.py --suite android-remote-gameplay`. `tb.ProbeTest` runs only with `--tablebases`: the tool pushes the 28 Syzygy tables (84 MB) that its positions reach, from a local folder or from the public Lichess mirror. Runtime permissions are granted at install (`adb install -g`, Android 6 and later; Android 5 rejects the flag). Granting the storage permission to the already running test process is not enough: Android 6-10 then report it as held while shared storage stays read-only for that process. `DroidFishTestRunner` grants all-files access (Android 11+) and the notification permission (13+) before the first test. This is why the matrix does not use Gradle's `connectedDebugAndroidTest`, whose install flags apply to every device alike.
+
+Instrumentation tests must run on the minimum SDK: avoid `java.nio.file`, `File.toPath()`, streams, `String.join`, `Map.computeIfAbsent` and `getUiAutomation(int)` without a version check (use `TestFiles`). `qa/check_lint.py` fails the CI build on app-side `NewApi`, `MissingSuperCall` and `MissingPermission` lint issues.
+
+The [Android emulator workflow](../.github/workflows/android-emulator.yml) builds once and runs the suite on API 21, 30, 36 and the 16 KB image with `qa/android/run_instrumentation.py`, which needs only adb and the prebuilt APKs. It runs on pushes that touch the app or Android QA, weekly, and on demand.
+
+### Physical devices
+
+The same suite runs on a phone with USB debugging enabled, on a device without valuable DroidFish data (the tests change settings and files of the installed app; the capability driver refuses physical serials for that reason):
+
+```bash
+adb devices                                            # note the serial
+(cd droidfish && ./gradlew :DroidFishApp:assembleDebug :DroidFishApp:assembleDebugAndroidTest)
+python3 qa/android/run_instrumentation.py --serial <serial> \
+  --apk droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk \
+  --test-apk droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk \
+  --output qa/results/device
+```
+
+Record the device model, Android version and ABI with the results in [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3).
+
+### Release outputs
+
+`qa/inspect_release.py` checks the [release workflow](../.github/workflows/release.yml) outputs: per-ABI APKs contain exactly their ABI's engines, the universal APK all four, the Play bundle every ABI without the all-files permission, and signatures verify when signing secrets are configured.
+
 ## Results and acceptance
 
 For commit-bound acceptance, pass `--source-ref <full-commit-sha>`. The runner refuses missing, extra or changed suite inputs against that immutable Git tree, including effective symlink contents and canonical Git LFS payload OIDs. Hydrate the Stockfish network with `git lfs pull`; an unhydrated pointer is rejected rather than accepted as model data. Run in an isolated worktree when the shared checkout is being edited. Git HEAD alone does not identify an uncommitted overlay.

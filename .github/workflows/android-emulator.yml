@@ -1,0 +1,112 @@
+name: Android emulator tests
+
+# Builds the debug and test APKs once, then runs the instrumentation suite on
+# emulators at the minimum supported, a scoped-storage, and the target API level,
+# plus a 16 KB page-size image. Remote-engine cases need the Python QA fixture and
+# run through qa/run.py instead; see qa/README.md.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'   # weekly
+  push:
+    branches: [master]
+    paths:
+      - 'droidfish/**'
+      - 'qa/android/**'
+      - '.github/workflows/android-emulator.yml'
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Install Android SDK 36 and NDK 28
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - name: Build APKs, run JVM tests and lint
+        working-directory: droidfish
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :DroidFishApp:assembleDebug :DroidFishApp:assembleDebugAndroidTest \
+            :DroidFishApp:testDebugUnitTest :DroidFishApp:lintDebug
+      - name: Check APK and API-level lint
+        run: |
+          python3 qa/inspect_apk.py droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk \
+            --output build-receipt.json --require-16k
+          python3 qa/check_lint.py droidfish/DroidFishApp/build/reports/lint-results-debug.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk
+            droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk
+          retention-days: 3
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 21
+            target: google_apis
+          - api: 30
+            target: google_apis
+          - api: 36
+            target: google_apis
+          - api: 36
+            target: google_apis_ps16k
+    name: emulator API ${{ matrix.api }} ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run instrumentation on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_5
+          sdcard-path-or-size: 1024M
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: >-
+            python3 qa/android/run_instrumentation.py --serial emulator-5554
+            --apk $(find apks -name DroidFishApp-debug.apk)
+            --test-apk $(find apks -name DroidFishApp-debug-androidTest.apk)
+            --output results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-api${{ matrix.api }}-${{ matrix.target }}
+          path: results/
+          retention-days: 14

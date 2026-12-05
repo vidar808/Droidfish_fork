@@ -1,0 +1,104 @@
+name: Release build
+
+# Builds the release APKs (universal and one per ABI) and the Google Play bundle.
+# Signing uses repository secrets when they are configured:
+#   RELEASE_KEYSTORE_BASE64  base64 of the upload/release keystore (.jks)
+#   RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+# Without them the outputs are unsigned (for inspection only) and no GitHub
+# release is published. Pushing a tag v* with signing configured publishes one.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # create the GitHub release for a tag
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK 36 and NDK 28
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+
+      - name: Prepare signing
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "RELEASE_KEY_ALIAS=$KEY_ALIAS"
+              echo "RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> droidfish/gradle.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signing secrets: building unsigned outputs only"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APKs, Play bundle and run JVM tests
+        working-directory: droidfish
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace -PabiSplits \
+            :DroidFishApp:testReleaseUnitTest \
+            :DroidFishApp:assembleRelease \
+            :DroidFishApp:bundlePlay
+
+      - name: Verify outputs
+        run: |
+          set -e
+          out=droidfish/DroidFishApp/build/outputs
+          ls -l $out/apk/release $out/bundle/play
+          universal=$(ls $out/apk/release/*universal*.apk | head -1)
+          python3 qa/inspect_apk.py "$universal" --output $out/apk/release/build-receipt.json --require-16k
+          python3 qa/inspect_release.py --apk-dir $out/apk/release --bundle $out/bundle/play/*.aab \
+            --signed ${{ steps.signing.outputs.signed }}
+
+      - name: Upload outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: DroidFish-release-${{ steps.signing.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          path: |
+            droidfish/DroidFishApp/build/outputs/apk/release/*.apk
+            droidfish/DroidFishApp/build/outputs/apk/release/build-receipt.json
+            droidfish/DroidFishApp/build/outputs/bundle/play/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "DroidFish $GITHUB_REF_NAME" --generate-notes \
+            droidfish/DroidFishApp/build/outputs/apk/release/*.apk \
+            droidfish/DroidFishApp/build/outputs/apk/release/build-receipt.json
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

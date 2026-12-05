@@ -29,14 +29,14 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android SDK 34 and NDK 25
+      - name: Install Android SDK 36 and NDK 28
         run: |
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager \
             "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "ndk;25.1.8937393"
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358"
 
       - name: Show Java version
         run: java -version
@@ -55,9 +55,9 @@ jobs:
         working-directory: droidfish
         run: ./gradlew clean
 
-      - name: Build Debug APK
+      - name: Build Debug APK and run JVM tests
         working-directory: droidfish
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+        run: ./gradlew assembleDebug testDebugUnitTest --stacktrace --no-daemon
 
       - name: Find generated APK
         run: |
@@ -68,7 +68,8 @@ jobs:
         run: |
           python3 qa/inspect_apk.py \
             droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk \
-            --output droidfish/DroidFishApp/build/outputs/apk/debug/build-receipt.json
+            --output droidfish/DroidFishApp/build/outputs/apk/debug/build-receipt.json \
+            --require-16k
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
