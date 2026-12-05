@@ -64,10 +64,18 @@ jobs:
           echo "Generated APK files:"
           find droidfish -type f -name "*.apk" -print
 
+      - name: Verify packaged assets and record source and APK hashes
+        run: |
+          python3 qa/inspect_apk.py \
+            droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk \
+            --output droidfish/DroidFishApp/build/outputs/apk/debug/build-receipt.json
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DroidFish-debug-APK
-          path: droidfish/DroidFishApp/build/outputs/apk/debug/*.apk
+          path: |
+            droidfish/DroidFishApp/build/outputs/apk/debug/*.apk
+            droidfish/DroidFishApp/build/outputs/apk/debug/build-receipt.json
           if-no-files-found: error
           retention-days: 7

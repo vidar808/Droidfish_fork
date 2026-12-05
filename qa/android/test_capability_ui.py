@@ -9,7 +9,8 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
         (classes[0], name) for name in (
             "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",
             "illegalMoveIsRejectedByController", "engineTurnHasNoMoveActions",
-            "oneTouchAndPromotionUseExistingMoveFlow")
+            "oneTouchAndPromotionUseExistingMoveFlow", "firstLayoutAndResizeExposeBoundsBeforeDraw",
+            "captureAndMateAreAnnounced")
     }
     expected |= {(classes[1], "completedMoveHasNoStaleAnimationFrame"),
                  (classes[2], "finalMateLineReachesTheScreen")}
