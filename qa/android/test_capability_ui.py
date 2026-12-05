@@ -5,4 +5,12 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
     classes = ["org.petero.droidfish." + name for name in
                ("BoardAccessibilityTest", "BoardAnimationTest", "MateAnalysisDisplayTest")]
     receipt = instrumentation("android-ui", classes, timeout=180)
-    assert set(classes) <= {case["classname"] for case in receipt["cases"]}
+    expected = {
+        (classes[0], name) for name in (
+            "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",
+            "illegalMoveIsRejectedByController", "engineTurnHasNoMoveActions",
+            "oneTouchAndPromotionUseExistingMoveFlow")
+    }
+    expected |= {(classes[1], "completedMoveHasNoStaleAnimationFrame"),
+                 (classes[2], "finalMateLineReachesTheScreen")}
+    assert expected == {(c["classname"], c["name"]) for c in receipt["cases"]}

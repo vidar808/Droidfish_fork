@@ -107,7 +107,7 @@ async def test_compose_restart_and_recreation_preserve_config_and_data(tmp_path)
     assert any(v["target"] == "/app/data" and v["type"] == "volume" for v in service["volumes"])
     name = "droidfish-compose-qa-" + uuid.uuid4().hex[:12]
     config = json.loads((ROOT / "chess-uci-server/example_config.json").read_text())
-    config.update(enable_upnp=False, enable_mdns=False, enable_tailscale=False,
+    config.update(host="0.0.0.0", enable_upnp=False, enable_mdns=False, enable_tailscale=False,
                   enable_trusted_sources=False, enable_single_port=True, enable_tls=False,
                   auth_method="none", relay_server_url="", base_port=9998,
                   default_engine="Stockfish", engines={"Stockfish": {"path": "/usr/games/stockfish", "port": 9998}},
