@@ -204,7 +204,7 @@ See [`docs/fps-performance-fix.md`](fps-performance-fix.md) for the full diagnos
 
 **Priority**: P2 | **Effort**: High | **Impact**: High | **Status**: Planning
 
-**Summary**: Full Chess960 support — position generator, generalized castling logic, Shredder-FEN/X-FEN parsing, UCI_Chess960 engine communication, and New Game UI with variant selection. Both bundled engines (Stockfish 18, Rodent IV 0.33) already support Chess960 natively.
+**Summary**: Full Chess960 support — position generator, generalized castling logic, Shredder-FEN/X-FEN parsing, UCI_Chess960 engine communication, and New Game UI with variant selection. Stockfish 19 and Rodent IV advertise engine-side Chess960 support. GUI variant/rules acceptance remains in [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3); engine support alone does not qualify it.
 
 See [`docs/chess960-enhancement.md`](chess960-enhancement.md) for the full implementation plan covering:
 - Phase 1: Position model, FEN handling, move generation (core)

@@ -1,6 +1,6 @@
 # DroidFish project QA
 
-Open issues are tracked on GitHub Issues.
+Open work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues). See [current status](../docs/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
 
 The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.
 
@@ -19,8 +19,8 @@ python3 -m venv .venv-qa
 | Profile | What runs | Extra requirements |
 |---|---|---|
 | `quick` | Runner regressions, server units, actual Java move generation/perft and clock arithmetic, opening-corpus checks, deployment contracts | JDK (`java`, `javac`) |
-| `server` | Existing socket/auth/PSK/error/reconnect tests, actual Stockfish via TCP/TLS/relay, concurrent sessions, limits, warm reuse, shutdown, deployment and fresh container acceptance | OpenSSL, real Stockfish, working Docker for the container check |
-| `android` | Current debug/test APK build, existing JVM cases, on-device rules/PGN/game-tree/clock/book cases, actual `NetworkEngine`, Quick Play as White/Black, all three bundled engine adapters | Prepared Android SDK/NDK/Gradle cache, JDK, adb, OpenSSL, host Stockfish, disposable API 34 x86_64 emulator |
+| `server` | Existing socket/auth/PSK/error/reconnect tests, actual Stockfish via TCP/TLS/relay, concurrent sessions, limits, warm reuse, shutdown, deployment, fresh container and Compose persistence acceptance | OpenSSL, real Stockfish, working Docker for the container check |
+| `android` | Current debug/test APK build, existing JVM cases, on-device rules/PGN/game-tree/clock/book cases, actual `NetworkEngine`, Quick Play as White/Black, all three bundled engine adapters, square semantics/keyboard moves, terminal animation and mate display | Prepared Android SDK/NDK/Gradle cache, JDK, adb, OpenSSL, host Stockfish, disposable API 34 x86_64 emulator |
 | `full` | Every catalog suite, including slow socket cases and the gameplay-configuration matrix, with remaining manual capabilities visible | All prerequisites above |
 
 Real remote-engine checks find Stockfish on PATH or `/usr/games/stockfish`; set `QA_STOCKFISH=/absolute/path/to/stockfish` to select another executable. This host engine is separate from the APK's bundled engines. Missing engines are recorded as skips. The test stack binds loopback on ephemeral ports and creates temporary certificates and synthetic credentials. It starts the actual server/relay code with temporary configuration, not your installed service or private config.
@@ -44,7 +44,7 @@ Select a bounded subset with repeated `--suite`. Android child suites require a 
 
 ## Results and acceptance
 
-For commit-bound acceptance, pass `--source-ref <full-commit-sha>`. The runner refuses missing, extra or changed suite inputs against that immutable Git tree, including effective symlink contents. Run in an isolated worktree when the shared checkout is being edited. Git HEAD alone does not identify an uncommitted overlay.
+For commit-bound acceptance, pass `--source-ref <full-commit-sha>`. The runner refuses missing, extra or changed suite inputs against that immutable Git tree, including effective symlink contents and canonical Git LFS payload OIDs. Hydrate the Stockfish network with `git lfs pull`; an unhydrated pointer is rejected rather than accepted as model data. Run in an isolated worktree when the shared checkout is being edited. Git HEAD alone does not identify an uncommitted overlay.
 
 Every invocation creates a new ignored `qa/results/<UTC timestamp>/` directory, or the new path passed with `--output`. Read `REPORT.md` for the capability map and `report.json` for commands, source SHA-256 manifests, durations and outcomes. Each suite retains stdout/stderr and JUnit XML. Device suites retain raw instrumentation output, per-device-case XML, receipts with actual case names and tested APK hashes, and a screenshot on failure. JVM cases have their own combined XML. Harness cases and nested device/JVM cases are reported separately to avoid double counting.
 
@@ -52,22 +52,30 @@ Every invocation creates a new ignored `qa/results/<UTC timestamp>/` directory, 
 
 The runner hashes relevant inputs before/after each suite; changing inputs invalidates that suite's acceptance. Android receipts must match the APKs produced in the same invocation. Reports describe the tested working tree, which can contain uncommitted changes; the Git HEAD alone is insufficient. Native libraries left from earlier builds are distinguished by tested APK hashes, not assumed to match a clean rebuild.
 
-Each suite has a deadline and its own process group. The runner terminates that owned group on exit or timeout, including inherited children. The new fixtures do not detach backend/engine processes, and actual-engine teardown checks for leaked PIDs. This is process cleanup on Linux, not a sandbox for arbitrary programs that deliberately detach or create external resources. Docker acceptance removes only its uniquely named test container/image in normal teardown; use a disposable Docker environment for hard host interruptions. No global process kills or production service restarts are used.
+Each suite has a deadline and its own process group. The runner terminates that owned group on exit or timeout, including inherited children. The new fixtures do not detach backend/engine processes, and actual-engine teardown checks for leaked PIDs. This is process cleanup on Linux, not a sandbox for arbitrary programs that deliberately detach or create external resources. Docker/Compose acceptance removes only its uniquely named test resources in normal teardown; Compose also checks restart and container recreation with a persistent named data volume and a synthetic mounted configuration; use a disposable Docker environment for hard host interruptions. No global process kills or production service restarts are used.
 
 The bounded protocol profile selects `not slow` and excludes automatic discovery of arbitrary installed engines. The `full` profile also runs the separate `protocol-slow` suite. Its command and deselection count stay in the evidence. Run the inherited `slow` tests explicitly for additional sustained-command/load checks; they are not a substitute for the device endurance measurements in the manual register.
 
-Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence. A separate opt-in probe retains the discovered Rodent first-search crash when that command is omitted; it is not suppressed as an expected failure:
+Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence. The Rodent first-search crash without that command was repaired in `7e0f1ee`; EOF during search was repaired in `6ee9961`. Retain the separate bare-UCI probe as a regression rather than treating the historical crash as an expected failure:
 
 ```bash
-# Build the current test APK first, then use a new output directory.
+# Build the current test APK first; always select a new output directory.
 .venv-qa/bin/python -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
 ```
 
-See [the validation follow-up](../docs/qa-validation-2026-12-05.md) for the observed build, crash evidence and normal-initialization result. A passing ordinary profile does not qualify this bare-UCI edge case.
+`android-ui` runs `BoardAccessibilityTest`, `BoardAnimationTest` and `MateAnalysisDisplayTest`. Keyboard moves are injected through Android; the final-animation check compares the displayed board before/after an unrelated invalidate, and mate analysis must finish on the controller's latest complete line. These establish particular regressions, not a physical-device FPS budget.
 
-The capability map is [capabilities.json](capabilities.json); release/device checks and their expected behavior are in [manual-checks.md](manual-checks.md). Passing loopback tests does not establish public WAN routing, real-camera pairing, accessibility, rating calibration or process-death recovery. Add a capability's suite IDs and a precise scope when extending coverage.
+Actual TalkBack is opt-in because prepared emulators may not include it. On a disposable emulator with Google's TalkBack package installed, run:
 
-[The GitHub Actions workflow](../.github/workflows/qa.yml) runs strict quick and server profiles and retains their artifacts. It is supplied as a repository change; a hosted run has not been executed from this local workspace. Android and manual release gates run on explicitly prepared devices. Action revisions are pinned from the official [checkout](https://github.com/actions/checkout), [setup-python](https://github.com/actions/setup-python), [setup-java](https://github.com/actions/setup-java) and [upload-artifact](https://github.com/actions/upload-artifact) repositories.
+```bash
+.venv-qa/bin/python qa/run.py --suite android-build --suite android-talkback --device emulator-5580 --strict
+```
+
+The API 34 test uses Android’s hidden input-filter test API (`--no-hidden-api-checks` for the instrumented test process): ordinary `injectInputEvent` bypasses that filter and cannot validate TalkBack gestures. This test mechanism is confined to the disposable emulator. It preserves existing accessibility-service settings, enables TalkBack, checks touch exploration, explores/double-taps squares to play in both board orientations, then restores settings in teardown. UiAutomation keeps other accessibility services active. A missing TalkBack package is a recorded gap, not a simulated pass. This board test does not qualify every dialog, locale or switch-access service.
+
+The capability map is [capabilities.json](capabilities.json). Device and release checks remain in [manual-checks.md](manual-checks.md) and [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3). Passing loopback tests does not establish public WAN routing, real-camera pairing, rating calibration or process-death recovery.
+
+[GitHub Actions QA](../.github/workflows/qa.yml) runs strict quick/server profiles and retains reports for 14 days. [The APK workflow](../.github/workflows/build-droidfish.yml) separately builds the app with hydrated LFS assets. Android and release acceptance require explicitly prepared runtimes; a successful host workflow alone does not qualify them. Preserve source, build-run and artifact hashes when attaching evidence to an issue.
 
 ## Existing server and engine suites
 
@@ -245,4 +253,4 @@ Special modes for error testing:
 - **Engine validation**: Skipped if no UCI engines are installed on the system.
 - **Startup time**: Server startup includes a WAN IP lookup (up to 9s) which affects test speed. Tests allow up to 30s for server readiness.
 
-The latest [complete QA record](../docs/qa-complete-2026-12-05.md) records the Rodent failure (since fixed, see that report's status note), the board accessibility observation and the manual qualification gaps.
+The historical [complete QA record](../docs/qa-complete-2026-12-05.md) preserves the original Rodent and board-accessibility failures. [Current status](../docs/current-status.md) records the subsequent fixes, fresh acceptance and remaining qualification gaps.

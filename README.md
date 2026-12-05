@@ -2,6 +2,8 @@
 
 A unified development workspace combining **DroidFish** (Android chess GUI) and **Chess-UCI-Server** (Python network engine server) to create an enhanced, secure, cross-platform chess analysis system.
 
+For current verification and remaining gates, see [project status](docs/current-status.md). Work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues); see [the contribution workflow](CONTRIBUTING.md) for ownership, commit links, review and reverts.
+
 ## Architecture
 
 ```
@@ -12,7 +14,7 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 │  NetworkEngine.java │                  │  chess.py (asyncio)  │
 │  - TLS encryption   │   Discovery:     │  Manages engines:    │
 │  - Token auth       │  mDNS/QR/Import  │  - Stockfish         │
-│  - Reconnection     │                  │  - Rodent IV, etc.   │
+│  - Initial retries  │                  │  - Rodent IV, etc.   │
 │                     │                  │                      │
 │  Built-in engines:  │                  │  Features:           │
 │  - Stockfish 19     │                  │  - TLS + token auth  │
@@ -29,7 +31,7 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 
 ```
 ├── README.md                          # This file
-├── docs/                              # Documentation (8 files)
+├── docs/                              # Studies, guides and current verification status
 │   ├── architecture.md                # System architecture deep-dive
 │   ├── droidfish-features.md          # Complete feature reference
 │   ├── droidfish-settings.md          # All ~90+ settings
@@ -43,13 +45,13 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 │   └── build.gradle                   # Gradle 8.4 / AGP 8.2.0
 ├── chess-uci-server/                  # Python network engine server
 │   ├── deploy/linux/                  # Linux deployment
-│   │   ├── chess.py                   # Main server (~3,100 lines)
+│   │   ├── chess.py                   # Canonical server source (deployment link)
 │   │   ├── relay_server.py            # Relay for NAT traversal
 │   │   └── engines/                   # Engine binaries
 │   ├── deploy/windows/                # Windows deployment
-│   ├── tests/                         # Server tests (302 tests)
+│   ├── tests/                         # Server and relay unit tests
 │   └── docs/                          # Server documentation
-├── qa/                                # QA test suite (93 tests)
+├── qa/                                # Capability QA runner and test suites
 │   ├── integration/                   # Server integration tests
 │   ├── e2e/                           # End-to-end protocol tests
 │   ├── stress/                        # Load and stability tests
@@ -71,12 +73,12 @@ A feature-rich Android chess application with three bundled engines, secure netw
 **Bundled Engines:**
 | Engine | Description |
 |--------|-------------|
-| **Stockfish 19** | World's strongest open-source engine, ARM NEON + x86 SSE4.1 optimized, NNUE evaluation |
+| **Stockfish 19** | NNUE engine, ARM NEON and x86 SSE4.1 builds |
 | **Rodent IV** | Personality-based engine with 15+ playing styles (Tal, Fischer, Karpov, etc.), Chess960 support |
 | **Patricia 5.1** | Aggressive triple-NNUE engine known for sharp tactical play; optional `XtremeEAS` mode pins the sacrifice net for maximum aggression |
 
 **Key Features:**
-- UCI_Elo strength limiting (1320-3190) for adjustable difficulty
+- Engine-advertised UCI strength controls for adjustable difficulty (available options and ranges vary by engine)
 - **Quick Play dialog** - one-tap game setup with ELO, time control, and color selection
 - Full PGN/FEN support for game import/export (including SAF `content://` URIs on Android 11+)
 - **Offline Opening Explorer** with bundled game statistics, curated gambits, local PGN/book import, and optional Lichess sources
@@ -88,6 +90,7 @@ A feature-rich Android chess application with three bundled engines, secure netw
 - **Connection retries** with exponential backoff on the initial connection (mid-session reconnect is on the roadmap)
 - **GameViewModel** for game state persistence across configuration changes
 - Board editor, game annotations, ECO classification
+- [Accessible play board](docs/board-accessibility.md) with square/piece labels, legal destinations, TalkBack actions and keyboard moves
 - Localized in 15+ languages
 
 **Build**: Gradle 8.4 / AGP 8.2.0 / Java 1.8 / Android SDK 34 (minSdk 21) / NDK 25
@@ -97,7 +100,7 @@ A feature-rich Android chess application with three bundled engines, secure netw
 ### Chess-UCI-Server (`/chess-uci-server/`)
 
 **Source**: [vidar808/Chess-UCI-Server_Droidfish](https://github.com/vidar808/Chess-UCI-Server_Droidfish)
-**Language**: Python | **License**: GPL-3.0 | **Commits**: 51
+**Language**: Python | **License**: GPL-3.0
 
 A Python asyncio-based server that bridges UCI chess engines to network clients (including DroidFish).
 
@@ -117,7 +120,7 @@ A Python asyncio-based server that bridges UCI chess engines to network clients 
 - Comprehensive logging (server events, UCI communication, untrusted attempts)
 - Inactivity timeout and heartbeat mechanism (valid UCI `isready`)
 - **Docker** support (Dockerfile + docker-compose.yml)
-- **302 pytest tests** covering all components
+- Unit and socket tests plus real-engine TCP/TLS/relay acceptance
 - Watchdog timer for server health monitoring
 - Standalone Windows executable (ChessServer.exe)
 
@@ -141,8 +144,8 @@ A Python asyncio-based server that bridges UCI chess engines to network clients 
   "session_keepalive_timeout": 300,
   "info_throttle_ms": 100,
   "custom_variables": {
-    "Hash": "32000",
-    "Threads": "32"
+    "Hash": "128",
+    "Threads": "2"
   }
 }
 ```
@@ -224,121 +227,42 @@ The Universal Chess Interface (UCI) protocol is a text-based standard for commun
 
 ### Quick Start
 
+Clone with Git LFS installed so the Stockfish network is hydrated:
+
 ```bash
-# Clone
 git clone https://github.com/vidar808/Droidfish_fork.git
 cd Droidfish_fork
-
-# Option A: Start server directly
-cd chess-uci-server
-pip install qrcode zeroconf  # optional deps
-python chess.py --setup       # interactive setup wizard
-python chess.py               # start server
-
-# Option B: Start server with Docker
-cd chess-uci-server/deploy/linux
-docker-compose up -d
-
-# Build DroidFish (requires Android SDK)
-cd droidfish
-./gradlew assembleDebug
-
-# Run server unit tests
-cd chess-uci-server
-python3 -m pytest tests/ -v  # 302 tests
-
-# Run QA integration suite
-cd qa
-pip install -r requirements.txt
-python3 -m pytest -v          # 93 tests
+git lfs pull
+python3 -m venv .venv-qa
+.venv-qa/bin/python -m pip install -r qa/requirements.txt -r chess-uci-server/requirements.txt
+.venv-qa/bin/python qa/run.py --profile quick --strict
 ```
 
-## QA Test Suite (`/qa/`)
-
-A comprehensive test suite covering the Chess-UCI-Server, relay server, and bundled engine binaries. Uses a mock UCI engine for server tests and validates real engines on the Android emulator.
-
-| Category | Tests | Coverage |
-|----------|-------|----------|
-| **Integration** | 25 | Auth (token/PSK), TLS, multiplex, sessions, throttling, lifecycle |
-| **E2E** | 19+ | Full UCI protocol exchange, reconnect, relay passthrough, multi-client |
-| **Stress** | 8 | Concurrent clients, sustained sessions, throughput |
-| **Error** | 12 | Engine crash/hang, network errors, malformed input |
-| **Android** | 29 | Emulator engine validation (Stockfish 19, Rodent IV, Patricia), APK build/install |
+Run these alternatives from the repository root:
 
 ```bash
-# Run all tests (excluding slow Android APK tests)
-cd qa
-python3 -m pytest -v -m "not slow"
+# Interactive standalone server setup (uses configuration in the server directory).
+(cd chess-uci-server && ../.venv-qa/bin/python chess.py --setup)
+(cd chess-uci-server && ../.venv-qa/bin/python chess.py)
 
-# Run Android emulator engine validation (requires running emulator)
-python3 -m pytest android/ -v -k "not APK and not Instrumented"
+# Docker Compose deployment.
+docker compose -f chess-uci-server/deploy/linux/docker-compose.yml up -d --build
 
-# Run only server integration tests
-python3 -m pytest integration/ -v
+# Android app; requires SDK 34, NDK 25.1.8937393 and Gradle dependencies.
+(cd droidfish && ./gradlew :DroidFishApp:assembleDebug)
 ```
 
-See [`qa/README.md`](qa/README.md) for full documentation.
+The [manual APK workflow](https://github.com/vidar808/Droidfish_fork/actions/workflows/build-droidfish.yml) builds a debug APK from the selected branch with Git LFS enabled. Download the artifact from the successful run and check its source SHA. This is separate from a signed release or upgrade qualification. Native engines are staged into generated `build/` directories and packaged for arm64-v8a, armeabi-v7a, x86 and x86_64; runtime acceptance for each ABI is recorded separately.
 
-## Improvement Roadmap
+## QA and development priorities
 
-### Phase 1: Foundation - COMPLETE
-- [x] Cross-platform firewall abstraction (WindowsFirewall, NoopFirewall)
-- [x] Reconnection with exponential backoff in DroidFish NetworkEngine
-- [x] 302 pytest tests for Chess-UCI-Server + 3 JUnit test classes for DroidFish
-- [x] Config validation, async subprocess, async locks, auto-trust, heartbeat fix
-- [x] CuckooChess removal, build modernization (Gradle 8.4, SDK 34), Stockfish 18
-- [x] Stockfish 19 and Patricia 5.1 upgrade; fix analysis freezing after a mate is found
-- [x] Engine I/O fixes (stderr logging, socket timeout, LocalPipe notifyAll, async writes)
+[The QA guide](qa/README.md) describes the `quick`, `server`, `android` and `full` profiles, source-pinned evidence, actual TalkBack acceptance and remaining manual checks. [GitHub QA](https://github.com/vidar808/Droidfish_fork/actions/workflows/qa.yml) runs strict host/server checks, including real engines and Docker/Compose. Android acceptance uses an explicitly selected disposable emulator. Test counts and run links belong in the current status/evidence, rather than a fixed inventory here.
 
-### Phase 2: Security & Reliability - COMPLETE
-- [x] TLS encryption for TCP connection (both server and client)
-- [x] Token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK)
-- [x] SessionManager - warm engine reattach after disconnect
-- [x] OutputThrottler - rate-limited UCI info lines
-- [x] Graceful shutdown with session cleanup
-- [x] QR code pairing + mDNS discovery (server + client)
-- [x] Quick Play dialog (ELO/time/color one-tap setup)
-- [x] GameViewModel for lifecycle persistence
-- [x] SAF migration for PGN files (content:// URI support)
-- [x] Docker support (Dockerfile + docker-compose.yml)
+Implemented capabilities include Stockfish 19 and Patricia 5.1, Rodent first-search and shutdown repairs, coalesced analysis display with a trailing update, vsync animation with a final frame, the shared offline opening database, Quick Play using engine strength capabilities, TLS fingerprint trust, token/PSK authentication, Tailscale discovery hints and initial-connection fallback/retries. Reconnection during a game with position/clock recovery remains separate work. Deployment templates include Docker Compose and systemd; a template's presence does not establish installed-service qualification.
 
-### Phase 2b: Performance & Polish - COMPLETE
-- [x] FPS fix: throttle engine UI updates to 10/sec (100ms coalescing)
-- [x] FPS fix: replace Html.fromHtml() with direct SpannableStringBuilder
-- [x] FPS fix: vsync animation via Choreographer (replaces 10ms busy-loop)
-- [x] FPS fix: eliminate race condition on position during animation
-- [x] FPS fix: animation terminal frame + deferred timer start
-- [x] FPS fix: explicit hardware acceleration in manifest
-- [x] Opening book: restore internal book.bin (generated from eco.pgn, 500+ lines)
-- [x] Opening book: fix book hints disappearing after throttle regression
-- [x] Lichess Explorer: add API token authentication (required since Feb 2026)
-- [x] Rodent IV engine upgrade with Chess960 + new personalities
-- [x] QA test suite: 93 tests (integration, e2e, stress, error, Android emulator)
+[Issue #3](https://github.com/vidar808/Droidfish_fork/issues/3) records remaining real-device, network, account, tablebase and release gates. Broader proposals include server packaging/management, lifecycle recovery, maintainability of the main activity, and tournament/monitoring features. Acceptance of the existing play and remote-engine paths takes priority over new product surfaces.
 
-### Phase 3: Enhanced Features - OPEN
-- [ ] REST API for server monitoring and management
-- [ ] Web-based admin dashboard for Chess-UCI-Server
-- [ ] Hot-reload engine configuration without restart
-- [ ] Multi-client engine sharing (analysis mode)
-- [ ] Engine tournament mode
-- [ ] Linux/macOS firewall backends (iptables, pfctl)
-- [ ] pyproject.toml and proper Python packaging
-- [ ] systemd service file
-
-### Phase 4: Integration Improvements - OPEN
-- [ ] Position recovery after reconnect (resend position command)
-- [ ] Engine capability negotiation
-- [ ] Connection health indicator in DroidFish UI
-- [x] Certificate pinning (TOFU: the connection test shows the fingerprint and asks before trusting; unpinned TLS is refused)
-- [x] Tailscale support (tailnet address in pairing info, verified tailnet peers trusted)
-- [ ] Push notifications for long analyses
-- [ ] Refactor DroidFish monolithic main activity
-
-## Project verification
-
-Run `python3 qa/run.py --profile quick --strict` for fast checks, or select the `server`, `android` and `full` capability profiles. See [the QA guide](qa/README.md), [capability catalog](qa/capabilities.json) and [manual acceptance checks](qa/manual-checks.md) for setup, evidence and remaining coverage gaps.
-
-The [project study](docs/project-study-2026-12-05.md) and [QA validation follow-up](docs/qa-validation-2026-12-05.md) distinguish source findings from executed acceptance.
+The [project study](docs/project-study-2026-12-05.md), [QA validation](docs/qa-validation-2026-12-05.md) and [complete QA handoff](docs/qa-complete-2026-12-05.md) retain their original source and test evidence. Read [current status](docs/current-status.md) for later fixes and qualification.
 
 ## License
 

@@ -2,6 +2,8 @@
 
 This register covers capabilities that a passing automated profile does not fully qualify. Use the **local DroidFish fork**, its installed APK and its Python server. Other chess projects are outside scope. Record the source manifest, APK SHA-256, device/API/ABI, engine identity, configuration and observed result with each run. Use synthetic games, credentials and a disposable device; preserve failed attempts.
 
+The live qualification queue is [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3); consult [current status](../docs/current-status.md) for executed follow-ups. The play board has focused `android-ui` and opt-in actual `android-talkback` regressions. UX-02 below still covers the wider application.
+
 Status values: `PASS`, `FAIL`, `BLOCKED` (state the prerequisite), `NOT RUN`. A blocked or unrun check is not a pass. A release decision must identify which remaining gaps are acceptable for that release.
 
 | ID | Area and scenario | Procedure and acceptance |
@@ -28,7 +30,7 @@ Status values: `PASS`, `FAIL`, `BLOCKED` (state the prerequisite), `NOT RUN`. A 
 | NET-05 | Interrupted game | Drop Wi-Fi, stop relay/server and change network while thinking and while waiting for a human move. Preserve the local game tree and explain the interruption. If recovery is offered, verify position, clocks, options and outstanding search. Warm engine reuse alone is not automatic in-game reconnect. |
 | NET-06 | Sharing and logs | Export connection configuration, inspect app/server logs and relay status using synthetic credentials. Secrets must not appear in logs or unintended UI/share destinations; shared configuration must clearly indicate its sensitivity. |
 | OPS-01 | Fresh standalone install | In a disposable Linux environment create the documented account, venv, paths and config, then start/stop/restart the installed systemd service. Verify engine registration, writable output paths, least-privilege runtime and reboot behavior. Template checks alone do not qualify installation. |
-| OPS-02 | Fresh container | Run `python3 qa/run.py --suite container-runtime --strict` with a working local Docker daemon. Then follow the documented Compose instructions with fresh volumes. Verify startup, restart, engine selection, persisted config and cleanup. |
+| OPS-02 | Fresh container | Run `python3 qa/run.py --suite container-runtime --strict` with a working local Docker daemon. The suite includes fresh-container search and the documented Compose service with isolated resources, restart/recreation and persistent configuration/data. Verify deployment-specific engine selections, filesystem permissions and host configuration separately. |
 | OPS-03 | Exposure and effective settings | Use only a controlled test network. Follow the sample installation path and inspect actual listening addresses, auth/TLS state, firewall and UPnP behavior. Document any public route before enabling it. Never infer safe deployment from a loopback fixture. |
 | RELEASE-01 | Packaging matrix | Clean builds for advertised ABIs, minimum supported API, current API and a 16 KB page-size environment; verify all bundled engines and NNUE assets at runtime. Validate signed release, upgrade and licensing notices separately from debug acceptance. |
 | PERF-01 | Resource and endurance | Record cold launch time, board responsiveness, frames, memory, engine CPU/threads, battery/thermal behavior and retained processes over a timed session with analysis and network loss. Set a baseline before choosing numerical release budgets. |

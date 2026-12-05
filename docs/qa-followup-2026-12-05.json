@@ -1,0 +1,1151 @@
+{
+  "schema": 1,
+  "date_utc": "2026-12-05",
+  "integration_commit": "72438f92576e211681ed5465bd196481db1891be",
+  "android_source": "121cea2e02707b08fff55ad74c7488feb06737b7",
+  "environment": {
+    "android_api": 34,
+    "emulator_abi": "x86_64",
+    "talkback_version": "14.2.0.618048417",
+    "physical_device": false
+  },
+  "runs": [
+    {
+      "label": "android",
+      "head": "121cea2e02707b08fff55ad74c7488feb06737b7",
+      "source_ref": "121cea2e02707b08fff55ad74c7488feb06737b7",
+      "status": "passed",
+      "raw_report_sha256": "5bf094fa81aee4b537e7c85cf1b9f4261170239331fdb7f8782f0bf502bbd127",
+      "suites": [
+        {
+          "id": "android-build",
+          "status": "passed",
+          "cases": null,
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-jvm",
+          "status": "passed",
+          "cases": {
+            "tests": 89,
+            "passed": 89,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-core",
+          "status": "passed",
+          "cases": {
+            "tests": 92,
+            "passed": 92,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-gameplay-configuration",
+          "status": "passed",
+          "cases": {
+            "tests": 21,
+            "passed": 21,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-remote-gameplay",
+          "status": "passed",
+          "cases": {
+            "tests": 8,
+            "passed": 8,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": false,
+          "superseded_by": "remote-after-server-fix"
+        },
+        {
+          "id": "android-local-engines",
+          "status": "passed",
+          "cases": {
+            "tests": 3,
+            "passed": 3,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-ui",
+          "status": "passed",
+          "cases": {
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-talkback",
+          "status": "passed",
+          "cases": {
+            "tests": 1,
+            "passed": 1,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        }
+      ]
+    },
+    {
+      "label": "remote-after-server-fix",
+      "head": "72438f92576e211681ed5465bd196481db1891be",
+      "source_ref": "72438f92576e211681ed5465bd196481db1891be",
+      "status": "passed",
+      "raw_report_sha256": "fc0be7592b3cf5440fe1ce873d00165673494caefa398fbf40cef0bb07ecbe47",
+      "suites": [
+        {
+          "id": "android-build",
+          "status": "passed",
+          "cases": null,
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "android-remote-gameplay",
+          "status": "passed",
+          "cases": {
+            "tests": 8,
+            "passed": 8,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        }
+      ]
+    },
+    {
+      "label": "slow-after-server-fix",
+      "head": "72438f92576e211681ed5465bd196481db1891be",
+      "source_ref": "72438f92576e211681ed5465bd196481db1891be",
+      "status": "passed",
+      "raw_report_sha256": "8884f72e58752e45b339b4d38c6c5c745a0367c73bbc92729687b678541ecca8",
+      "suites": [
+        {
+          "id": "protocol-slow",
+          "status": "passed",
+          "cases": {
+            "tests": 9,
+            "passed": 9,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        }
+      ]
+    },
+    {
+      "label": "ci-quick",
+      "head": "72438f92576e211681ed5465bd196481db1891be",
+      "source_ref": null,
+      "status": "passed",
+      "raw_report_sha256": "a3634060c4e7e44925820e8356d7ab2e0beef65b8ed56efb856a1bc5146378ad",
+      "suites": [
+        {
+          "id": "qa-runner",
+          "status": "passed",
+          "cases": {
+            "tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "server-unit",
+          "status": "passed",
+          "cases": {
+            "tests": 305,
+            "passed": 305,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "gameplay-core",
+          "status": "passed",
+          "cases": {
+            "tests": 11,
+            "passed": 11,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "opening-data",
+          "status": "passed",
+          "cases": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "deployment-contract",
+          "status": "passed",
+          "cases": {
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        }
+      ]
+    },
+    {
+      "label": "ci-server",
+      "head": "72438f92576e211681ed5465bd196481db1891be",
+      "source_ref": null,
+      "status": "passed",
+      "raw_report_sha256": "f3e2219f77e2921e2206a62c329f8eb4dc2dbe7a4527712cf3ef12aa4759ac4a",
+      "suites": [
+        {
+          "id": "qa-runner",
+          "status": "passed",
+          "cases": {
+            "tests": 15,
+            "passed": 15,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "server-unit",
+          "status": "passed",
+          "cases": {
+            "tests": 305,
+            "passed": 305,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "protocol-regression",
+          "status": "passed",
+          "cases": {
+            "tests": 55,
+            "passed": 55,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "remote-real-engine",
+          "status": "passed",
+          "cases": {
+            "tests": 10,
+            "passed": 10,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "deployment-contract",
+          "status": "passed",
+          "cases": {
+            "tests": 4,
+            "passed": 4,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        },
+        {
+          "id": "container-runtime",
+          "status": "passed",
+          "cases": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "xfailed": 0
+          },
+          "inputs_match_integration_commit": true
+        }
+      ]
+    }
+  ],
+  "device_receipts": {
+    "android-core": {
+      "tests": 92,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.book.BookTest",
+          "name": "testGetAllBookMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.BookTest",
+          "name": "testGetBookMove",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveGenTest",
+          "name": "testInCheck",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveGenTest",
+          "name": "testKingCapture",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveGenTest",
+          "name": "testPawnMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveGenTest",
+          "name": "testPseudoLegalMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveGenTest",
+          "name": "testRemoveIllegal",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testAsciiBoard",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testGetSquare",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testMoveToString",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testMoveToStringMate",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testMoveToStringShortForm",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testReadFEN",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testReadFENCastleFlags",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testSquareToString",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TextIOTest",
+          "name": "testStringToMove",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PieceTest",
+          "name": "testIsWhite",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.SpeechTest",
+          "name": "testEnglish",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveTest",
+          "name": "testEquals",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.MoveTest",
+          "name": "testMoveConstructor",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testDrawRuleEquals",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testGetIndex",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testGetKingSq",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testGetPiece",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testHashCode",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testMakeMove",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testMoveCounters",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testNullMove",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testPromotion",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PositionTest",
+          "name": "testSetPiece",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.tb.ProbeResultTest",
+          "name": "testCompareProbeResult",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.tb.ProbeResultTest",
+          "name": "testCompareScore",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testDeleteVariation",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testGameResult",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testGameTree",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testGetMoveList",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testGetRemainingTime",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testGoNode",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testHeaders",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testNAG",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testPGNPromotion",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testPgnScanner",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testPlayerAction",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testReadPGN",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testReorderVariation",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testStringEscape",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testTime",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTreeTest",
+          "name": "testTimeControl",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testComments",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testDraw50",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testDrawBug",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testDrawRep",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testDuplicateMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testGetGameState",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testHaveDrawOffer",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testInsufficientMaterial",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testProcessString",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testResign",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.GameTest",
+          "name": "testUCIHistory",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.PolyglotBookTest",
+          "name": "testGetHashKey",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.PGNFileTest",
+          "name": "testParsePGNFile",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TimeControlTest",
+          "name": "testElapsedTime",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TimeControlTest",
+          "name": "testExtraTime",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TimeControlTest",
+          "name": "testMultiTimeControl",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TimeControlTest",
+          "name": "testSerialize",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.gamelogic.TimeControlTest",
+          "name": "testTimeControl",
+          "code": 0
+        },
+        {
+          "class": "net.margaritov.preference.colorpicker.AHSVColorTest",
+          "name": "hsv",
+          "code": 0
+        },
+        {
+          "class": "net.margaritov.preference.colorpicker.AHSVColorTest",
+          "name": "rgb",
+          "code": 0
+        },
+        {
+          "class": "net.margaritov.preference.colorpicker.AHSVColorTest",
+          "name": "alpha",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "explorerCanSelectAnImportedBookForPlayAndReturnToBundled",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "explorerOpensLocalWithoutTokenAndSurvivesRecreation",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "onlySelectedBookDisablesBundledFallback",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "failedAndCancelledImportsPreservePreviousBook",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "replacingAnImportedBookInvalidatesItsGameplayCache",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "repertoirePgnImportsLinesVariationsAndHidesMistakes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "defaultAndLegacySelectionUseOneBundledBook",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "polyglotFileInstallsIntoPrivateStorageAndPlays",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "importedTranspositionsKeepEachMoveResultIndependent",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "computerWaitsForColdLocalBookWithoutBlockingUi",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "polyglotBookOverridesAndZeroWeightFallsBack",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "bundledDatabaseHasRealResultsAndLegalCuratedMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "mainActivityMigratesLegacyDefaultAndAppliesBookOnResume",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "noBookSuppressesEveryFallback",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "cancelledColdBookLookupDoesNotPlayAStaleMove",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "preparedBookCanBeImportedFromDeviceStorage",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "importedBookOverridesAndBundledBookFillsItsGaps",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "offlinePlayBookOverridesAnEnabledOnlinePreference",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "cacheOnlyProviderLoadsWithoutAnyApiToken",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.LocalExplorerTest",
+          "name": "computerUsesColdImportedBookBeforeBundledMoves",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.ObjectCacheTest",
+          "name": "testCache",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.EcoTest",
+          "name": "testEco",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.book.EcoTest",
+          "name": "testEcoFromFEN",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "cd00af9f5499c7973764183a87e35e035f8ccc78aa53dfc978084f2e1117318c"
+    },
+    "android-configuration": {
+      "tests": 21,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteTenMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteBullet",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackIncrement",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "monotonicGameClockAdvancesDuringSleep",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "rememberedChoicesAndCancelDoNotApplyNewChoices",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteFiveMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackBullet",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "unsupportedStrengthUsesFullStrength",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackThreeMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteIncrement",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "invalidSavedPresetFallsBackToFiveMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackClassical",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackFiveMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackSettingsClockAppliedByActualController",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackTenMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "blackSettingsCallback",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteSettingsCallback",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteSettingsClockAppliedByActualController",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteThreeMinutes",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "whiteClassical",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.GameplayConfigurationTest",
+          "name": "differentEngineStrengthEndpoints",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "709702d0c10227b1849c40e12defe06e3ffa346494f3f1b30a247a1fcd4a017a"
+    },
+    "android-remote": {
+      "tests": 8,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "forcedRelayPinnedTlsActualEngine",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "wrongFingerprintIsRefused",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "directTcpActualEngine",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "directPinnedTlsActualEngine",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "shutdownCancelsSilentTlsPeer",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "wrongTokenIsRefused",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "quickPlayWhiteBoardMoveGetsRemoteReply",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.RemoteCapabilityTest",
+          "name": "quickPlayBlackStartsRemoteFirstMove",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "dc2a13b333fd6d485dc30ed796fd8a2fe8bd26a98ee84018bf255582e2d342c6"
+    },
+    "android-engines": {
+      "tests": 3,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.LocalEngineCapabilityTest",
+          "name": "bundledPatricia",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.LocalEngineCapabilityTest",
+          "name": "bundledStockfish",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.LocalEngineCapabilityTest",
+          "name": "bundledRodent",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "b7537b46ba348cccdda4e4681db8403362ffd71dbcf337fad3f505d950c89e89"
+    },
+    "android-ui": {
+      "tests": 9,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.BoardAnimationTest",
+          "name": "completedMoveHasNoStaleAnimationFrame",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "keyboardMovesFollowBothOrientations",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "firstLayoutAndResizeExposeBoundsBeforeDraw",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "captureAndMateAreAnnounced",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "illegalMoveIsRejectedByController",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "oneTouchAndPromotionUseExistingMoveFlow",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "engineTurnHasNoMoveActions",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.BoardAccessibilityTest",
+          "name": "squaresSelectionLegalMovesAndFlip",
+          "code": 0
+        },
+        {
+          "class": "org.petero.droidfish.MateAnalysisDisplayTest",
+          "name": "finalMateLineReachesTheScreen",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "5c1f15b9364c5e2469d79d17313b5d80d56c67d5d11106dfa0876573b0743a78"
+    },
+    "android-talkback": {
+      "tests": 1,
+      "passed": true,
+      "cases": [
+        {
+          "class": "org.petero.droidfish.TalkBackBoardTest",
+          "name": "talkBackCanPlayInBothOrientations",
+          "code": 0
+        }
+      ],
+      "artifacts": {
+        "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/DroidFishApp-debug-androidTest.apk": "847c1b3d6d211eb6fcaf7f385c02423317c4d9b298db1a68002cb1446986b10f"
+      },
+      "raw_receipt_sha256": "de6bae20ed7214a2dd6117dfe09cae6ca1309b610c7d28971829968cf88ea71a"
+    }
+  },
+  "apk_inspection": {
+    "source_checkout_commit": "72438f92576e211681ed5465bd196481db1891be",
+    "apk": "DroidFishApp-debug.apk",
+    "entries": {
+      "assets/nn-1a298aa575a0.nnue": {
+        "size": 98511183,
+        "sha256": "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2"
+      },
+      "assets/opening-explorer.db": {
+        "size": 2453504,
+        "sha256": "86cfd2975d8b9c16d111268e22d6d387b2f497602d58a782f9cb8881c50ded60"
+      },
+      "lib/arm64-v8a/libstockfish.so": {
+        "size": 923984,
+        "sha256": "01f582449e225505555fa936f333df43a69c033b2d76298b9571f7d024d5e40e"
+      },
+      "lib/arm64-v8a/librodent4.so": {
+        "size": 572200,
+        "sha256": "440232282a8cd059f9ba22fb35a62566718bda4bd3e9d62a19b3339895a58365"
+      },
+      "lib/arm64-v8a/libpatricia.so": {
+        "size": 5291032,
+        "sha256": "c82a4c4335ae2987d0ed01269842653976e7154988bf83f80d707adc64b2a6ba"
+      },
+      "lib/arm64-v8a/libstockfish_nosimd.so": {
+        "size": 922592,
+        "sha256": "bcc144f5c2d732281831d8ceb5cca0e204262ecf5bfdb878d776b83622374381"
+      },
+      "lib/armeabi-v7a/libstockfish.so": {
+        "size": 639384,
+        "sha256": "e60e7580702799e117f511e2c74be7db147484503096e657fab7cd5fb2fe431c"
+      },
+      "lib/armeabi-v7a/librodent4.so": {
+        "size": 354312,
+        "sha256": "9685ba87cdae3aada0235af081eab09008c51fc9109877e49287eb194ccd4538"
+      },
+      "lib/armeabi-v7a/libpatricia.so": {
+        "size": 5064668,
+        "sha256": "15da36387036e9d7fe2a8e3dcd242189f020fc4ea577758caf5cbba158a4e5b5"
+      },
+      "lib/armeabi-v7a/libstockfish_nosimd.so": {
+        "size": 633464,
+        "sha256": "461b4213a6daf4af1739642a175199dcf74090f6882cd159294f9a78c2f95067"
+      },
+      "lib/x86/libstockfish.so": {
+        "size": 1052748,
+        "sha256": "59d1463249b53fe0e6a761ad8d532df9b5912a5c27e75fbca04c2f4524d26f02"
+      },
+      "lib/x86/librodent4.so": {
+        "size": 602344,
+        "sha256": "39d3946124ed6d4b9e76caa1018c05d90014a16494cb2f3fa59956cf755b5548"
+      },
+      "lib/x86/libpatricia.so": {
+        "size": 5321772,
+        "sha256": "4a5071616056d156591c031f4809555b0e6882b234a03f9e2100e45300d88e21"
+      },
+      "lib/x86/libstockfish_nosimd.so": {
+        "size": 1053220,
+        "sha256": "9800b6d86a1381cbbaebe1f218fb3aac6510b8d7de78e78f54ae06e704b91fc8"
+      },
+      "lib/x86_64/libstockfish.so": {
+        "size": 1030632,
+        "sha256": "6a425e7c7add66b8d51db7ee138f02c2ad41f92a5e0ef4772fcfda28b5f1bd90"
+      },
+      "lib/x86_64/librodent4.so": {
+        "size": 598272,
+        "sha256": "6eadb9f03dbfb6c532d24acd555fcd6e09581e8c72c58308377a67c4935f2fab"
+      },
+      "lib/x86_64/libpatricia.so": {
+        "size": 5332320,
+        "sha256": "d3181fb9535dbb11fab0eb44645372ae11861ca5411724cf01c353068ca04804"
+      }
+    },
+    "apk_sha256": "f9ba11cf6525a155d72fbe3ca51c70b10caf4e92b1e91ab788daa7f6ef04dae2"
+  },
+  "ci": {
+    "passed_run": "https://github.com/vidar808/Droidfish_fork/actions/runs/47487996006",
+    "retained_failed_run": "https://github.com/vidar808/Droidfish_fork/actions/runs/47486579749"
+  },
+  "local_raw_evidence": "/var/opt/CHESS/qa/results/github-sync-20261205",
+  "limits": "Physical ARM, cross-host networks, accounts, actual tablebases, full-app usability and signed release/upgrade/16KB qualification remain in GitHub issue #3."
+}

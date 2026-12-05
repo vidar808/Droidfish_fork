@@ -1,5 +1,7 @@
 # DroidFish fork project study
 
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+
 **Status: completed source and bounded executable study.** Reviewed on 5 December 2026 UTC. Main subject: [vidar808/Droidfish_fork](https://github.com/vidar808/Droidfish_fork), checked out at `/var/opt/CHESS`. Other chess projects on the machine are excluded.
 
 **Subsequent work:** [QA system and operational validation](qa-validation-2026-12-05.md) adds reusable gameplay, Android, real-engine server/relay and deployment checks. That later report records its own source/artifact evidence and changes; the historical study and frozen snapshots below retain their original scope.

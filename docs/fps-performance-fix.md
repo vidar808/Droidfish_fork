@@ -1,8 +1,14 @@
 # FPS Drop & Visual Glitching Fix
 
 **Priority**: P1 | **Effort**: Medium | **Impact**: Critical
-**Status**: Resolved (5 of 6 fixes implemented; Fix 3 deferred — already mitigated by Fix 1)
+**Status**: Seven listed remedies implemented; additional PV formatting work deferred. Current emulator regressions and physical-device performance limits are recorded in [project status](current-status.md).
 **Issue**: [vidar808/Droidfish_fork#1](https://github.com/vidar808/Droidfish_fork/issues/1)
+
+## Current behavior and regression coverage
+
+Engine information is coalesced at 100 ms with a scheduled trailing update, so a quiet engine's final line reaches the display. The trailing update was integrated in `2cc8198`; `6ee9961` adds `MateAnalysisDisplayTest`, including the full final mating PV. `BoardAnimationTest` additionally checks that a completed move already has its final displayed board before an unrelated redraw. The latter does not manually draw the view before taking the first screenshot.
+
+These tests address specific stale-display mechanisms. They do not establish a frame-time or thermal budget across physical devices. [Issue #3](https://github.com/vidar808/Droidfish_fork/issues/3) retains that qualification. The dated test inventory below is historical, not the current product verdict.
 
 ## Problem
 
@@ -122,9 +128,7 @@ tags directly into `SpannableStringBuilder` with `StyleSpan(BOLD)`. Replaced all
 with `Choreographer.postFrameCallback()` which syncs to display vsync (typically 60Hz).
 Added `animFrameCallbackActive` guard to prevent duplicate callbacks.
 
-**Fix 5** (`ChessBoard.java`): Decoupled animation active check from live `pos` field.
-`animActive()` no longer reads `pos.zobristHash()` — it only checks timing. The
-`isRunning()` method used by the frame callback is purely time-based.
+**Fix 5** (`ChessBoard.java`): Position updates and animation checks run on the UI thread. The current `isRunning()`/`animActive()` retain a position-hash guard so undo/navigation cannot animate a piece over the wrong position. This is distinct from removing the guard; the earlier time-only description is superseded.
 
 **Fix 6** (`AndroidManifest.xml`): Added `android:hardwareAccelerated="true"` to the
 application element.
@@ -166,8 +170,7 @@ SearchListener callback flow:
           → posts immediately
 ```
 
-If a new callback type is added that should always reach the UI (like book info),
-it must reset `lastUIUpdateTime = 0` before calling `setSearchInfo()`.
+The current throttle also schedules a trailing flush. Preserve that flush and its stale-search guard when adding callbacks; relying on a later engine line to deliver pending information can freeze the final display. Book updates still bypass the ordinary interval.
 
 ## Testing
 
@@ -187,7 +190,7 @@ it must reset `lastUIUpdateTime = 0` before calling `setSearchInfo()`.
 - Book hints persist across moves when engine is off
 - Book hints show alongside engine analysis when book is enabled
 
-### Automated test results (verified 2026-04-07)
+### Historical automated test inventory (2026-04-07)
 
 | Test Suite | Result | Notes |
 |---|---|---|

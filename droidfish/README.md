@@ -2,15 +2,17 @@
 
 A feature-rich Android chess GUI forked from [peterosterlund2/droidfish](https://github.com/peterosterlund2/droidfish), with a completely revised engine system, secure network engine support, and new analysis features.
 
+See [current project verification](../docs/current-status.md) and [the issue/commit workflow](../CONTRIBUTING.md) for later fixes and remaining qualification.
+
 ## What's New in This Fork
 
 ### Three Bundled Engines
 
-The original DroidFish shipped an older Stockfish and the weak Java-based CuckooChess engine (which played random moves at its lowest level). This fork upgrades Stockfish and adds two strong open-source engines — all compiled as native ARM binaries via the NDK:
+The original DroidFish shipped an older Stockfish and the weak Java-based CuckooChess engine (which played random moves at its lowest level). This fork upgrades Stockfish and adds two strong open-source engines — compiled through the NDK for ARM and x86 ABIs:
 
 #### Stockfish 19 (upgraded from v16.1)
 
-The world's strongest open-source chess engine, now updated to version 19 with significant playing strength gains over the upstream v16.1. This build enables **ARM NEON dotprod instructions** on modern phones (ARMv8.2+) for substantially faster analysis — the same SIMD optimizations used on desktop. Adjustable strength via UCI_Elo (1320–3190) lets it play at any level from club player to superhuman.
+The bundled Stockfish is version 19, upgraded from upstream v16.1. This build enables **ARM NEON dotprod instructions** on modern phones (ARMv8.2+) for substantially faster analysis — the same SIMD optimizations used on desktop. Adjustable strength via UCI_Elo (1320–3190) lets it play at any level from club player to superhuman.
 
 #### Rodent IV (new)
 
@@ -48,7 +50,7 @@ The upstream DroidFish had a basic Java EngineServer (no encryption, no auth, no
 
 ### New Features
 
-- **Quick Play** — one-tap game setup dialog with ELO slider (1320–3190), time control presets, and color selection
+- **Quick Play** — one-tap game setup dialog with strength controls based on the selected engine’s advertised capabilities, time control presets and color selection
 - **Lichess Opening Explorer** — dedicated activity with Lichess API integration, move statistics (win/draw/loss bars), and response caching
 - **GameViewModel** — game state persists across screen rotation and configuration changes
 - **SAF file access** — PGN files work with Android 11+ `content://` URIs via Storage Access Framework
@@ -685,7 +687,7 @@ settings, open the UCI options editor and click `RESET` and `OK`.
 ## Using a remote engine server
 
 *DroidFish* can use UCI engines that run on a remote server computer via the
-bundled [Chess-UCI-Server](chess-uci-server/README.md).
+bundled [Chess-UCI-Server](../chess-uci-server/README.md).
 
 * Install and start Chess-UCI-Server on the remote computer (see
   [Quick Deploy](chess-uci-server/README.md#quick-deploy)).
@@ -700,7 +702,7 @@ The connection supports optional **TLS encryption** and **token/PSK
 authentication** for secure remote access. The server also supports **relay
 mode** for NAT traversal without port forwarding.
 
-See [docs/integration-guide.md](docs/integration-guide.md) for detailed setup
+See [docs/integration-guide.md](../docs/integration-guide.md) for detailed setup
 instructions.
 
 

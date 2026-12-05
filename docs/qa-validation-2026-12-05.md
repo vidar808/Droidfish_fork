@@ -1,5 +1,7 @@
 # DroidFish QA system and operational validation
 
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+
 **Later complete QA:** [source-pinned QA and ticketing handoff](qa-complete-2026-12-05.md) reproduces Rodent failure even with normal initialization and records a board accessibility defect. The narrower observations below retain their historical scope.
 
 Completed 5 December 2026 UTC, for `/var/opt/CHESS`, the local `vidar808/Droidfish_fork` checkout. Other chess projects are excluded. This follows the [project study](project-study-2026-12-05.md); it does not replace or reinterpret that study's frozen evidence.

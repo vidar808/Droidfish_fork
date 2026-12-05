@@ -89,12 +89,12 @@ The Quick Play dialog (`QuickPlayDialog.java`) provides a streamlined game setup
 | Setting | Options | Default |
 |---------|---------|---------|
 | **Color** | White / Black radio buttons | White |
-| **ELO Strength** | Slider 1320-3190 (Stockfish UCI_Elo range) | 2255 (midpoint) |
-| **Time Control** | Bullet (1m), Blitz (3m, 5m), Rapid (10m, 15+10), Classical (30m), No limit | 5 min |
+| **ELO Strength** | Engine-advertised range, or Full strength if unsupported; Stockfish 19: 1320–3190, Rodent: 800–2800 | Engine-specific/remembered selection |
+| **Time Control** | Bullet (1m), Blitz (3m, 5m), Rapid (10m, 15+10), Classical (30m), Time control from Settings | 5 min |
 
 On "Start Game", the dialog:
 1. Sets game mode to PLAYER_WHITE or PLAYER_BLACK
-2. Enables `UCI_LimitStrength` and sets `UCI_Elo`
+2. Applies supported strength settings; unsupported engines use full strength
 3. Configures the selected time control
 4. Starts a new game immediately
 

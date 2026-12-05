@@ -110,19 +110,19 @@ Each engine type implements:
 
 The `NetworkEngine` class handles remote engine communication with security and resilience:
 
-1. **Connection**: Opens TCP or TLS socket to `host:port` (read from 14-line NETE config file)
+1. **Connection**: Opens TCP or TLS socket to `host:port` (read from 15-line NETE config file)
 2. **Security**:
-   - Optional TLS encryption via `SSLSocket` (trust-all for user-configured servers)
+   - Optional TLS encryption via `SSLSocket` with mandatory SHA-256 certificate fingerprint validation. Connection testing shows the fingerprint and requests explicit trust; unpinned gameplay TLS is refused.
    - Optional token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK handshake)
 3. **Threading Model**: Uses 3 threads:
    - `startupThread` - Monitors for UCI startup timeout (10s)
    - `stdInThread` - Reads from socket → `engineToGui` LocalPipe
    - `stdOutThread` - Reads from `guiToEngine` LocalPipe → writes to socket (async)
 4. **Data Flow**: `GUI ↔ LocalPipe ↔ Socket (TLS) ↔ Server ↔ Engine`
-5. **Reconnection**: Exponential backoff (up to 5 attempts, 1s-30s delay)
+5. **Initial connection retry**: Up to five attempts with exponential backoff and mDNS/LAN/Tailscale/external/relay routes. Established sessions are not automatically restored after a drop.
 6. **Position Tracking**: Stores `lastPosition`/`lastGo` for future recovery after reconnect
 7. **Options**: Passes Hash, SyzygyPath, GaviotaTbPath to remote engine
-8. **Config Format**: 14-line NETE file: `NETE\n<host>\n<port>\n<tls|notls>\n<auth_token>\n<fingerprint>\n<auth_method>\n<psk>\n<relay_host>\n<relay_port>\n<relay_session>\n<external_host>\n<mdns_name>\n<selected_engine>`
+8. **Config Format**: 15-line NETE file: `NETE\n<host>\n<port>\n<tls|notls>\n<auth_token>\n<fingerprint>\n<auth_method>\n<psk>\n<relay_host>\n<relay_port>\n<relay_session>\n<external_host>\n<mdns_name>\n<selected_engine>\n<tailscale_host>`
 
 ### NetworkDiscovery
 
@@ -276,7 +276,7 @@ The upstream EngineServer (Java/Swing) has been removed and replaced by Chess-UC
 | Security | TLS, token auth | TLS, token auth, IP whitelist |
 | Discovery | NsdManager (mDNS), QR scan | Zeroconf (mDNS), QR pairing |
 | Concurrency | Java threads | asyncio coroutines |
-| Config | 14-line NETE files | JSON (validated) |
+| Config | 15-line NETE files | JSON (validated) |
 | GUI | Android UI / Swing | Console output |
 | License | GPL-3.0 | GPL-3.0 |
 | Dependencies | AndroidX, AndroidSVG, ZXing, Lifecycle | qrcode, zeroconf |

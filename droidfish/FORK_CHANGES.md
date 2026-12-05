@@ -8,6 +8,14 @@ This document lists all modifications made in this fork relative to the upstream
 
 ---
 
+## Current follow-up
+
+The play board exposes 64 virtual square nodes, square/piece labels, selection and legal destinations. TalkBack and keyboard actions use the same controller path as taps, with move/capture/check/mate announcements. Regression tests cover both board orientations, legality, final animation frames and mate-analysis display. See [current verification](../docs/current-status.md) for executed scope and remaining device gates.
+
+Server follow-up `7bca1fc` wakes idle SIGTERM shutdown through the event-loop wakeup pipe and recovers stale container PID files; another live owner is refused with a nonzero exit. Real CLI regressions and Compose qualification are recorded under [issue #4](https://github.com/vidar808/Droidfish_fork/issues/4).
+
+QA now compares hydrated Git LFS model bytes with their committed payload OID and includes documented Compose restart/recreation with persistent configuration/data. GitHub Issues and [the contribution workflow](../CONTRIBUTING.md) are the public work and commit history.
+
 ## Offline Opening Explorer
 
 - **Current selection:** one bundled SQLite book is the gameplay default.
@@ -106,7 +114,7 @@ This document lists all modifications made in this fork relative to the upstream
 | File | Purpose |
 |------|---------|
 | `GameViewModel.java` | MVVM lifecycle persistence — holds DroidChessController across config changes |
-| `QuickPlayDialog.java` | One-tap game setup: ELO slider (1320–3190), time control presets, color selection |
+| `QuickPlayDialog.java` | One-tap game setup: strength controls from engine-advertised capabilities, time control presets, color selection |
 
 ### Lichess Opening Explorer
 | File | Purpose |
@@ -132,9 +140,9 @@ Major extension of the upstream network engine:
 - **PSK authentication**: Alternative pre-shared key method
 - **Engine selection**: `ENGINE_LIST` / `SELECT_ENGINE` for single-port servers
 - **Relay support**: Connect through relay server for NAT traversal
-- **Smart connection**: mDNS (1.5s) -> LAN (2s) -> UPnP (5s) -> relay (10s) -> retry
+- **Smart connection**: mDNS (1.5s) -> LAN (2s) -> Tailscale (4s) -> UPnP (5s) -> relay (10s), with initial fallback/retries
 - **Connection retries**: Exponential backoff, up to 5 attempts on the initial connection (no mid-session reconnect yet)
-- **14-line NETE config**: Extended from 5-line (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine)
+- **15-line NETE config**: Extended from 5-line (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine, tailscale_host)
 
 ### NetworkEngineConfig.java
 - QR code scanning button (ZXing integration)

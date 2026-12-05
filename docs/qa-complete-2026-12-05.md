@@ -1,12 +1,14 @@
 # Complete available QA and ticketing handoff
 
-> **Status update (after this report):** DF-0003 is fixed. Rodent IV's search
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+
+> **Earlier follow-up, before the current accessibility work:** DF-0003 is fixed. Rodent IV's search
 > thread captured its position pointer by reference (`[&]` in
 > `cEngine::StartThinkThread`, `rodent.h`) and read it after the function returned;
 > AddressSanitizer showed a stack-use-after-return. With the pointer captured by
 > value, `bundledRodent` passed 20/20 repeated first searches on the API 34 x86_64
 > emulator (10 with, 10 without `ucinewgame`); ARM devices are not yet re-verified.
-> DF-0016 (board accessibility) remains open. The local ticket store, worktrees and
+> DF-0016 (board accessibility) was still open at that stage. The local ticket store, worktrees and
 > raw artifacts referenced below are not published with the repository.
 
 Completed 5 December 2026 UTC, for `/var/opt/CHESS`, the DroidFish fork only. **The product QA verdict is failed:** Rodent IV crashes during a normal first search, and the inspected board exposes no square/piece accessibility semantics. These are tracked as **DF-0003** and **DF-0016**. Docker and several device/release qualifications remain explicit gaps.

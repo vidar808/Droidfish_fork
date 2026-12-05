@@ -54,9 +54,8 @@ CLAUDE.md
 docs/studies/*/baseline-source/
 docs/studies/*/closing-source/
 
-# Local ticket tracker and agent notes (kept local; not published)
+# Historical local ticket tracker (kept local; GitHub Issues is the live queue)
 /project/
 /tools/
-/AGENTS.md
 /docs/ticketing.md
 /.github/workflows/tickets.yml

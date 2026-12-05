@@ -2,6 +2,8 @@
 
 ## Contents
 
+[Accessible play board](#accessible-play-board)
+
 1. [Introduction](#1-introduction)
 2. [Using the user interface](#2-using-the-user-interface)
 3. [Permissions](#3-permissions)
@@ -124,7 +126,7 @@ Change the *game mode* by tapping the `M` button. There are three types of game 
 
 3. To play games, use one of the modes *Play white*, *Play black*, *Two players*, *Computer vs computer*. In these modes chess clocks are used and when a computer engine is playing it will limit its thinking time to respect the time available on the clock.
 
-A *Quick Play* dialog is also available for one-tap game setup. It provides an ELO strength slider (1320-3190), time control presets (Bullet 1m, Blitz 3m/5m, Rapid 10m/15+10, Classical 30m, No limit), and color selection. Access it via the Mode button.
+A *Quick Play* dialog is also available for one-tap game setup. It provides strength controls using the selected engine’s advertised range, time control presets (Bullet 1m, Blitz 3m/5m, Rapid 10m/15+10, Classical 30m, or Time control from Settings), and color selection. Access it via the Mode button.
 
 **Note!** When the left/right arrow buttons are used to move back/forward in a game, the position will move one or two half-moves depending on the game mode and current position. If a human player is playing against a computer player, the buttons will move to the next/previous position where it is the human's turn to make a move. To make the buttons move only one half-move, change the game mode to *Edit/re-play game* or *analysis mode*.
 
@@ -136,7 +138,7 @@ A *Quick Play* dialog is also available for one-tap game setup. It provides an E
 
 For engines that can reduce their playing strength using the UCI_LimitStrength and UCI_Elo options, it is possible to specify the engine playing strength by opening the *Left drawer menu* and selecting *Set Engine Strength*.
 
-Stockfish 19, Rodent IV, and Patricia support strength limiting via the UCI_LimitStrength and UCI_Elo options. Rodent IV is particularly suited for weaker play as it offers personality profiles that simulate different playing styles.
+Stockfish 19 and Rodent IV support strength limiting via the UCI_LimitStrength and UCI_Elo options. Patricia does not advertise these controls and uses full strength in Quick Play. Rodent IV is particularly suited for weaker play as it offers personality profiles that simulate different playing styles.
 
 The available Elo range can be different for different engines. Stockfish 19 supports a range of 1320-3190 Elo.
 
@@ -689,3 +691,10 @@ You can change aspects of the opening book from *Left drawer menu -> Settings ->
 **Note!** The move percentages calculated by *DroidFish* for *CTG* books are unlikely to agree with percentages calculated by other chess programs that can use *CTG* books.
 
 **Note!** The move percentages calculated by *DroidFish* for *ABK* books are not always equal to percentages shown in the Arena Chess GUI, because the algorithm used by Arena to compute the percentages is unknown.
+
+
+## Accessible play board
+
+With TalkBack, explore squares with one finger to hear the coordinate and piece (or empty). Double-tap a piece to select it, then explore legal destinations and double-tap the destination. Selection and move/capture/promotion/check/mate feedback are announced; the usual promotion chooser applies. Move actions are disabled during an engine turn.
+
+With a keyboard, Tab to the board, move focus with the arrow keys, and activate a source and destination with Enter, D-pad center or Space. The focus outline is separate from the selected piece. Both board orientations are supported. See [the board accessibility guide](board-accessibility.md) for scope and [current verification](current-status.md) for device qualification.
