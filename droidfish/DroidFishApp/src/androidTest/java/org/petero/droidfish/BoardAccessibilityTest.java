@@ -143,9 +143,9 @@ public class BoardAccessibilityTest extends BoardTestFixture {
             reset(false);
             board.oneTouchMoves = true;
             AccessibilityNodeProvider p = board.getAccessibilityNodeProvider();
-            assertTrue(p.performAction(sq("f3"), AccessibilityNodeInfo.ACTION_CLICK, null));
-            assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("f3")));
-            assertEquals(Piece.EMPTY, board.pos.getPiece(sq("g1")));
+            assertTrue(p.performAction(sq("e4"), AccessibilityNodeInfo.ACTION_CLICK, null));
+            assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
+            assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
             board.oneTouchMoves = false;
             try { activity.ctrl.setFENOrPGN("7k/P7/8/8/8/8/8/7K w - - 0 1", false); }
             catch (Exception e) { throw new AssertionError(e); }
