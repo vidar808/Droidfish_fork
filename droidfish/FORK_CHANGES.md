@@ -215,6 +215,8 @@ Major extension of the upstream network engine:
 - **Quick Play**: complete new-game transaction; strength slider uses the selected engine's real `UCI_Elo` range (hidden for engines without one, e.g. Patricia), requests are clamped to the engine range; labels localizable; last color/strength/time remembered
 - **Patricia**: `UCI_LimitStrength` no longer switches on Chess960
 - **Rodent IV crash fixed**: the search thread was started with a lambda that captured the position pointer by reference (`[&]` in `cEngine::StartThinkThread`, `rodent.h`); the thread read it after the function returned, so the first search could crash with SIGSEGV depending on timing. Now captured by value. Verified with AddressSanitizer (stack-use-after-return before, clean after, 1/2/4 threads)
+- **Rodent IV crash on end of input fixed**: when its input closed during a search, the timer thread called `exit()`, whose global destructors joined a search thread the main thread was already joining (`thread::join failed`, then abort or SIGSEGV). End of input during a search now takes the same safe path as `quit`. On the API 34 emulator (arm64 via ARM translation, and x86_64): 10/10 crashes before, 0/10 after; normal first searches pass 10/10 on both
+- **Mate-analysis display regression test**: `MateAnalysisDisplayTest` analyses K+Q vs K and checks that the screen ends on the controller's final mate line (passes with the trailing flush; fails with it disabled, stuck one depth behind)
 - **LocalPipe**: closing the pipe wakes a writer blocked on a full pipe
 
 ### Network engines

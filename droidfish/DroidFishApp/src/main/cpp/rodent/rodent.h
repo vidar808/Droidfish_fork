@@ -1030,7 +1030,7 @@ const char *ParseToken(const char *, char *);
 void PrintMove(int move);
 void PrintSingleOption(int ind);
 void PrintUciOptions();
-void ReadLine(char *, int);
+bool ReadLine(char *, int);
 void ReadPersonality(const char *fileName);
 void ReadThreadNumber(const char *fileName);
 void UciLoop();

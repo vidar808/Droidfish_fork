@@ -1279,10 +1279,10 @@ void CheckTimeout() {
     char command[80];
 
     if (InputAvailable()) {
-        ReadLine(command, sizeof(command));
+        bool eof = !ReadLine(command, sizeof(command));
         if (strcmp(command, "stop") == 0)
             Glob.abortSearch = true;
-        else if (strcmp(command, "quit") == 0) {
+        else if (eof || strcmp(command, "quit") == 0) {
 #ifndef USE_THREADS
             exit(0);
 #else

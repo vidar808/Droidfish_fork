@@ -33,16 +33,24 @@ If not, see <http://www.gnu.org/licenses/>.
     #include <unistd.h>
 #endif
 
-void ReadLine(char *str, int n) {
+// DroidFish: returns false at end of input instead of calling exit(). The
+// caller decides: the UCI loop exits (no search running), while a search
+// treats it like "quit". exit() from the search's timer thread ran the
+// global ~cEngine destructors, which joined a search thread the main thread
+// was already joining: "thread::join failed", abort.
+bool ReadLine(char *str, int n) {
 
     char *ptr;
 
-    if (fgets(str, n, stdin) == NULL)
-        exit(0);
+    if (fgets(str, n, stdin) == NULL) {
+        str[0] = '\0';
+        return false;
+    }
     if ((ptr = strchr(str, '\n')) != NULL)
         *ptr = '\0';
 
     printfUciIn("%s\n", str);
+    return true;
 }
 
 const char *ParseToken(const char *string, char *token) {
@@ -65,7 +73,8 @@ void UciLoop() {
     p->SetPosition(START_POS);
     Trans.AllocTrans(16);
     for (;;) {
-        ReadLine(command, sizeof(command));
+        if (!ReadLine(command, sizeof(command)))
+            exit(0);
         ptr = ParseToken(command, token);
 
         if (strcmp(token, "uci") == 0)               {
