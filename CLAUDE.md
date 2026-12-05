@@ -137,7 +137,8 @@ The Universal Chess Interface (UCI) protocol is text-based:
 - Storage: use `FileUtil.storageRoot()`, never `Environment.getExternalStorageDirectory()`
   (app storage unless all-files access is granted; the `play` build type drops that permission)
 - Device tests: `qa/android/emulators.py` (API 21/26/30/34/36 + 16 KB image) runs
-  `qa/android/run_instrumentation.py` per device (`adb install -g` on API 23+); see `qa/README.md`
+  `qa/android/run_instrumentation.py` per device (`adb install -g` on API 23+); see `qa/README.md`.
+  `qa/android/arm_engines.py --serial emulator-5564` checks the ARM engines under translation (API 30 image)
 - Chess-UCI-Server is Python 3.12+ with optional deps (qrcode, zeroconf)
 - The TCP protocol supports optional TLS encryption and token authentication
 - Both projects are cross-platform; DroidFish additionally targets Android

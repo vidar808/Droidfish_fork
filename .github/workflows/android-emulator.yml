@@ -72,6 +72,7 @@ jobs:
             target: google_apis
           - api: 30
             target: google_apis
+            arm: true   # lists arm64-v8a and armeabi-v7a through ARM translation
           - api: 36
             target: google_apis
           - api: 36
@@ -83,6 +84,9 @@ jobs:
         with:
           name: apks
           path: apks
+      - name: Install python-chess for the ARM engine check
+        if: matrix.arm
+        run: pip install chess
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -100,11 +104,16 @@ jobs:
           disk-size: 6000M   # the 133 MB APK is copied twice during install
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          # The ARM engine check (API 30 only) uses the app the instrumentation run installed.
           script: >-
             python3 qa/android/run_instrumentation.py --serial emulator-5554
             --apk $(find apks -name DroidFishApp-debug.apk)
             --test-apk $(find apks -name DroidFishApp-debug-androidTest.apk)
-            --output results
+            --output results; status=$?;
+            if [ "${{ matrix.arm }}" = "true" ]; then
+            python3 qa/android/arm_engines.py --serial emulator-5554
+            --apk $(find apks -name DroidFishApp-debug.apk) --output results/arm-engines || status=1;
+            fi; exit $status
       - uses: actions/upload-artifact@v4
         if: always()
         with:

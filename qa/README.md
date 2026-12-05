@@ -71,6 +71,16 @@ The [Android emulator workflow](../.github/workflows/android-emulator.yml) build
 
 UI tests wait for window focus, for a finished activity to be destroyed, and for each menu or dialog a click opens (`TestWindows` in the test sources). On a loaded device these steps take longer than Espresso's idle check covers, which is how the Android 5 quick-play clock test failed once. Before calling a test flaky, run it in a loop under load: start 20 busy host processes and repeat one class with `adb shell am instrument -w -r -e class ...` (one `am instrument` per device at a time: a second one force-stops the first).
 
+### ARM engines under translation
+
+The x86_64 emulators run the app's x86_64 engines. The images from API 30 also run ARM binaries through `libndk_translation`, so the shipped arm64 engines can be checked without a phone (the `df_api36_16k` image lists `arm64-v8a`):
+
+```bash
+python3 qa/android/arm_engines.py --serial emulator-5568 --repeat 3
+```
+
+It takes the ARM engines out of the installed debug APK and, for every ARM ABI the image lists, runs Stockfish (network read in place from the APK, as the app does), Rodent IV (with its data folder and environment, as `InternalRodent` sets them) and Patricia through the UCI handshake, a depth-8 search with a legal best move (python-chess, if installed), `stop` during `go infinite`, `quit` during a search, and end of input during a search; the process must exit in the last two cases and none may be left running. Results go to `qa/results/arm-engines/<serial>.json`. Translation shows behaviour, not phone speed or ARM-specific memory-ordering faults: physical devices stay in issue #3.
+
 ### Physical devices
 
 The same suite runs on a phone with USB debugging enabled, on a device without valuable DroidFish data (the tests change settings and files of the installed app; the capability driver refuses physical serials for that reason):
