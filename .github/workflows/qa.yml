@@ -1,0 +1,50 @@
+name: DroidFish QA
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-and-remote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install isolated test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y stockfish openssl
+          python -m pip install -r qa/requirements.txt -r chess-uci-server/requirements.txt
+      - name: Fast project checks
+        run: python qa/run.py --profile quick --strict --output qa/results/ci-quick
+      - name: Server, real engine, relay and container acceptance
+        if: ${{ !cancelled() }}
+        env:
+          QA_STOCKFISH: /usr/games/stockfish
+        run: python qa/run.py --profile server --strict --output qa/results/ci-server
+      - name: Retain reports and failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: droidfish-qa-${{ github.run_id }}
+          path: |
+            qa/results/*/REPORT.md
+            qa/results/*/*.json
+            qa/results/*/*.jsonl
+            qa/results/*/*.xml
+            qa/results/*/*.log
+          if-no-files-found: error
+          retention-days: 14

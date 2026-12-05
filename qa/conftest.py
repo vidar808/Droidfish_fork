@@ -208,6 +208,19 @@ def multiplex_config(mock_engine_executable, free_port):
 # Server process fixture
 # ---------------------------------------------------------------------------
 
+async def _stop_process(proc):
+    """Reap the owned subprocess and its pipe transports before the loop closes."""
+    if proc.returncode is None:
+        proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await asyncio.wait_for(proc.wait(), timeout=5)
+    # wait() alone does not drain/close captured stdout. Leaving the transport
+    # to __del__ after pytest closes its loop produces unraisable exceptions.
+    await asyncio.wait_for(proc.communicate(), timeout=5)
+
 def _write_config_file(config, tmp_path):
     """Write a config dict to a temp JSON file and return the path."""
     config_path = os.path.join(str(tmp_path), "config.json")
@@ -261,12 +274,7 @@ async def run_server(tmp_path):
     yield _start
 
     for proc in procs:
-        if proc.returncode is None:
-            proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                proc.kill()
+        await _stop_process(proc)
 
 
 async def _wait_for_port(host, port, timeout=30, proc=None):
@@ -321,12 +329,7 @@ async def run_relay(tmp_path):
     yield _start
 
     for proc in procs:
-        if proc.returncode is None:
-            proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                proc.kill()
+        await _stop_process(proc)
 
 
 # ---------------------------------------------------------------------------

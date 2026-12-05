@@ -1,0 +1,51 @@
+# DroidFish acceptance checks
+
+This register covers capabilities that a passing automated profile does not fully qualify. Use the **local DroidFish fork**, its installed APK and its Python server. Other chess projects are outside scope. Record the source manifest, APK SHA-256, device/API/ABI, engine identity, configuration and observed result with each run. Use synthetic games, credentials and a disposable device; preserve failed attempts.
+
+Status values: `PASS`, `FAIL`, `BLOCKED` (state the prerequisite), `NOT RUN`. A blocked or unrun check is not a pass. A release decision must identify which remaining gaps are acceptable for that release.
+
+| ID | Area and scenario | Procedure and acceptance |
+|---|---|---|
+| UX-01 | First launch and navigation | Fresh install; choose a local opponent and start a game without instructions. Record taps, unclear labels and hidden long-press actions. Play, analysis and replay modes must be distinguishable. |
+| UX-02 | Accessibility | Navigate launch, board, game settings, engine settings, file picker and remote setup using TalkBack and external keyboard. Verify square/piece/selection announcements, focus order, touch target sizes and announced move/error messages. |
+| UX-03 | Display and localization | Small phone and tablet; portrait/landscape, large font, light/dark and high-contrast themes. Dialog actions and clocks remain visible; untranslated strings and clipped controls are failures. |
+| GAME-01 | Colors and opponents | Start as White and Black against each bundled engine; also two-human, engine-v-engine, analysis and replay. Verify who moves first, board orientation, legal interaction and a clear current mode. Automation currently samples White/Black against a real remote engine. |
+| GAME-02 | Strength and personalities | Minimum, middle and maximum settings for each engine; change engine after configuring strength. Inspect actual advertised UCI options and emitted settings. Unsupported controls must be identified. A legal move does not establish a calibrated Elo rating or personality fidelity. |
+| GAME-03 | Time presets and settings | Select every Quick Play time preset, including “Time control from Settings”; use a custom staged control and increment. Compare actual initial clocks, per-move increments and period rollover with selection. Repeat with both colors. |
+| GAME-04 | Clock lifecycle | Background/foreground, screen off, rotation, wall-clock adjustment and delayed engine response during a timed game. Verify elapsed thinking time, active side, flag handling and no negative or restored time. |
+| GAME-05 | Rules and end states | Play castling through check refusal, pinned en passant, all four promotions, mate, stalemate, repetition and move-count draws. Verify UI result, move history and exported PGN. State explicitly which variants are supported; do not infer Chess960 support. |
+| GAME-06 | Navigation and editing | Undo/redo across captures and promotion; create and switch variations, comments and NAGs; paste/edit FEN with a nonstandard start. Analysis and notation must track the selected position without losing branches. |
+| ANALYSIS-01 | Engine interaction | Stop/start analysis, change MultiPV, Hash and Threads, switch engine, enable pondering, then resume play. No stale analysis or move from the previous position; options remain independent between engines. |
+| DATA-01 | PGN and file providers | Import, append, replace and export multi-game PGN through local storage and a document provider. Test canceled picker, denied/revoked permission, read-only document, disk full and interrupted write. Original file survives failed replacement; error gives a useful next action. |
+| DATA-02 | Recovery and upgrade | Save a branching game, background, terminate process and reopen; repeat across APK upgrade and low-storage condition. Position, annotations, clocks and engine selection restore consistently or explain the recovery limitation. |
+| BOOK-01 | Books and explorer | Switch built-in, Polyglot and supported external book formats; import a local opening collection and browse it offline. Confirm correct position, moves, labels, provenance and predictable missing/corrupt-file behavior. |
+| BOOK-02 | Live explorer | With a separately supplied test account/token, query allowed sources, then simulate offline, timeout, rate limit and rejected token. Distinguish no-data from network/authentication errors; show loading/cancel state. Never include the token in evidence. |
+| TB-01 | Tablebases | Install a small known tablebase set, select its path and analyze reference winning/drawn positions. Verify displayed result, missing-file handling and storage permissions. |
+| NET-01 | Real LAN discovery | Phone and server on a test LAN: mDNS discovery, multiple engines, selection and cancellation. Check wrong interface, missing multicast and server removal. No stale discovered entry or silent connection to the wrong endpoint. |
+| NET-02 | QR and connection files | Import a generated `.chessuci` file and scan the actual QR with a camera. Verify host, ports, auth, TLS pin, relay and selected engine survive round trip. Reject malformed/oversized/incompatible payloads with a useful error. |
+| NET-03 | Direct and relay on distinct hosts | Separate Android device, server and relay; test direct TCP in an intentional local-only setup, pinned TLS and relay fallback. Confirm the remote engine's identity and legal replies. Local emulator/loopback acceptance does not prove WAN routing. |
+| NET-04 | Identity and credentials | Valid and invalid token/PSK; missing, changed and incorrect certificate pin; unavailable direct route and relay. Authentication or identity rejection must not lead to a weaker unconfigured transport. Check displayed failure and retry/cancel behavior. |
+| NET-05 | Interrupted game | Drop Wi-Fi, stop relay/server and change network while thinking and while waiting for a human move. Preserve the local game tree and explain the interruption. If recovery is offered, verify position, clocks, options and outstanding search. Warm engine reuse alone is not automatic in-game reconnect. |
+| NET-06 | Sharing and logs | Export connection configuration, inspect app/server logs and relay status using synthetic credentials. Secrets must not appear in logs or unintended UI/share destinations; shared configuration must clearly indicate its sensitivity. |
+| OPS-01 | Fresh standalone install | In a disposable Linux environment create the documented account, venv, paths and config, then start/stop/restart the installed systemd service. Verify engine registration, writable output paths, least-privilege runtime and reboot behavior. Template checks alone do not qualify installation. |
+| OPS-02 | Fresh container | Run `python3 qa/run.py --suite container-runtime --strict` with a working local Docker daemon. Then follow the documented Compose instructions with fresh volumes. Verify startup, restart, engine selection, persisted config and cleanup. |
+| OPS-03 | Exposure and effective settings | Use only a controlled test network. Follow the sample installation path and inspect actual listening addresses, auth/TLS state, firewall and UPnP behavior. Document any public route before enabling it. Never infer safe deployment from a loopback fixture. |
+| RELEASE-01 | Packaging matrix | Clean builds for advertised ABIs, minimum supported API, current API and a 16 KB page-size environment; verify all bundled engines and NNUE assets at runtime. Validate signed release, upgrade and licensing notices separately from debug acceptance. |
+| PERF-01 | Resource and endurance | Record cold launch time, board responsiveness, frames, memory, engine CPU/threads, battery/thermal behavior and retained processes over a timed session with analysis and network loss. Set a baseline before choosing numerical release budgets. |
+
+## Result template
+
+```text
+Check ID:
+Status:
+Date/operator:
+Source manifest / APK SHA-256:
+Device/API/ABI / engine identity:
+Synthetic configuration and prerequisites:
+Steps actually performed:
+Expected / observed:
+Evidence paths (redacted):
+Issue / impact / next action:
+```
+
+Recommended next automation: all time-control selections and engine-specific settings; lifecycle and clock recovery; document-provider failure fixtures; real-device discovery/QR import; accessibility checks. Keep perceptual usability review, rating validation and thermal measurements as separately evidenced work.

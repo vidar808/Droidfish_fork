@@ -117,7 +117,7 @@ async def test_relay_unknown_session(run_relay, free_port):
 
 
 async def test_relay_server_reconnect(run_relay, free_port):
-    """Register a session, then register again with same ID, verify old session replaced."""
+    """An occupied session cannot be stolen; its owner can reconnect after EOF."""
     await run_relay(free_port)
 
     session_id = "test_session_reconnect"
@@ -128,27 +128,48 @@ async def test_relay_server_reconnect(run_relay, free_port):
     response1 = await _recv_line(s1_reader)
     assert response1 == "REGISTERED"
 
-    # Second server registers with same session ID
-    s2_reader, s2_writer = await _relay_connect(free_port)
-    await _send_line(s2_writer, f"SESSION {session_id} server")
-    response2 = await _recv_line(s2_reader)
-    assert response2 == "REGISTERED", f"Expected REGISTERED for reconnect, got: {response2}"
+    writers = [s1_writer]
+    try:
+        rejected_reader, rejected_writer = await _relay_connect(free_port)
+        writers.append(rejected_writer)
+        await _send_line(rejected_writer, f"SESSION {session_id} server")
+        assert await _recv_line(rejected_reader) == "ERROR session already registered"
 
-    # Now a client should pair with the second server, not the first
-    c_reader, c_writer = await _relay_connect(free_port)
-    await _send_line(c_writer, f"SESSION {session_id} client")
-    client_resp = await _recv_line(c_reader, timeout=5)
-    assert client_resp == "CONNECTED"
+        # Prove the rejection preserved the original owner's route.
+        c1_reader, c1_writer = await _relay_connect(free_port)
+        writers.append(c1_writer)
+        await _send_line(c1_writer, f"SESSION {session_id} client")
+        assert await _recv_line(c1_reader) == "CONNECTED"
+        assert await _recv_line(s1_reader) == "PAIRED"
+        await _send_line(c1_writer, "original route")
+        assert await _recv_line(s1_reader) == "original route"
+        await _close(c1_writer)
+        await _close(s1_writer)
 
-    # Second server should get PAIRED
-    paired = await _recv_line(s2_reader, timeout=5)
-    assert paired == "PAIRED", f"Expected new server to get PAIRED, got: {paired}"
+        # The actual relay may still be observing EOF. Bound the retry and
+        # allow only the documented busy/occupied response until it settles.
+        deadline = asyncio.get_running_loop().time() + 5
+        while True:
+            s2_reader, s2_writer = await _relay_connect(free_port)
+            writers.append(s2_writer)
+            await _send_line(s2_writer, f"SESSION {session_id} server")
+            response = await _recv_line(s2_reader)
+            if response == "REGISTERED":
+                break
+            assert response in ("ERROR session already registered", "ERROR session busy")
+            await _close(s2_writer)
+            assert asyncio.get_running_loop().time() < deadline, "closed owner never released session"
+            await asyncio.sleep(.05)
 
-    # Verify data flows through the new server
-    await _send_line(c_writer, "test data")
-    received = await _recv_line(s2_reader, timeout=5)
-    assert received == "test data"
-
-    await _close(s1_writer)
-    await _close(s2_writer)
-    await _close(c_writer)
+        c2_reader, c2_writer = await _relay_connect(free_port)
+        writers.append(c2_writer)
+        await _send_line(c2_writer, f"SESSION {session_id} client")
+        assert await _recv_line(c2_reader) == "CONNECTED"
+        assert await _recv_line(s2_reader) == "PAIRED"
+        await _send_line(c2_writer, "reconnected route")
+        assert await _recv_line(s2_reader) == "reconnected route"
+        await _send_line(s2_writer, "reply")
+        assert await _recv_line(c2_reader) == "reply"
+    finally:
+        for writer in writers:
+            await _close(writer)

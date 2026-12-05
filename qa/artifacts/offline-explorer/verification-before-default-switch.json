@@ -1,0 +1,152 @@
+{
+  "android": {
+    "active_default_network": "none",
+    "airplane_mode": true,
+    "api": 34,
+    "covered": [
+      "bundled statistics and legal gambit metadata",
+      "per-move WDL under transpositions",
+      "failed and interrupted import preservation",
+      "token-free asynchronous provider",
+      "prepared book import and rejection of corrupt move destinations",
+      "offline book overrides online preference",
+      "screen recreation retains board and move path",
+      "computer waits for cold local book off UI thread",
+      "cancelling cold lookup does not play stale move"
+    ],
+    "emulator": "emulator-5582 (isolated read-only AVD instance)",
+    "failed": 0,
+    "passed": 9
+  },
+  "apk": "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
+  "apk_bytes": 209032706,
+  "apk_sha256": "3787aef7a4629344df63b1a6db6108c118d39e124b2828cbf424ef798a70294c",
+  "book_comparison": {
+    "internal_unique_position_move_choices": 8036,
+    "new_unique_position_move_choices": 12523,
+    "observed_noncurated_choices": 4487,
+    "selection_at_default_randomness": {
+      "e2e4": {
+        "internal_percent": 28.89,
+        "new_percent": 49.14
+      },
+      "f2f4": {
+        "internal_percent": 3.24,
+        "new_percent": 0.18
+      }
+    },
+    "strength_matches_run": false
+  },
+  "checkout": "Working tree with pre-existing and concurrent changes retained; not a clean release build",
+  "compiler_tests": {
+    "failed": 0,
+    "note": "Retained passing run; compiler and its tests are unchanged",
+    "passed": 5
+  },
+  "compressed_opening_assets_bytes": 791229,
+  "correction": {
+    "change": "Wait off the UI thread for the selected local book, then resume the uncancelled search; preserve bounded fallback",
+    "finding": "Cold computer-play queries could choose the internal fallback before local data was ready",
+    "initial_coverage_limit": "The initial seven Android checks covered explorer/import behavior and preference routing, not cold-cache computer-turn sequencing",
+    "regressions": "Deterministically blocked database worker; verify no premature move, responsive UI, resumption and cancellation"
+  },
+  "coverage_check": {
+    "all_retained": true,
+    "curated_lines_replayed": 4107,
+    "directed_moves": 12523,
+    "positions": 11546,
+    "selected_game_records": 5506
+  },
+  "head": "0a22da7c98253d2e28731aa117c9f83f7da088d2",
+  "jvm_suites": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.book.OpeningPgnReaderTest",
+      "tests": 6
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.engine.LocalPipeTest",
+      "tests": 12
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.activities.QuickPlayDialogTest",
+      "tests": 4
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.engine.UCIEngineBaseTest",
+      "tests": 13
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.book.LichessExplorerBookTest",
+      "tests": 24
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.engine.UCIOptionsTest",
+      "tests": 16
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "name": "org.petero.droidfish.gamelogic.ClockAndRetryTest",
+      "tests": 4
+    }
+  ],
+  "jvm_total": 79,
+  "limitations": [
+    "No physical-device qualification or fresh native engine build",
+    "Graph visualization deferred; native explorer is the delivered first milestone",
+    "Imported book is selectable for study; the computer-play local book uses the bundled starter"
+  ],
+  "native_build": "Existing packaged native binaries reused; copyToJniLibs, externalNativeBuildRelease and externalNativeBuildDebug excluded",
+  "observed_utc": "2026-12-05T02:51:49.766492+00:00",
+  "opening_assets": [
+    {
+      "bytes": 2013,
+      "compressed_bytes": 1101,
+      "name": "assets/opening-explorer-NOTICE.txt"
+    },
+    {
+      "bytes": 2453504,
+      "compressed_bytes": 782487,
+      "name": "assets/opening-explorer.db"
+    },
+    {
+      "bytes": 717,
+      "compressed_bytes": 455,
+      "name": "assets/opening-explorer.json"
+    },
+    {
+      "bytes": 20138,
+      "compressed_bytes": 7186,
+      "name": "assets/opening-explorer-CC-BY-SA-4.0.txt"
+    }
+  ],
+  "preceding_receipt": "verification-initial.json",
+  "screenshot_note": "Retained initial passing explorer screenshot; correction changes gameplay lookup sequencing, not the explorer layout",
+  "source_sha256_observed_after_tests": {
+    "book-library/analysis/build_local_explorer.py": "6bfcafa85c3e58be58271c0ce22e2f96487861342df58ca9eab19cd886be234b",
+    "book-library/analysis/test_local_explorer.py": "3cea8436ad872f2a020a5c44bf6aa4167321c11ea156854015a02e75bd79891b",
+    "droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish/book/LocalExplorerTest.java": "2241d0a3da24730adfaffdbe892fb57b58f697637a5e92c5ca93a6e7ba191bc2",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/OpeningExplorerActivity.java": "406f4bb93e3f90bdf784f762160de51942206176405345f6459350a47142efcc",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/DroidBook.java": "ef8a3e9f1edebd4bbb5913c6d2aca028ce613524975842a008362a721a417b4d",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java": "d4ea491c1876ec5fa5402cfbc4be1a01adf79f84c89ad329258f9665f8a87ab9",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LocalBookDatabase.java": "75ad16c0ac77e8a26d34518597ad50a4d84a43f8968b02e06ff2d1aa0e764148",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LocalBookImporter.java": "4b412c0e79d2c7f32da48c3161a89be55c0c43a8a3104d04a0c0ef4078a69dc8",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LocalExplorerBook.java": "e9a5da04bce2241080a437b9bf4854de1195169462b63d314a812bdb3bad6960",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/OpeningExplorer.java": "cd68fe9523903961b534308637043aa1a8a1ac3d7f2cef36b5e2437576a4fd68",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/OpeningPgnReader.java": "ae8caf8b78a1f2f4be622734bd81682765bc5fa337a8419a73033e63eeb92572",
+    "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/DroidComputerPlayer.java": "499bd78d0b59452e23a58e622fb10b8d6a46bede80019105f471b48cb0c0ed90",
+    "droidfish/DroidFishApp/src/test/java/org/petero/droidfish/book/OpeningPgnReaderTest.java": "60734eb7910620d7a79e881f62fc58cb53aaa32d36e44905fcef045c5ad238fb"
+  }
+}

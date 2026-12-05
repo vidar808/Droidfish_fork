@@ -1,4 +1,75 @@
-# Chess UCI Server - QA Test Suite
+# DroidFish project QA
+
+Open issues are tracked on GitHub Issues.
+
+The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.
+
+## Run the capability profiles
+
+From the repository root, use Python **3.12+**, a JDK and a virtual environment:
+
+```bash
+python3 -m venv .venv-qa
+.venv-qa/bin/python -m pip install -r qa/requirements.txt -r chess-uci-server/requirements.txt
+.venv-qa/bin/python qa/run.py --profile quick --strict
+.venv-qa/bin/python qa/run.py --profile server
+.venv-qa/bin/python qa/run.py --list
+```
+
+| Profile | What runs | Extra requirements |
+|---|---|---|
+| `quick` | Runner regressions, server units, actual Java move generation/perft and clock arithmetic, opening-corpus checks, deployment contracts | JDK (`java`, `javac`) |
+| `server` | Existing socket/auth/PSK/error/reconnect tests, actual Stockfish via TCP/TLS/relay, concurrent sessions, limits, warm reuse, shutdown, deployment and fresh container acceptance | OpenSSL, real Stockfish, working Docker for the container check |
+| `android` | Current debug/test APK build, existing JVM cases, on-device rules/PGN/game-tree/clock/book cases, actual `NetworkEngine`, Quick Play as White/Black, all three bundled engine adapters | Prepared Android SDK/NDK/Gradle cache, JDK, adb, OpenSSL, host Stockfish, disposable API 34 x86_64 emulator |
+| `full` | Every catalog suite, including slow socket cases and the gameplay-configuration matrix, with remaining manual capabilities visible | All prerequisites above |
+
+Real remote-engine checks find Stockfish on PATH or `/usr/games/stockfish`; set `QA_STOCKFISH=/absolute/path/to/stockfish` to select another executable. This host engine is separate from the APK's bundled engines. Missing engines are recorded as skips. The test stack binds loopback on ephemeral ports and creates temporary certificates and synthetic credentials. It starts the actual server/relay code with temporary configuration, not your installed service or private config.
+
+For Android, boot a **disposable emulator**, confirm it is ready and explicitly select its serial:
+
+```bash
+adb -s emulator-5580 shell getprop sys.boot_completed
+.venv-qa/bin/python qa/run.py --profile android --device emulator-5580 --strict
+.venv-qa/bin/python qa/run.py --profile full --device emulator-5580
+```
+
+The capability driver refuses physical-device serials. It installs debug/test APKs, grants the app its test storage access and changes disposable app/game preferences; do not select an emulator holding valuable state. It wakes/unlocks the emulator. Disable system animations and wait for System UI to settle before a UI run. The built APK must include the selected emulator's ABI. Android builds run offline with two Gradle workers; prepare this fork's dependencies, SDK/NDK and native engine/model assets first. An incremental debug build does not qualify clean release builds or every advertised ABI.
+
+Select a bounded subset with repeated `--suite`. Android child suites require a successful `android-build` in the **same invocation**:
+
+```bash
+.venv-qa/bin/python qa/run.py --suite remote-real-engine --strict
+.venv-qa/bin/python qa/run.py --suite android-build --suite android-core --device emulator-5580 --strict
+```
+
+## Results and acceptance
+
+For commit-bound acceptance, pass `--source-ref <full-commit-sha>`. The runner refuses missing, extra or changed suite inputs against that immutable Git tree, including effective symlink contents. Run in an isolated worktree when the shared checkout is being edited. Git HEAD alone does not identify an uncommitted overlay.
+
+Every invocation creates a new ignored `qa/results/<UTC timestamp>/` directory, or the new path passed with `--output`. Read `REPORT.md` for the capability map and `report.json` for commands, source SHA-256 manifests, durations and outcomes. Each suite retains stdout/stderr and JUnit XML. Device suites retain raw instrumentation output, per-device-case XML, receipts with actual case names and tested APK hashes, and a screenshot on failure. JVM cases have their own combined XML. Harness cases and nested device/JVM cases are reported separately to avoid double counting.
+
+`passed` means the selected automated scope passed. `passed_with_gaps` includes missing tools, skips/xfails or, for `full`, capabilities with no automated coverage. `failed`, `timed_out` and `source_changed` are failures. No-case reports fail. `--strict` makes gaps fail the command too; a `full --strict` run will remain non-green until the manual-only capabilities gain automation. Ordinary runs return nonzero for failures and zero for an explicitly reported gap. The JSON report is the authority for which state occurred.
+
+The runner hashes relevant inputs before/after each suite; changing inputs invalidates that suite's acceptance. Android receipts must match the APKs produced in the same invocation. Reports describe the tested working tree, which can contain uncommitted changes; the Git HEAD alone is insufficient. Native libraries left from earlier builds are distinguished by tested APK hashes, not assumed to match a clean rebuild.
+
+Each suite has a deadline and its own process group. The runner terminates that owned group on exit or timeout, including inherited children. The new fixtures do not detach backend/engine processes, and actual-engine teardown checks for leaked PIDs. This is process cleanup on Linux, not a sandbox for arbitrary programs that deliberately detach or create external resources. Docker acceptance removes only its uniquely named test container/image in normal teardown; use a disposable Docker environment for hard host interruptions. No global process kills or production service restarts are used.
+
+The bounded protocol profile selects `not slow` and excludes automatic discovery of arbitrary installed engines. The `full` profile also runs the separate `protocol-slow` suite. Its command and deselection count stay in the evidence. Run the inherited `slow` tests explicitly for additional sustained-command/load checks; they are not a substitute for the device endurance measurements in the manual register.
+
+Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence. A separate opt-in probe retains the discovered Rodent first-search crash when that command is omitted; it is not suppressed as an expected failure:
+
+```bash
+# Build the current test APK first, then use a new output directory.
+.venv-qa/bin/python -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
+```
+
+See [the validation follow-up](../docs/qa-validation-2026-12-05.md) for the observed build, crash evidence and normal-initialization result. A passing ordinary profile does not qualify this bare-UCI edge case.
+
+The capability map is [capabilities.json](capabilities.json); release/device checks and their expected behavior are in [manual-checks.md](manual-checks.md). Passing loopback tests does not establish public WAN routing, real-camera pairing, accessibility, rating calibration or process-death recovery. Add a capability's suite IDs and a precise scope when extending coverage.
+
+[The GitHub Actions workflow](../.github/workflows/qa.yml) runs strict quick and server profiles and retains their artifacts. It is supplied as a repository change; a hosted run has not been executed from this local workspace. Android and manual release gates run on explicitly prepared devices. Action revisions are pinned from the official [checkout](https://github.com/actions/checkout), [setup-python](https://github.com/actions/setup-python), [setup-java](https://github.com/actions/setup-java) and [upload-artifact](https://github.com/actions/upload-artifact) repositories.
+
+## Existing server and engine suites
 
 Dedicated QA testing suite for the Chess UCI Server and relay server. Tests the server's TCP handling, UCI protocol relay, authentication, TLS, session management, multiplexing, and error recovery using real socket connections and a mock UCI engine.
 
@@ -53,15 +124,15 @@ qa/
                                  #   - Instrumented androidTest runner
 ```
 
-## Quick Start
+## Direct pytest usage (legacy suites)
 
 ```bash
 # Install dependencies
 pip install -r qa/requirements.txt
 
-# Run all tests
+# Run server protocol categories explicitly
 cd /var/opt/CHESS/qa
-python3 -m pytest -v
+python3 -m pytest integration/ e2e/ error/ stress/ -v
 
 # Run specific test category
 python3 -m pytest integration/ -v
@@ -69,8 +140,8 @@ python3 -m pytest e2e/ -v
 python3 -m pytest stress/ -v
 python3 -m pytest error/ -v
 
-# Run excluding slow tests
-python3 -m pytest -v -m "not slow"
+# Require formerly expected failures to pass too
+python3 -m pytest integration/ e2e/ error/ stress/ --runxfail -v -m "not slow"
 
 # Run only TLS tests
 python3 -m pytest -v -m tls
@@ -107,7 +178,7 @@ Engines are discovered from:
 
 ## Android Emulator Tests
 
-Tests that push bundled engine binaries (Stockfish 18, Rodent IV, Patricia) to the Android emulator and validate them via adb shell:
+Tests that push bundled engine binaries (Stockfish 19, Rodent IV, Patricia) to the Android emulator and validate them via adb shell:
 
 ```bash
 # Run all Android engine tests (requires running emulator)
@@ -170,6 +241,8 @@ Special modes for error testing:
 
 ## Known Limitations
 
-- **Session warm reattach**: The `SessionManager` warm reattach (reconnecting to a kept-alive engine) can lose engine stdout data between session handoffs. These tests are marked `xfail`.
+- **Historic xfails**: Some inherited warm-reattach tests still carry non-strict `xfail` annotations. The capability runner uses `--runxfail` so they must actually pass. The real-engine suite also verifies reuse of the same engine PID after a prior search.
 - **Engine validation**: Skipped if no UCI engines are installed on the system.
 - **Startup time**: Server startup includes a WAN IP lookup (up to 9s) which affects test speed. Tests allow up to 30s for server readiness.
+
+The latest [complete QA record](../docs/qa-complete-2026-12-05.md) records the Rodent failure (since fixed, see that report's status note), the board accessibility observation and the manual qualification gaps.

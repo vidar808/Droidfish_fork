@@ -1,0 +1,148 @@
+> Task :buildSrc:compileJava UP-TO-DATE
+> Task :buildSrc:compileGroovy NO-SOURCE
+> Task :buildSrc:processResources NO-SOURCE
+> Task :buildSrc:classes UP-TO-DATE
+> Task :buildSrc:jar UP-TO-DATE
+
+> Configure project :DroidFishApp
+WARNING: The option setting 'android.defaults.buildfeatures.buildconfig=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 9.0 of the Android Gradle plugin.
+You can resolve this warning in Android Studio via `Refactor` > `Migrate BuildConfig to Gradle Build Files`
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+WARNING: [CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+[CXX5106] NDK was located by using ndk.dir property. This method is deprecated and will be removed in a future release. Please delete ndk.dir from local.properties and set android.ndkVersion to [25.1.8937393] in all native modules in the project. https://developer.android.com/r/studio-ui/ndk-dir
+
+> Task :DroidFishApp:buildEco UP-TO-DATE
+> Task :DroidFishApp:preBuild UP-TO-DATE
+> Task :DroidFishApp:preDebugBuild UP-TO-DATE
+> Task :DroidFishApp:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :DroidFishApp:copyToJniLibs
+> Task :DroidFishApp:dataBindingMergeDependencyArtifactsDebug UP-TO-DATE
+> Task :DroidFishApp:generateDebugResValues UP-TO-DATE
+> Task :DroidFishApp:generateDebugResources UP-TO-DATE
+> Task :DroidFishApp:mergeDebugResources UP-TO-DATE
+> Task :DroidFishApp:packageDebugResources UP-TO-DATE
+> Task :DroidFishApp:parseDebugLocalResources UP-TO-DATE
+> Task :DroidFishApp:dataBindingGenBaseClassesDebug UP-TO-DATE
+> Task :DroidFishApp:dataBindingTriggerDebug UP-TO-DATE
+> Task :DroidFishApp:generateDebugBuildConfig UP-TO-DATE
+> Task :DroidFishApp:javaPreCompileDebug UP-TO-DATE
+> Task :DroidFishApp:checkDebugAarMetadata UP-TO-DATE
+> Task :DroidFishApp:mapDebugSourceSetPaths UP-TO-DATE
+> Task :DroidFishApp:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :DroidFishApp:extractDeepLinksDebug UP-TO-DATE
+> Task :DroidFishApp:processDebugMainManifest UP-TO-DATE
+> Task :DroidFishApp:processDebugManifest UP-TO-DATE
+> Task :DroidFishApp:processDebugManifestForPackage UP-TO-DATE
+> Task :DroidFishApp:processDebugResources UP-TO-DATE
+
+> Task :DroidFishApp:compileDebugJavaWithJavac
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+3 warnings
+
+> Task :DroidFishApp:mergeDebugShaders UP-TO-DATE
+> Task :DroidFishApp:compileDebugShaders NO-SOURCE
+> Task :DroidFishApp:generateDebugAssets UP-TO-DATE
+> Task :DroidFishApp:mergeDebugAssets UP-TO-DATE
+> Task :DroidFishApp:compressDebugAssets UP-TO-DATE
+> Task :DroidFishApp:processDebugJavaRes UP-TO-DATE
+> Task :DroidFishApp:mergeDebugJavaResource UP-TO-DATE
+> Task :DroidFishApp:checkDebugDuplicateClasses UP-TO-DATE
+> Task :DroidFishApp:desugarDebugFileDependencies UP-TO-DATE
+> Task :DroidFishApp:mergeExtDexDebug UP-TO-DATE
+> Task :DroidFishApp:mergeLibDexDebug UP-TO-DATE
+> Task :DroidFishApp:dexBuilderDebug
+> Task :DroidFishApp:configureNdkBuildDebug[arm64-v8a]
+> Task :DroidFishApp:mergeProjectDexDebug
+> Task :DroidFishApp:buildNdkBuildDebug[arm64-v8a]
+> Task :DroidFishApp:configureNdkBuildDebug[armeabi-v7a]
+> Task :DroidFishApp:buildNdkBuildDebug[armeabi-v7a]
+> Task :DroidFishApp:configureNdkBuildDebug[x86]
+> Task :DroidFishApp:buildNdkBuildDebug[x86]
+> Task :DroidFishApp:configureNdkBuildDebug[x86_64]
+> Task :DroidFishApp:buildNdkBuildDebug[x86_64]
+> Task :DroidFishApp:mergeDebugJniLibFolders UP-TO-DATE
+> Task :DroidFishApp:mergeDebugNativeLibs UP-TO-DATE
+> Task :DroidFishApp:stripDebugDebugSymbols UP-TO-DATE
+> Task :DroidFishApp:validateSigningDebug UP-TO-DATE
+> Task :DroidFishApp:writeDebugAppMetadata UP-TO-DATE
+> Task :DroidFishApp:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :DroidFishApp:preDebugAndroidTestBuild SKIPPED
+> Task :DroidFishApp:bundleDebugClassesToCompileJar
+> Task :DroidFishApp:processDebugAndroidTestManifest UP-TO-DATE
+> Task :DroidFishApp:generateDebugAndroidTestBuildConfig UP-TO-DATE
+> Task :DroidFishApp:javaPreCompileDebugAndroidTest UP-TO-DATE
+> Task :DroidFishApp:checkDebugAndroidTestAarMetadata UP-TO-DATE
+> Task :DroidFishApp:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :DroidFishApp:mapDebugAndroidTestSourceSetPaths UP-TO-DATE
+> Task :DroidFishApp:generateDebugAndroidTestResources UP-TO-DATE
+> Task :DroidFishApp:mergeDebugAndroidTestResources UP-TO-DATE
+> Task :DroidFishApp:processDebugAndroidTestResources UP-TO-DATE
+
+> Task :DroidFishApp:compileDebugAndroidTestJavaWithJavac
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /var/opt/CHESS/droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish/book/LocalExplorerTest.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+3 warnings
+
+> Task :DroidFishApp:mergeDebugAndroidTestShaders UP-TO-DATE
+> Task :DroidFishApp:compileDebugAndroidTestShaders NO-SOURCE
+> Task :DroidFishApp:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :DroidFishApp:mergeDebugAndroidTestAssets UP-TO-DATE
+> Task :DroidFishApp:compressDebugAndroidTestAssets UP-TO-DATE
+> Task :DroidFishApp:processDebugAndroidTestJavaRes NO-SOURCE
+> Task :DroidFishApp:mergeDebugAndroidTestJavaResource UP-TO-DATE
+> Task :DroidFishApp:checkDebugAndroidTestDuplicateClasses UP-TO-DATE
+> Task :DroidFishApp:desugarDebugAndroidTestFileDependencies UP-TO-DATE
+> Task :DroidFishApp:mergeExtDexDebugAndroidTest UP-TO-DATE
+> Task :DroidFishApp:mergeLibDexDebugAndroidTest UP-TO-DATE
+> Task :DroidFishApp:dexBuilderDebugAndroidTest
+> Task :DroidFishApp:mergeDebugAndroidTestJniLibFolders UP-TO-DATE
+> Task :DroidFishApp:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :DroidFishApp:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :DroidFishApp:validateSigningDebugAndroidTest UP-TO-DATE
+> Task :DroidFishApp:writeDebugAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :DroidFishApp:preDebugUnitTestBuild UP-TO-DATE
+> Task :DroidFishApp:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :DroidFishApp:mergeProjectDexDebugAndroidTest
+> Task :DroidFishApp:compileDebugUnitTestJavaWithJavac UP-TO-DATE
+> Task :DroidFishApp:bundleDebugClassesToRuntimeJar
+> Task :DroidFishApp:processDebugUnitTestJavaRes NO-SOURCE
+> Task :DroidFishApp:testDebugUnitTest
+> Task :DroidFishApp:packageDebug
+> Task :DroidFishApp:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :DroidFishApp:assembleDebug
+> Task :DroidFishApp:packageDebugAndroidTest
+> Task :DroidFishApp:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
+> Task :DroidFishApp:assembleDebugAndroidTest
+
+BUILD SUCCESSFUL in 3s
+78 actionable tasks: 20 executed, 58 up-to-date

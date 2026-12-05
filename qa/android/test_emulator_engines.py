@@ -6,7 +6,7 @@ cleanly. Tests run directly on the emulator via adb shell.
 
 Prerequisites:
     - Android emulator running (adb devices shows a device)
-    - Engine .so files present in droidfish/DroidFishApp/src/main/jniLibs/
+    - Engine .so files present in droidfish/DroidFishApp/build/generated/engineJniLibs/
 
 Usage:
     pytest qa/android/test_emulator_engines.py -v
@@ -25,7 +25,7 @@ import pytest
 QA_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT_ROOT = os.path.dirname(QA_DIR)
 JNILIBS_DIR = os.path.join(
-    PROJECT_ROOT, "droidfish", "DroidFishApp", "src", "main", "jniLibs"
+    PROJECT_ROOT, "droidfish", "DroidFishApp", "build", "generated", "engineJniLibs"
 )
 ASSETS_DIR = os.path.join(
     PROJECT_ROOT, "droidfish", "DroidFishApp", "src", "main", "assets"
@@ -36,9 +36,9 @@ REMOTE_DIR = "/data/local/tmp/chess_qa"
 
 # Engine definitions: (display_name, lib_filename, needs_nnue)
 ENGINES = [
-    ("Stockfish 18", "libstockfish.so", True),
+    ("Stockfish 19", "libstockfish.so", True),
     ("Rodent IV", "librodent4.so", False),
-    ("Patricia", "libpatricia.so", False),
+    ("Patricia 5.1", "libpatricia.so", False),
 ]
 
 # NNUE files needed by Stockfish

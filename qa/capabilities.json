@@ -1,0 +1,637 @@
+{
+  "schema": 1,
+  "profiles": {
+    "quick": [
+      "qa-runner",
+      "server-unit",
+      "gameplay-core",
+      "opening-data",
+      "deployment-contract"
+    ],
+    "server": [
+      "qa-runner",
+      "server-unit",
+      "protocol-regression",
+      "remote-real-engine",
+      "deployment-contract",
+      "container-runtime"
+    ],
+    "android": [
+      "android-build",
+      "android-jvm",
+      "android-core",
+      "android-gameplay-configuration",
+      "android-remote-gameplay",
+      "android-local-engines"
+    ],
+    "full": [
+      "qa-runner",
+      "server-unit",
+      "gameplay-core",
+      "opening-data",
+      "deployment-contract",
+      "protocol-regression",
+      "protocol-slow",
+      "remote-real-engine",
+      "container-runtime",
+      "android-build",
+      "android-jvm",
+      "android-core",
+      "android-gameplay-configuration",
+      "android-remote-gameplay",
+      "android-local-engines"
+    ]
+  },
+  "suites": [
+    {
+      "id": "qa-runner",
+      "description": "Result accounting, gap reporting and Android failure parsing",
+      "cwd": "qa",
+      "requires": [],
+      "timeout": 30,
+      "inputs": [
+        "qa/run.py",
+        "qa/system/*.py",
+        "qa/android/capability_support.py",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "system/",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/runner",
+        "--junitxml={result}/qa-runner.xml"
+      ]
+    },
+    {
+      "id": "server-unit",
+      "description": "Server/relay units and existing regression contracts",
+      "cwd": "chess-uci-server",
+      "requires": [],
+      "timeout": 120,
+      "inputs": [
+        "chess-uci-server/*.py",
+        "chess-uci-server/tests/*.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "tests/",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/server-unit",
+        "--junitxml={result}/server-unit.xml"
+      ]
+    },
+    {
+      "id": "gameplay-core",
+      "description": "Actual Java move generation, FEN and clock arithmetic",
+      "cwd": "qa",
+      "requires": [
+        "java",
+        "javac"
+      ],
+      "timeout": 60,
+      "inputs": [
+        "qa/gameplay/*",
+        "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/*.java",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "gameplay/",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/gameplay",
+        "--junitxml={result}/gameplay-core.xml"
+      ]
+    },
+    {
+      "id": "opening-data",
+      "description": "Validate the opening corpus consumed by the build",
+      "cwd": "qa",
+      "requires": [],
+      "timeout": 60,
+      "inputs": [
+        "qa/content/*.py",
+        "droidfish/buildSrc/src/main/java/chess/eco.pgn",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "content/",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/content",
+        "--junitxml={result}/opening-data.xml"
+      ]
+    },
+    {
+      "id": "protocol-regression",
+      "description": "Existing socket integration, errors and reconnect; xfails must actually pass",
+      "cwd": "qa",
+      "requires": [],
+      "timeout": 600,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/fixtures/*.py",
+        "qa/integration/*.py",
+        "qa/e2e/*.py",
+        "qa/error/*.py",
+        "qa/stress/*.py",
+        "chess-uci-server/deploy/linux/*.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "integration/",
+        "e2e/",
+        "error/",
+        "stress/",
+        "--ignore=e2e/test_engine_validation.py",
+        "--runxfail",
+        "-m",
+        "not slow",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/protocol",
+        "--junitxml={result}/protocol-regression.xml"
+      ]
+    },
+    {
+      "id": "remote-real-engine",
+      "description": "Real Stockfish over TCP, TLS, relay, concurrent sessions and shutdown",
+      "cwd": "qa",
+      "requires": [
+        "openssl"
+      ],
+      "timeout": 150,
+      "inputs": [
+        "qa/remote/*.py",
+        "chess-uci-server/chess.py",
+        "chess-uci-server/relay_server.py",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "remote/test_stack.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/remote",
+        "--junitxml={result}/remote-real-engine.xml"
+      ]
+    },
+    {
+      "id": "deployment-contract",
+      "description": "Docker inputs, safe default config, canonical source parity and service template",
+      "cwd": "qa",
+      "requires": [],
+      "timeout": 30,
+      "inputs": [
+        "qa/deployment/*.py",
+        "chess-uci-server/chess.py",
+        "chess-uci-server/relay_server.py",
+        "chess-uci-server/deploy/windows/chess.py",
+        "chess-uci-server/deploy/linux/Dockerfile",
+        "chess-uci-server/deploy/linux/docker-compose.yml",
+        "chess-uci-server/deploy/linux/chess-uci-server.service",
+        "chess-uci-server/example_config.json",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "deployment/test_contract.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/deploy",
+        "--junitxml={result}/deployment-contract.xml"
+      ]
+    },
+    {
+      "id": "container-runtime",
+      "description": "Fresh Docker image and actual engine search if Docker is available",
+      "cwd": "qa",
+      "requires": [
+        "docker"
+      ],
+      "timeout": 600,
+      "inputs": [
+        "qa/deployment/*.py",
+        "chess-uci-server/chess.py",
+        "chess-uci-server/relay_server.py",
+        "chess-uci-server/requirements.txt",
+        "chess-uci-server/deploy/linux/Dockerfile",
+        "chess-uci-server/deploy/linux/docker-compose.yml",
+        "chess-uci-server/deploy/linux/chess-uci-server.service",
+        "chess-uci-server/example_config.json",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "deployment/test_container.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/container",
+        "--junitxml={result}/container-runtime.xml"
+      ]
+    },
+    {
+      "id": "android-build",
+      "description": "Build app and instrumented test APKs with current source",
+      "cwd": "droidfish",
+      "requires": [
+        "java",
+        "adb"
+      ],
+      "android": true,
+      "junit": false,
+      "timeout": 900,
+      "inputs": [
+        "droidfish/*.gradle",
+        "droidfish/DroidFishApp/*.gradle",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.cpp",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.h",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.mk",
+        "droidfish/DroidFishApp/src/main/assets/*.nnue",
+        "droidfish/buildSrc/src/main/**/*.java",
+        "droidfish/buildSrc/src/main/java/chess/eco.pgn",
+        "droidfish/DroidFishApp/src/main/AndroidManifest.xml",
+        "droidfish/DroidFishApp/src/main/assets/*.db",
+        "droidfish/DroidFishApp/src/main/assets/*.json",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.c",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.S",
+        "droidfish/DroidFishApp/src/main/cpp/**/*.nnue"
+      ],
+      "command": [
+        "./gradlew",
+        "--offline",
+        "--no-daemon",
+        "--max-workers=2",
+        ":DroidFishApp:assembleDebug",
+        ":DroidFishApp:assembleDebugAndroidTest"
+      ],
+      "outputs": [
+        "droidfish/DroidFishApp/build/outputs/apk/debug/*.apk",
+        "droidfish/DroidFishApp/build/outputs/apk/androidTest/debug/*.apk"
+      ]
+    },
+    {
+      "id": "android-core",
+      "description": "Existing on-device rules, PGN, variation, clock and local-book tests",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 240,
+      "inputs": [
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_core.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_core.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-core",
+        "--junitxml={result}/android-core.xml"
+      ],
+      "child_junit": "android-core.device.xml",
+      "device_receipt": "android-core.receipt.json"
+    },
+    {
+      "id": "android-remote-gameplay",
+      "description": "Actual Android NetworkEngine and Quick Play UI against real engine server",
+      "cwd": "qa",
+      "requires": [
+        "adb",
+        "openssl"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 300,
+      "inputs": [
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_remote.py",
+        "qa/remote/*.py",
+        "chess-uci-server/chess.py",
+        "chess-uci-server/relay_server.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_remote.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-remote",
+        "--junitxml={result}/android-remote-gameplay.xml"
+      ],
+      "child_junit": "android-remote.device.xml",
+      "device_receipt": "android-remote.receipt.json"
+    },
+    {
+      "id": "android-local-engines",
+      "description": "Installed Stockfish/Rodent/Patricia adapter and legal-search acceptance",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 180,
+      "inputs": [
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_engines.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java",
+        "qa/conftest.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_engines.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-engines",
+        "--junitxml={result}/android-local-engines.xml"
+      ],
+      "child_junit": "android-engines.device.xml",
+      "device_receipt": "android-engines.receipt.json"
+    },
+    {
+      "id": "android-jvm",
+      "description": "Existing JVM UCI options, pipe and opening regressions",
+      "cwd": "qa",
+      "requires": [
+        "java"
+      ],
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 300,
+      "inputs": [
+        "qa/android/test_capability_jvm.py",
+        "qa/android/capability_support.py",
+        "droidfish/DroidFishApp/src/test/**/*.java",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "qa/conftest.py"
+      ],
+      "child_junit": "android-jvm.cases.xml",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_jvm.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-jvm",
+        "--junitxml={result}/android-jvm.xml"
+      ]
+    },
+    {
+      "id": "protocol-slow",
+      "description": "All inherited slow socket, concurrency and sustained-command regressions",
+      "cwd": "qa",
+      "requires": [],
+      "timeout": 360,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/fixtures/*.py",
+        "qa/integration/*.py",
+        "qa/e2e/*.py",
+        "qa/error/*.py",
+        "qa/stress/*.py",
+        "chess-uci-server/deploy/linux/*.py"
+      ],
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "integration/",
+        "e2e/",
+        "error/",
+        "stress/",
+        "--ignore=e2e/test_engine_validation.py",
+        "--runxfail",
+        "-m",
+        "slow",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/protocol-slow",
+        "--junitxml={result}/protocol-slow.xml"
+      ]
+    },
+    {
+      "id": "android-gameplay-configuration",
+      "description": "All Quick Play presets/colors, strength ranges, persistence/cancel and actual Settings clock path",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 300,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_configuration.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-configuration.device.xml",
+      "device_receipt": "android-configuration.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_configuration.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-configuration",
+        "--junitxml={result}/android-gameplay-configuration.xml"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "Move legality, castling, en passant, promotion and FEN",
+      "suites": [
+        "gameplay-core",
+        "android-core"
+      ],
+      "scope": "Standard positions and inherited rules cases; not exhaustive variant certification."
+    },
+    {
+      "name": "Game tree, variations, annotations and PGN files",
+      "suites": [
+        "android-core"
+      ],
+      "scope": "Existing actual-device model/file tests; failing external content providers still need a dedicated fixture."
+    },
+    {
+      "name": "Clock arithmetic and game configuration",
+      "suites": [
+        "gameplay-core",
+        "android-remote-gameplay",
+        "android-gameplay-configuration"
+      ],
+      "scope": "Increment/sudden death and Quick Play UI; wall-time changes and all engine-specific strength ranges remain separate. All preset/color callbacks, strength endpoint controls, remembered/cancel state and actual Settings-clock application are exercised separately; rating calibration and full lifecycle remain separate."
+    },
+    {
+      "name": "Quick Play White/Black and settings clock",
+      "suites": [
+        "android-remote-gameplay",
+        "android-gameplay-configuration"
+      ],
+      "scope": "Actual activity/dialog and real remote opponent on a disposable emulator. All preset/color callbacks, strength endpoint controls, remembered/cancel state and actual Settings-clock application are exercised separately; rating calibration and full lifecycle remain separate."
+    },
+    {
+      "name": "Internal book, Polyglot and ECO naming",
+      "suites": [
+        "opening-data",
+        "android-core",
+        "android-jvm"
+      ],
+      "scope": "Built corpus legality plus inherited reader/naming cases; CTG/ABK format breadth is not implied."
+    },
+    {
+      "name": "Local engine binaries and personalities",
+      "suites": [
+        "android-local-engines",
+        "android-jvm"
+      ],
+      "scope": "Actual installed APK engine adapters and legal searches for all three engines; personality fidelity and calibrated ratings are not inferred."
+    },
+    {
+      "name": "Offline explorer, local collection import and recreation",
+      "suites": [
+        "android-core",
+        "android-jvm"
+      ],
+      "scope": "Existing LocalExplorerTest and PGN-reader cases: real local database, import preservation, result isolation and activity recreation; not live-account API acceptance."
+    },
+    {
+      "name": "Explorer live API and credentials",
+      "suites": [],
+      "scope": "No user API token is required or read. Authenticated external-service checks remain opt-in manual work."
+    },
+    {
+      "name": "Direct TCP/TLS, token/PSK and engine multiplexing",
+      "suites": [
+        "server-unit",
+        "protocol-regression",
+        "remote-real-engine",
+        "android-remote-gameplay"
+      ],
+      "scope": "Token/PSK socket regressions; real Stockfish and actual Android adapter use token auth; no public WAN inference."
+    },
+    {
+      "name": "End-to-end TLS relay and identity refusal",
+      "suites": [
+        "remote-real-engine",
+        "android-remote-gameplay"
+      ],
+      "scope": "Local relay with a pinned test certificate, rejected auth/pin and forced direct-route failure."
+    },
+    {
+      "name": "Connection limits, session isolation and warm reuse",
+      "suites": [
+        "server-unit",
+        "protocol-regression",
+        "remote-real-engine",
+        "protocol-slow"
+      ],
+      "scope": "Held concurrent clients and real engine histories; warm reuse is distinct from Android mid-game auto-reconnect."
+    },
+    {
+      "name": "Disconnect, cancellation, crash and cleanup",
+      "suites": [
+        "protocol-regression",
+        "remote-real-engine",
+        "android-remote-gameplay",
+        "protocol-slow"
+      ],
+      "scope": "Owned clients/processes and bounded shutdown; automatic in-game position/clock restoration is not claimed."
+    },
+    {
+      "name": "Docker delivery",
+      "suites": [
+        "deployment-contract",
+        "container-runtime"
+      ],
+      "scope": "Context checks plus an actual fresh container search when Docker is available."
+    },
+    {
+      "name": "Standalone server installation and service template",
+      "suites": [
+        "deployment-contract",
+        "remote-real-engine"
+      ],
+      "scope": "Fresh temporary configuration and service contract; installed systemd account/service acceptance remains manual."
+    },
+    {
+      "name": "Android build and installed workflow",
+      "suites": [
+        "android-build",
+        "android-core",
+        "android-remote-gameplay"
+      ],
+      "scope": "Current debug/test artifacts on a disposable emulator; signed release, upgrade and 16 KB devices remain separate."
+    },
+    {
+      "name": "Discovery, QR pairing and connection import",
+      "suites": [
+        "server-unit"
+      ],
+      "scope": "Server payload/unit coverage only; camera, mDNS and real-LAN Android pairing require device workflows."
+    },
+    {
+      "name": "Accessibility, themes and visual performance",
+      "suites": [],
+      "scope": "Not inferred from protocol/model passes; TalkBack, touch targets and frame/thermal measurements remain manual."
+    },
+    {
+      "name": "Process death, archive recovery and tablebases",
+      "suites": [],
+      "scope": "Needs dedicated lifecycle and installed-tablebase fixtures; recorded as a gap rather than a pass."
+    }
+  ]
+}
