@@ -1,0 +1,84 @@
+"""Run the actual CLI, with an idle event loop and real OS signals/PID files."""
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "chess.py"
+
+
+def launch(tmp_path, own_pid=False, existing_pid=None):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    pid_path = tmp_path / "server.pid"
+    config = dict(host="127.0.0.1", base_port=port, enable_single_port=True,
+                  enable_mdns=False, enable_upnp=False, enable_tailscale=False,
+                  enable_tls=False, enable_trusted_sources=False, relay_server_url="",
+                  max_connections=2, trusted_sources=["127.0.0.1"], trusted_subnets=[],
+                  engines={"Fixture": {"path": "/bin/true", "port": port}},
+                  default_engine="Fixture", engine_directory="missing-engines",
+                  pid_file=str(pid_path), base_log_dir=str(tmp_path),
+                  connection_file_path=str(tmp_path / "connection.chessuci"),
+                  watchdog_timer_interval=300)
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    if existing_pid is not None:
+        pid_path.write_text(str(existing_pid))
+    code = "import os, pathlib, runpy; "
+    if own_pid:
+        code += f"pathlib.Path({str(pid_path)!r}).write_text(str(os.getpid())); "
+    code += f"runpy.run_path({str(SCRIPT)!r}, run_name='__main__')"
+    log_path = tmp_path / "console.log"
+    with log_path.open("wb") as log:
+        process = subprocess.Popen([sys.executable, "-c", code], cwd=tmp_path,
+                                   stdout=log, stderr=subprocess.STDOUT)
+    return process, port, pid_path, log_path
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Real Unix SIGTERM acceptance")
+@pytest.mark.parametrize("own_pid", [False, True])
+def test_idle_sigterm_exits_and_cleans_pid_file(tmp_path, own_pid):
+    process, port, pid_path, log = launch(tmp_path, own_pid=own_pid)
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            assert process.poll() is None, log.read_text()
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                    break
+            except OSError:
+                time.sleep(.05)
+        else:
+            pytest.fail("server never listened: " + log.read_text())
+        # Leave the event loop idle: no client I/O should be needed to wake SIGTERM.
+        time.sleep(.3)
+        process.send_signal(signal.SIGTERM)
+        try:
+            code = process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            pytest.fail("idle SIGTERM failed to wake graceful shutdown: " + log.read_text())
+        assert code == 0, log.read_text()
+        assert not pid_path.exists(), log.read_text()
+        assert "Server shutdown completed" in log.read_text()
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+
+
+def test_other_live_pid_is_refused_without_removing_its_file(tmp_path):
+    process, _, pid_path, log = launch(tmp_path, existing_pid=os.getpid())
+    try:
+        assert process.wait(timeout=15) == 1, log.read_text()
+        assert pid_path.read_text() == str(os.getpid())
+        assert "Server already running" in log.read_text()
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
