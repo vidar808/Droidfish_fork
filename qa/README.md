@@ -69,6 +69,8 @@ Instrumentation tests must run on the minimum SDK: avoid `java.nio.file`, `File.
 
 The [Android emulator workflow](../.github/workflows/android-emulator.yml) builds once and runs the suite on API 21, 30, 36 and the 16 KB image with `qa/android/run_instrumentation.py`, which needs only adb and the prebuilt APKs. It runs on pushes that touch the app or Android QA, weekly, and on demand.
 
+UI tests wait for window focus, for a finished activity to be destroyed, and for each menu or dialog a click opens (`TestWindows` in the test sources). On a loaded device these steps take longer than Espresso's idle check covers, which is how the Android 5 quick-play clock test failed once. Before calling a test flaky, run it in a loop under load: start 20 busy host processes and repeat one class with `adb shell am instrument -w -r -e class ...` (one `am instrument` per device at a time: a second one force-stops the first).
+
 ### Physical devices
 
 The same suite runs on a phone with USB debugging enabled, on a device without valuable DroidFish data (the tests change settings and files of the installed app; the capability driver refuses physical serials for that reason):

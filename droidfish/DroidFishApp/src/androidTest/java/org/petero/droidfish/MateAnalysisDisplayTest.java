@@ -109,7 +109,7 @@ public class MateAnalysisDisplayTest {
         List<String> shownMates = new ArrayList<>();
         String latest = null, shown = null;
         long quietSince = 0, deadline = System.currentTimeMillis() + 60000;
-        boolean mateSeen = false;
+        boolean mateSeen = false, quiet = false;
         long t0 = System.currentTimeMillis();
         StringBuilder timeline = new StringBuilder(); // evidence for a failure
         String lastShownLogged = null;
@@ -143,10 +143,34 @@ public class MateAnalysisDisplayTest {
                 latest = now;
             }
             mateSeen |= latest != null && MATE.matcher(latest).find();
-            // Quiet for 3 s after a mate score: well past the 500 ms UI throttle.
-            if (mateSeen && quietSince != 0 && System.currentTimeMillis() - quietSince > 3000) break;
+            // Quiet for 3 s after a mate score: well past the 100 ms UI throttle.
+            if (mateSeen && quietSince != 0 && System.currentTimeMillis() - quietSince > 3000) {
+                quiet = true;
+                break;
+            }
         }
         assertTrue("engine never reported a mate; last line: " + latest, mateSeen);
+        if (!quiet) {
+            // In a mate position Stockfish keeps deepening towards its depth limit; a slow
+            // device can still be searching at the deadline. "latest" is then at most one
+            // sample old and the throttle may legitimately not have drawn it yet: require
+            // the screen to reach its depth (or a deeper line) within 2 s instead.
+            int target = depth(latest);
+            long catchUp = System.currentTimeMillis() + 2000;
+            while (depth(shown) < target && System.currentTimeMillis() < catchUp) {
+                Thread.sleep(50);
+                AtomicReference<String> screen = new AtomicReference<>();
+                instrumentation.runOnMainSync(() -> {
+                    try { screen.set((String)field(activity, "thinkingStr1")); }
+                    catch (Exception e) { error.set(e); }
+                });
+                if (error.get() != null) throw error.get();
+                shown = screen.get();
+            }
+            assertTrue("screen did not reach depth " + target + " within 2 s of the controller; shown: "
+                    + shown + "; timeline:" + timeline, depth(shown) >= target);
+            latest = shown; // the line checked below
+        }
         if (latest != null && !latest.equals(shown)) {
             // Throttle state: a stuck flushPending means a trailing flush was lost; false
             // means the final update did not schedule one.
@@ -164,5 +188,14 @@ public class MateAnalysisDisplayTest {
         assertTrue("mate in " + mateIn + " needs a PV of at least " + (2 * mateIn - 1) +
                 " plies; shown: " + shown, plies >= 2 * mateIn - 1);
         android.util.Log.i("MateAnalysisDisplayTest", "mate scores shown: " + shownMates + "; final: " + shown);
+    }
+
+    private static final Pattern DEPTH = Pattern.compile("^\\s*\\[(\\d+)\\]");
+
+    /** Search depth at the start of a thinking line ("[23] m9 ..."), or -1. */
+    private static int depth(String line) {
+        if (line == null) return -1;
+        Matcher m = DEPTH.matcher(line);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 }

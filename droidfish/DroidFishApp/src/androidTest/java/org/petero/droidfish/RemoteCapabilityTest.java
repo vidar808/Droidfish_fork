@@ -34,6 +34,7 @@ import static org.junit.Assert.*;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.pressBack;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static androidx.test.espresso.matcher.RootMatchers.isPlatformPopup;
@@ -207,7 +208,7 @@ public class RemoteCapabilityTest {
         Intent intent = new Intent(context, DroidFish.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (DroidFish)instrumentation.startActivitySync(intent);
         instrumentation.waitForIdleSync();
-        onView(withId(R.id.modeButton)).perform(click());
+        onView(withId(R.id.modeButton)).perform(click(pressBack())); // a late tap opens the drawer
         onView(withText(R.string.quick_play)).perform(click());
         onView(withId(black ? R.id.quick_play_black : R.id.quick_play_white)).perform(click());
         onView(withId(R.id.quick_play_elo)).perform(new androidx.test.espresso.ViewAction() {

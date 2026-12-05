@@ -27,6 +27,7 @@ import static org.junit.Assert.*;
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.pressBack;
 import static androidx.test.espresso.matcher.RootMatchers.isPlatformPopup;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -55,14 +56,14 @@ public class GameplayConfigurationTest {
         Intent intent = new Intent(context, DroidFish.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (DroidFish)instrumentation.startActivitySync(intent);
         instrumentation.waitForIdleSync();
+        TestWindows.awaitFocus(instrumentation, activity);
     }
 
     @After public void cleanup() {
         instrumentation.runOnMainSync(() -> {
             if (dialog != null && dialog.isShowing()) dialog.dismiss();
-            if (activity != null) activity.finish();
         });
-        instrumentation.waitForIdleSync();
+        TestWindows.finishAndWait(instrumentation, activity);
         SharedPreferences.Editor e = preferences.edit().clear();
         for (Map.Entry<String, ?> item : previous.entrySet()) {
             Object v = item.getValue(); String k = item.getKey();
@@ -163,12 +164,15 @@ public class GameplayConfigurationTest {
     }
 
     private void settingsApplied(boolean black) {
-        onView(withId(R.id.modeButton)).perform(click());
-        onView(withText(R.string.quick_play)).perform(click());
-        onView(withId(black ? R.id.quick_play_black : R.id.quick_play_white)).perform(click());
-        onView(withId(R.id.quick_play_time)).perform(click());
-        onData(anything()).inRoot(isPlatformPopup()).atPosition(6).perform(click());
-        onView(withText(R.string.start_game)).perform(click());
+        // Each click opens a menu, dialog or popup: retry the next lookup until it is up.
+        // A tap that arrives late on a busy device counts as a long press, which opens
+        // the left drawer: close it (Back) and tap again.
+        TestWindows.retry(() -> onView(withId(R.id.modeButton)).perform(click(pressBack())));
+        TestWindows.retry(() -> onView(withText(R.string.quick_play)).perform(click()));
+        TestWindows.retry(() -> onView(withId(black ? R.id.quick_play_black : R.id.quick_play_white)).perform(click()));
+        TestWindows.retry(() -> onView(withId(R.id.quick_play_time)).perform(click()));
+        TestWindows.retry(() -> onData(anything()).inRoot(isPlatformPopup()).atPosition(6).perform(click()));
+        TestWindows.retry(() -> onView(withText(R.string.start_game)).perform(click()));
         AtomicReference<int[]> actual = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> actual.set(activity.ctrl.getTimeLimit()));
         assertArrayEquals(new int[]{420000,30,2000}, actual.get());

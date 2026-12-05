@@ -124,9 +124,13 @@ public class ThermalAnalysisTest {
 
         shell("cmd thermalservice override-status " + ThermalPolicy.NONE);
         assertTrue("resumed when cool", waitFor(() -> !activity.ctrl.isAnalysisPaused(), 5000));
-        assertTrue("analysis output resumes", waitFor(() -> {
-            String now = thinking();
-            return now != null && !now.equals(frozen);
+        // Resuming starts a new search (a new search id). Its lines can repeat the frozen
+        // text exactly (a warm hash table returns to the same depth and PV at once), so
+        // wait for output from the new search rather than for different text.
+        int resumedId = (Integer)field(activity.ctrl, "searchId");
+        assertTrue("analysis output resumes (search " + resumedId + ")", waitFor(() -> {
+            Object ti = field(activity.ctrl, "latestThinkingInfo");
+            return ti != null && (Integer)field(ti, "id") == resumedId;
         }, 20000));
     }
 }

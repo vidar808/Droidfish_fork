@@ -261,17 +261,7 @@ class BoardTestFixture {
         activity = (DroidFish)instrumentation.startActivitySync(
                 new Intent(context, DroidFish.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         instrumentation.waitForIdleSync();
-        // Resumed is not focused: on a busy device the previous window (or the
-        // launcher) can keep focus for a moment, and key and accessibility events
-        // would go there.
-        long deadline = System.currentTimeMillis() + 15000;
-        boolean[] focused = new boolean[1];
-        while (true) {
-            main(() -> focused[0] = activity.hasWindowFocus());
-            if (focused[0]) break;
-            if (System.currentTimeMillis() > deadline) throw new AssertionError("DroidFish window never got focus");
-            Thread.sleep(50);
-        }
+        TestWindows.awaitFocus(instrumentation, activity);
         main(() -> {
             board = activity.findViewById(R.id.chessboard);
             reset(false);
@@ -293,13 +283,7 @@ class BoardTestFixture {
 
     @After public void cleanup() {
         if (instrumentation == null) return;
-        main(() -> { if (activity != null) activity.finish(); });
-        instrumentation.waitForIdleSync();
-        // Let the window go away before the next test starts its own.
-        long deadline = System.currentTimeMillis() + 10000;
-        while (activity != null && !activity.isDestroyed() && System.currentTimeMillis() < deadline) {
-            try { Thread.sleep(50); } catch (InterruptedException e) { break; }
-        }
+        TestWindows.finishAndWait(instrumentation, activity);
         if (previous != null) {
             SharedPreferences.Editor e = preferences.edit().clear();
             for (Map.Entry<String, ?> item : previous.entrySet()) {
