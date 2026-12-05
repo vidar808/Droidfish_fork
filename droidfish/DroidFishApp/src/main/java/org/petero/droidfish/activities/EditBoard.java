@@ -91,6 +91,11 @@ public class EditBoard extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Back returns the edited result. Android 13+ with predictive back (default
+        // for Android 16 targets) no longer delivers KEYCODE_BACK to onKeyDown.
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::sendBackResult);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         figNotation = Typeface.createFromAsset(getAssets(), "fonts/DroidFishChessNotationDark.otf");
@@ -409,6 +414,7 @@ public class EditBoard extends Activity {
             setSelection(m.from);
         checkValidAndUpdateMaterialDiff();
     }
+
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {

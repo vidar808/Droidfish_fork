@@ -71,6 +71,11 @@ public class EditOptions extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Back returns the edited result. Android 13+ with predictive back (default
+        // for Android 16 targets) no longer delivers KEYCODE_BACK to onKeyDown.
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::sendBackResult);
 
         SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(this);
         Util.setFullScreenMode(this, settings);
@@ -101,14 +106,6 @@ public class EditOptions extends Activity {
         initUI();
     }
 
-    @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            sendBackResult();
-            return true;
-        }
-        return super.onKeyDown(keyCode, event);
-    }
 
     private void initUI() {
         String title = getString(R.string.edit_options_title);
@@ -308,6 +305,15 @@ public class EditOptions extends Activity {
             currentTextField = null;
             break;
         }
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            sendBackResult();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     private void sendBackResult() {

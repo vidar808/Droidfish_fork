@@ -109,7 +109,7 @@ public class EditFilePreference extends EditTextPreference {
             currentPath = "";
         String sep = File.separator;
         if (currentPath.isEmpty() || !currentPath.contains(sep)) {
-            String extDir = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String extDir = org.petero.droidfish.FileUtil.storageRoot().getAbsolutePath();
             String newPath = extDir + sep + defaultPath;
             if (!currentPath.isEmpty())
                 newPath += sep + currentPath;

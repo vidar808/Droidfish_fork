@@ -18,12 +18,14 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class LocalEngineCapabilityTest {
     private String identity;
+    private String network; // Stockfish's "NNUE evaluation using ..." report
     private String read(UCIEngine engine, String prefix, long timeout) {
         long end = SystemClock.elapsedRealtime() + timeout;
         while (SystemClock.elapsedRealtime() < end) {
             String line = engine.readLineFromEngine(200);
             if (line == null) break;
             if (line.startsWith("id name ")) identity = line.substring(8);
+            if (line.startsWith("info string NNUE evaluation using ")) network = line;
             if (line.startsWith("option ")) engine.registerOption(line.split(" +"));
             if (line.startsWith(prefix)) return line;
         }
@@ -62,6 +64,14 @@ public class LocalEngineCapabilityTest {
             assertTrue(new MoveGen().legalMoves(TextIO.readFEN(TextIO.startPosFEN))
                        .contains(TextIO.UCIstringToMove(move)));
             assertTrue(errors.toString(), errors.isEmpty());
+            if (name.equals("stockfish")) {
+                // The 98 MB network is read in place from the APK, with no extracted copy.
+                assertNotNull("Stockfish did not report its network", network);
+                assertTrue(network, network.contains(".apk@"));
+                java.io.File copy = new java.io.File(InstrumentationRegistry.getInstrumentation()
+                        .getTargetContext().getFilesDir(), "engine/nn-1a298aa575a0.nnue");
+                assertFalse("extracted network copy remains: " + copy, copy.exists());
+            }
         } finally {
             engine.shutDown();
         }

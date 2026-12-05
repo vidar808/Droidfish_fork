@@ -705,9 +705,13 @@ public class GameTest extends TestCase {
             expOpts.exp.comments = true;
             String exported = game.tree.toPGN(expOpts);
             String[] split = exported.split("\n");
-            split = Arrays.stream(split).filter(e -> !e.startsWith("[") && e.length() > 0)
-                .toArray(String[]::new);
-            exported = String.join(" ", split);
+            StringBuilder kept = new StringBuilder();   // no streams/String.join: minSdk 21
+            for (String e : split) {
+                if (e.startsWith("[") || e.isEmpty()) continue;
+                if (kept.length() > 0) kept.append(' ');
+                kept.append(e);
+            }
+            exported = kept.toString();
             String expected = "{a} 1. e4 {b} 1... e5 {c} ({g} 1... c6 {h} 2. Nf3 {i} 2... d5 {j}) " +
                               "2. Nf3 {d} 2... Nc6 {e} 3. d3 {f} 3... Nf6 4. Nc3 d5 *";
             assertEquals(expected, exported);

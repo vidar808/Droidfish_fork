@@ -40,6 +40,52 @@ import java.util.Set;
 import org.petero.droidfish.engine.EngineManifest;
 
 public class FileUtil {
+    /** Root of the DroidFish folder tree (pgn, engines, books, tablebases, logs).
+     *  Shared storage when the app may use it: Android 10 and older (legacy storage
+     *  permission), or all-files access granted on Android 11+. Otherwise the app's
+     *  own external files directory, which needs no permission; files reach it
+     *  through File &gt; Import files, which uses the system file picker. */
+    public static File storageRoot() {
+        android.content.Context context = DroidFishApp.getContext();
+        if (sharedStorageAvailable() || context == null)
+            return Environment.getExternalStorageDirectory();
+        File dir = context.getExternalFilesDir(null);
+        return dir != null ? dir : context.getFilesDir();
+    }
+
+    /** Tests only: simulate shared storage being unavailable. Revoking all-files
+     *  access for real kills the app process, and the instrumentation with it. */
+    static volatile boolean simulateNoSharedStorage = false;
+
+    /** True when the shared /sdcard tree can be used. */
+    public static boolean sharedStorageAvailable() {
+        if (simulateNoSharedStorage)
+            return false;
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            return Environment.isExternalStorageManager();
+        android.content.Context context = DroidFishApp.getContext();
+        return context != null && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** True if this build declares all-files access (removed in Play builds). */
+    public static boolean allFilesAccessDeclared(android.content.Context context) {
+        if (android.os.Build.VERSION.SDK_INT < 30)
+            return false;
+        try {
+            String[] requested = context.getPackageManager().getPackageInfo(
+                    context.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS)
+                    .requestedPermissions;
+            if (requested != null)
+                for (String p : requested)
+                    if (android.Manifest.permission.MANAGE_EXTERNAL_STORAGE.equals(p))
+                        return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignore) {
+        }
+        return false;
+    }
+
     /** Read a text file. Return string array with one string per line. */
     public static String[] readFile(String filename) throws IOException {
         ArrayList<String> ret = new ArrayList<>();
@@ -98,7 +144,7 @@ public class FileUtil {
     }
 
     public static String[] findFilesInDirectory(String dirName, final FileNameFilter filter) {
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = storageRoot();
         String sep = File.separator;
         File dir = new File(extDir.getAbsolutePath() + sep + dirName);
         File[] files = dir.listFiles(pathname -> {
@@ -139,7 +185,7 @@ public class FileUtil {
      *  are returned as plain engine entries. */
     public static List<EngineEntry> findEnginesInSubdirectories(String dirName) {
         List<EngineEntry> result = new ArrayList<>();
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = storageRoot();
         String sep = File.separator;
         File dir = new File(extDir.getAbsolutePath() + sep + dirName);
         if (!dir.isDirectory())

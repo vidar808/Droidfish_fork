@@ -30,7 +30,13 @@ import static org.junit.Assert.*;
 public class BoardAccessibilityTest extends BoardTestFixture {
     @Test public void firstLayoutAndResizeExposeBoundsBeforeDraw() {
         main(() -> {
+            // Attached, as accessibility services only see attached views (an unattached
+            // view throws inside Android 5's View code). Layout and the queries below run
+            // in one main-thread task, so there is still no draw in between.
             ChessBoardPlay view = new ChessBoardPlay(activity, null);
+            android.view.ViewGroup host = (android.view.ViewGroup)activity.getWindow().getDecorView();
+            host.addView(view, new android.view.ViewGroup.LayoutParams(640, 640));
+            try {
             for (int size : new int[]{640, 400}) {
                 view.layout(0, 0, size, size);
                 AccessibilityNodeProvider p = view.getAccessibilityNodeProvider();
@@ -43,6 +49,9 @@ public class BoardAccessibilityTest extends BoardTestFixture {
                 assertEquals(size / 8, bounds.width());
                 assertEquals(size / 8, bounds.height());
                 node.recycle();
+            }
+            } finally {
+                host.removeView(view);
             }
         });
     }
@@ -154,22 +163,57 @@ public class BoardAccessibilityTest extends BoardTestFixture {
             assertEquals("promotion waits for the normal chooser", Piece.WPAWN, board.pos.getPiece(sq("a7")));
         });
         instrumentation.waitForIdleSync();
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        assertNotNull(root);
-        java.util.List<AccessibilityNodeInfo> choices = root.findAccessibilityNodeInfosByText(activity.getString(R.string.queen));
+        // The chooser dialog may take a moment to become the active window. Click the
+        // nearest clickable node, as TalkBack does: before Android 6 that is the list
+        // row containing the "Queen" text, not the text itself.
         boolean clicked = false;
-        for (AccessibilityNodeInfo choice : choices) {
-            if (choice.isClickable())
-                clicked |= choice.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-            choice.recycle();
+        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+        while (!clicked && android.os.SystemClock.uptimeMillis() < deadline) {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo choice : root.findAccessibilityNodeInfosByText(activity.getString(R.string.queen))) {
+                    AccessibilityNodeInfo target = choice;
+                    while (target != null && !target.isClickable())
+                        target = target.getParent();
+                    if (target != null)
+                        clicked |= target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    if (!clicked && android.os.Build.VERSION.SDK_INT < 23) {
+                        // Android 5's dialog list rows ignore a node click from UiAutomation
+                        // (a framework limit; the chooser is a standard AlertDialog). Tap it.
+                        Rect r = new Rect();
+                        choice.getBoundsInScreen(r);
+                        if (!r.isEmpty()) {
+                            try (ParcelFileDescriptor pfd = automation.executeShellCommand(
+                                    "input tap " + r.centerX() + " " + r.centerY());
+                                 InputStream done = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+                                while (done.read() != -1) { }
+                            } catch (java.io.IOException e) { throw new AssertionError(e); }
+                            clicked = true;
+                        }
+                    }
+                }
+            }
+            if (!clicked) android.os.SystemClock.sleep(100);
         }
-        root.recycle();
-        assertTrue("promotion chooser has an accessible queen action", clicked);
+        if (!clicked) {
+            StringBuilder seen = new StringBuilder();
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            describe(root, seen, 0);
+            fail("promotion chooser has an accessible queen action; active window: " + seen);
+        }
         instrumentation.waitForIdleSync();
         main(() -> {
             assertEquals(Piece.WQUEEN, board.pos.getPiece(sq("a8")));
             assertEquals(Piece.EMPTY, board.pos.getPiece(sq("a7")));
         });
+    }
+
+    private static void describe(AccessibilityNodeInfo node, StringBuilder out, int depth) {
+        if (node == null || depth > 12 || out.length() > 3000) return;
+        out.append(" [").append(node.getClassName()).append(" '").append(node.getText())
+           .append("' click=").append(node.isClickable()).append(']');
+        for (int i = 0; i < node.getChildCount(); i++)
+            describe(node.getChild(i), out, depth + 1);
     }
 
     @Test public void captureAndMateAreAnnounced() throws Exception {
@@ -199,7 +243,9 @@ class BoardTestFixture {
     @Before public void launch() throws Exception {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         // Keep actual services alive for TalkBackBoardTest.
-        automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        automation = android.os.Build.VERSION.SDK_INT >= 24
+                ? instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+                : instrumentation.getUiAutomation();
         Context context = instrumentation.getTargetContext();
         try (ParcelFileDescriptor pfd = automation.executeShellCommand(
                 "appops set " + context.getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
@@ -215,6 +261,17 @@ class BoardTestFixture {
         activity = (DroidFish)instrumentation.startActivitySync(
                 new Intent(context, DroidFish.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         instrumentation.waitForIdleSync();
+        // Resumed is not focused: on a busy device the previous window (or the
+        // launcher) can keep focus for a moment, and key and accessibility events
+        // would go there.
+        long deadline = System.currentTimeMillis() + 15000;
+        boolean[] focused = new boolean[1];
+        while (true) {
+            main(() -> focused[0] = activity.hasWindowFocus());
+            if (focused[0]) break;
+            if (System.currentTimeMillis() > deadline) throw new AssertionError("DroidFish window never got focus");
+            Thread.sleep(50);
+        }
         main(() -> {
             board = activity.findViewById(R.id.chessboard);
             reset(false);
@@ -238,6 +295,11 @@ class BoardTestFixture {
         if (instrumentation == null) return;
         main(() -> { if (activity != null) activity.finish(); });
         instrumentation.waitForIdleSync();
+        // Let the window go away before the next test starts its own.
+        long deadline = System.currentTimeMillis() + 10000;
+        while (activity != null && !activity.isDestroyed() && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(50); } catch (InterruptedException e) { break; }
+        }
         if (previous != null) {
             SharedPreferences.Editor e = preferences.edit().clear();
             for (Map.Entry<String, ?> item : previous.entrySet()) {

@@ -2,15 +2,18 @@ apply plugin: 'com.android.application'
 
 android {
     namespace "org.petero.droidfish"
-    compileSdk 34
+    compileSdk 36
+    // r28+ links 64-bit code with 16 KB page alignment (Google Play, Android 15+ devices).
+    ndkVersion '28.2.13676358'
 
     defaultConfig {
         applicationId "org.petero.droidfish.custom"
         minSdk 21
-        targetSdk 34
+        targetSdk 36
         versionCode 100
         versionName "1.90-custom"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Grants runtime permissions before tests (see DroidFishTestRunner).
+        testInstrumentationRunner "org.petero.droidfish.DroidFishTestRunner"
         externalNativeBuild {
             ndkBuild {
                 arguments '-j8'
@@ -37,12 +40,39 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        // Google Play: release without all-files storage access (src/play/AndroidManifest.xml).
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+        }
     }
 
     externalNativeBuild {
         ndkBuild {
             path file('src/main/cpp/Android.mk')
         }
+    }
+
+    // -PabiSplits: one APK per ABI plus a universal APK (release downloads).
+    // Off by default so debug/QA builds keep a single all-ABI APK.
+    splits {
+        abi {
+            enable project.hasProperty('abiSplits')
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
+            universalApk true
+        }
+    }
+
+    androidResources {
+        // Stockfish reads its 98 MB network in place from the APK (InternalStockFish),
+        // so it must be stored uncompressed; it compresses only 18% anyway.
+        noCompress 'nnue'
+    }
+    packaging {
+        // Engines are executables shipped as lib*.so; they must be extracted to
+        // nativeLibraryDir to be runnable, so keep compressed/extracted packaging.
+        jniLibs { useLegacyPackaging true }
     }
 
     testOptions {

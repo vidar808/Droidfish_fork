@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.petero.droidfish.R;
+import org.petero.droidfish.Util;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.TextIO;
@@ -24,7 +25,7 @@ import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import org.petero.droidfish.TestFiles;
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -89,15 +90,15 @@ public class LocalExplorerTest {
         try {
             LocalBookImporter.importBook(context, Uri.fromFile(source), "Valid");
             File target = LocalBookDatabase.importedFile(context);
-            byte[] before = Files.readAllBytes(target.toPath());
+            byte[] before = TestFiles.read(target);
             try { LocalBookImporter.importBook(context, Uri.fromFile(bad), "Invalid"); fail("must reject a file with no legal standard games or lines"); }
             catch (java.io.IOException expected) { }
-            assertArrayEquals(before, Files.readAllBytes(target.toPath()));
+            assertArrayEquals(before, TestFiles.read(target));
             Thread.currentThread().interrupt();
             try { LocalBookImporter.importBook(context, Uri.fromFile(source), "Cancelled"); fail("must cancel"); }
             catch (java.io.IOException expected) { }
             finally { Thread.interrupted(); }
-            assertArrayEquals(before, Files.readAllBytes(target.toPath()));
+            assertArrayEquals(before, TestFiles.read(target));
         } finally { source.delete(); bad.delete(); }
     }
 
@@ -117,18 +118,18 @@ public class LocalExplorerTest {
     @Test public void preparedBookCanBeImportedFromDeviceStorage() throws Exception {
         File starter = LocalBookDatabase.bundledFile(context);
         LocalBookImporter.importBook(context, Uri.fromFile(starter), "Prepared book");
-        assertArrayEquals(Files.readAllBytes(starter.toPath()),
-                Files.readAllBytes(LocalBookDatabase.importedFile(context).toPath()));
+        assertArrayEquals(TestFiles.read(starter),
+                TestFiles.read(LocalBookDatabase.importedFile(context)));
         File broken = File.createTempFile("broken-opening-", ".db", context.getCacheDir());
         try {
-            Files.write(broken.toPath(), Files.readAllBytes(starter.toPath()));
+            TestFiles.write(broken, TestFiles.read(starter));
             try (SQLiteDatabase db = SQLiteDatabase.openDatabase(broken.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
                 db.execSQL("UPDATE moves SET next_id=position_id");
             }
             try { LocalBookImporter.importBook(context, Uri.fromFile(broken), "Broken graph"); fail("must reject wrong move destinations"); }
             catch (java.io.IOException expected) { }
-            assertArrayEquals(Files.readAllBytes(starter.toPath()),
-                    Files.readAllBytes(LocalBookDatabase.importedFile(context).toPath()));
+            assertArrayEquals(TestFiles.read(starter),
+                    TestFiles.read(LocalBookDatabase.importedFile(context)));
         } finally { broken.delete(); }
     }
 
@@ -380,6 +381,51 @@ public class LocalExplorerTest {
             book.fetchBook(input, 5000);
             assertTrue(book.getAllBookMoves(input, false).second.contains(TextIO.UCIstringToMove("c7c5")));
         } finally { source.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    /** After 1. e4 e5 the bundled book has Nf3 (hundreds of games) and White gambit
+     *  moves (Nc3, d4, Bc4, f4 and rarer ones) with a few dozen games between them. */
+    @Test public void gambitStyleChangesBundledBookChoices() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        try {
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            for (String uci : new String[]{"e2e4", "e7e5"})
+                pos.makeMove(TextIO.UCIstringToMove(uci), new UndoInfo());
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(pos, null, null);
+            // Which moves are gambits for White here, as tagged in the book itself.
+            book.setOptions(new BookOptions());
+            book.fetchBook(input, 5000);
+            java.util.List<Move> listed = book.getAllBookMoves(input, false).second;
+            int[] types = book.getLastBookMoveTypes();
+            java.util.Set<String> gambits = new java.util.HashSet<>();
+            for (int i = 0; i < listed.size(); i++)
+                if (types[i] != DroidBook.LINE_NORMAL) gambits.add(TextIO.moveToUCIString(listed.get(i)));
+            assertTrue(gambits.toString(), gambits.containsAll(
+                    java.util.Arrays.asList("b1c3", "d2d4", "f1c4", "f2f4")));
+            assertFalse(gambits.contains("g1f3"));
+            int[] counts = new int[4];
+            for (int style = 0; style < 4; style++) {
+                BookOptions options = new BookOptions();
+                options.gambitStyle = style;
+                book.setOptions(options);
+                book.fetchBook(input, 5000);
+                for (int i = 0; i < 400; i++) {
+                    Move m = book.getBookMove(input);
+                    assertNotNull(m);
+                    if (gambits.contains(TextIO.moveToUCIString(m))) counts[style]++;
+                }
+            }
+            assertTrue("normal mostly plays Nf3: " + counts[0], counts[0] < 60);
+            assertTrue("prefer gives gambits about 75%: " + counts[1], counts[1] > 240 && counts[1] < 360);
+            assertEquals("gambits only", 400, counts[2]);
+            assertEquals("avoid gambits", 0, counts[3]);
+            // Hints show the same probabilities: a gambit is listed first when preferred.
+            BookOptions options = new BookOptions();
+            options.gambitStyle = DroidBook.GAMBIT_STYLE_ONLY;
+            book.setOptions(options);
+            String hints = book.getAllBookMoves(input, false).first;
+            assertTrue(hints, hints.contains("Nf3") && hints.contains("Nf3" + Util.boldStop + ":0"));
+        } finally { book.setOptions(new BookOptions()); book.shutdownExplorer(); }
     }
 
     @Test public void polyglotFileInstallsIntoPrivateStorageAndPlays() throws Exception {

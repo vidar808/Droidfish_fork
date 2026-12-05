@@ -26,7 +26,7 @@ import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.Locale;
 
-import android.os.Environment;
+import android.content.res.AssetFileDescriptor;
 import android.util.Log;
 
 import org.petero.droidfish.EngineOptions;
@@ -38,6 +38,8 @@ public class InternalStockFish extends ExternalEngine {
     private static final String[] defaultNets = {"nn-1a298aa575a0.nnue"};
     private static final String[] netOptions = {"evalfile"};
     private final File[] defaultNetFiles = new File[defaultNets.length]; // Full path of the copied default network files
+    /** EvalFile values "APK@OFFSET+LENGTH" for nets read in place from the APK, or null. */
+    private final String[] inApkNets = new String[defaultNets.length];
     private File nnueDir; // Directory containing NNUE net files
 
     public InternalStockFish(Report report, String workDir) {
@@ -46,7 +48,7 @@ public class InternalStockFish extends ExternalEngine {
 
     @Override
     protected File getOptionsFile() {
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = org.petero.droidfish.FileUtil.storageRoot();
         return new File(extDir, "/DroidFish/uci/stockfish.ini");
     }
 
@@ -70,10 +72,9 @@ public class InternalStockFish extends ExternalEngine {
         Log.d(TAG, "Internal Stockfish path: " + exePath);
         File exeFile = new File(exePath);
         Log.d(TAG, "Stockfish exists: " + exeFile.exists() + ", size: " + exeFile.length());
-        Log.d(TAG, "Copying NNUE net files to: " + exeDir.getAbsolutePath());
         copyNetFiles(exeDir);
         nnueDir = exeDir;
-        Log.d(TAG, "NNUE files copied successfully");
+        Log.d(TAG, "NNUE net: " + (inApkNets[0] != null ? inApkNets[0] : defaultNetFiles[0].getAbsolutePath()));
         return exePath;
     }
 
@@ -94,10 +95,31 @@ public class InternalStockFish extends ExternalEngine {
         }
     }
 
-    /** Copy the Stockfish default network files to "exeDir" if they are not already there. */
+    /** Where the engine reads the network inside the APK, or null when that is not
+     *  possible. Only an asset stored uncompressed (noCompress in build.gradle) has a
+     *  file offset; the engine process runs as the app and can read its own APK. */
+    static String inApkLocation(android.content.Context context, String asset) {
+        try (AssetFileDescriptor fd = context.getAssets().openFd(asset)) {
+            String apk = context.getApplicationInfo().sourceDir;
+            if (apk == null || !new File(apk).canRead() || fd.getLength() <= 0)
+                return null;
+            return apk + "@" + fd.getStartOffset() + "+" + fd.getLength();
+        } catch (IOException e) { // compressed asset
+            return null;
+        }
+    }
+
+    /** Make the default networks available: read in place from the APK when possible
+     *  (removing a copy made by an older version), otherwise copied to "exeDir". */
     private void copyNetFiles(File exeDir) throws IOException {
         for (int i = 0; i < defaultNets.length; i++) {
             defaultNetFiles[i] = new File(exeDir, defaultNets[i]);
+            inApkNets[i] = inApkLocation(context, defaultNets[i]);
+            if (inApkNets[i] != null) {
+                if (defaultNetFiles[i].exists() && defaultNetFiles[i].delete())
+                    Log.i(TAG, "Removed extracted copy of " + defaultNets[i]);
+                continue;
+            }
             if (!defaultNetFiles[i].exists()) {
                 File tmpFile = new File(exeDir, defaultNets[i] + ".tmp");
                 copyAssetFile(defaultNets[i], tmpFile);
@@ -148,7 +170,7 @@ public class InternalStockFish extends ExternalEngine {
             if (name.toLowerCase(Locale.US).equals(netOptions[i]) &&
                 (defaultNets[i].equals(value) || value.isEmpty())) {
                 getUCIOptions().getOption(name).setFromString(value);
-                value = defaultNetFiles[i].getAbsolutePath();
+                value = inApkNets[i] != null ? inApkNets[i] : defaultNetFiles[i].getAbsolutePath();
                 writeLineToEngine(String.format(Locale.US, "setoption name %s value %s", name, value));
                 return true;
             }

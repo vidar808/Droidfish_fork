@@ -69,12 +69,16 @@ public class DroidChessController {
 
     private SearchListener listener;
     private boolean guiPaused = false;
+    /** Infinite analysis held back, e.g. while the device is overheating. */
+    private boolean analysisPaused = false;
 
     /** Partial move that needs promotion choice to be completed. */
     private Move promoteMove;
 
-    private int searchId;
+    /** Volatile: engine threads read it without the controller lock (SearchListener). */
+    private volatile int searchId;
     private volatile ThinkingInfo latestThinkingInfo = null;
+    private final Object latestLock = new Object();
     /** Strength requested before the engine was initialized, or null. */
     private final AtomicReference<Integer> pendingStrengthElo = new AtomicReference<>(null);
 
@@ -153,6 +157,19 @@ public class DroidChessController {
     }
 
     /** The chess clocks are stopped when the GUI is paused. */
+    /** Pause or resume infinite analysis without changing the game mode. */
+    public final synchronized void setAnalysisPaused(boolean paused) {
+        if (analysisPaused == paused)
+            return;
+        analysisPaused = paused;
+        searchId++;
+        updateComputeThreads();
+    }
+
+    public final synchronized boolean isAnalysisPaused() {
+        return analysisPaused;
+    }
+
     public final synchronized void setGuiPaused(boolean paused) {
         guiPaused = paused;
         updateGameMode();
@@ -876,7 +893,17 @@ public class DroidChessController {
             ti.pvMoves = pvMoves;
             ti.bookMoves = bookMoves;
             ti.bookMoveTypes = bookMoveTypes;
-            latestThinkingInfo = ti;
+            // Lines from a superseded search can still arrive after a restart. They
+            // must not replace the current search's info: setThinkingInfo() rejects
+            // them, so a pending flush would show nothing and the screen could stay
+            // on an older line once the current search goes quiet (e.g. after mate).
+            // The lock orders this check against other engine threads; it is not the
+            // controller lock, which engine threads must not take (stopSearch waits).
+            synchronized (latestLock) {
+                if (id != searchId)
+                    return;
+                latestThinkingInfo = ti;
+            }
             long now = GameClock.now();
             long elapsed = now - lastUIUpdateTime;
             if (elapsed >= UI_UPDATE_INTERVAL_MS || elapsed < 0) {
@@ -1109,7 +1136,7 @@ public class DroidChessController {
     /** Start/stop computer thinking/analysis as appropriate. */
     private void updateComputeThreads() {
         boolean alive = game.tree.getGameState() == GameState.ALIVE;
-        boolean analysis = gameMode.analysisMode() && alive;
+        boolean analysis = gameMode.analysisMode() && alive && !analysisPaused;
         boolean computersTurn = !humansTurn() && alive;
         boolean ponder = gui.ponderMode() && !analysis && !computersTurn && (ponderMove != null) && alive;
         if (!analysis && !(computersTurn || ponder))

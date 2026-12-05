@@ -97,7 +97,7 @@ public class ExternalEngine extends UCIEngineBase {
 
         // Try external storage: DroidFish/uci/logs/
         try {
-            File extDir = android.os.Environment.getExternalStorageDirectory();
+            File extDir = org.petero.droidfish.FileUtil.storageRoot();
             File logDir = new File(extDir, "DroidFish/uci/logs");
             if (logDir.isDirectory() || logDir.mkdirs()) {
                 File logFile = new File(logDir, logName);

@@ -56,6 +56,20 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="load_scid_game">Load game from Scid file</string>
     <string name="load_del_game">Load deleted game</string>
     <string name="save_game">Save game to PGN file</string>
+    <string name="prefs_bookGambitStyle_title">Gambit style</string>
+    <string name="prefs_bookGambitStyle_summary">How the computer chooses gambit lines (marked in color) from the opening book. Prefer gives gambits three quarters of the choice when the book has one for the side to move.</string>
+    <string name="prefs_thermalPause_title">Pause analysis when hot</string>
+    <string name="prefs_thermalPause_summary">Stop infinite analysis while the device reports severe overheating; resume when it has cooled</string>
+    <string name="thermal_paused">Analysis paused: the device is too hot</string>
+    <string name="thermal_resumed">Analysis resumed</string>
+    <string name="import_files">Import files…</string>
+    <string name="export_game">Export game…</string>
+    <string name="use_shared_folder">Use shared DroidFish folder…</string>
+    <string name="game_exported">Game exported</string>
+    <string name="export_failed">Failed</string>
+    <string name="no_file_picker">No file picker is available</string>
+    <string name="files_imported">Imported files: %1$d</string>
+    <string name="files_skipped">Skipped (unsupported type): %1$d</string>
     <string name="get_fen">Retrieve Position</string>
     <string name="repeat_last_move">Repeat last move</string>
     <string name="truncate_gametree">Truncate Game Tree</string>
@@ -759,6 +773,18 @@ If you are running on battery power, it is recommended that you change settings 
         <item>Turkish</item>
         <item>Ukrainian</item>
     </string-array>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>Normal (by popularity)</item>
+        <item>Prefer gambits</item>
+        <item>Gambits only, when available</item>
+        <item>Avoid gambits</item>
+    </string-array>
     <string-array name="language_values">
         <item>default</item>
         <item>en</item>
@@ -905,6 +931,21 @@ If you are running on battery power, it is recommended that you change settings 
         <item>Spanish Speech</item>
     </string-array>
     <string name="option_opening_explorer">Opening Explorer</string>
+    <string name="repertoire_training">Repertoire training</string>
+    <string name="repertoire_loading">Loading your repertoire…</string>
+    <string name="repertoire_none">No imported repertoire. Import a PGN of your opening lines in the Opening Explorer (Import).</string>
+    <string name="repertoire_empty">Your imported repertoire has no moves for this colour.</string>
+    <string name="repertoire_import">Import repertoire…</string>
+    <string name="repertoire_your_move">Your move: play your prepared reply.</string>
+    <string name="repertoire_line_done">Line complete. Tap Next line.</string>
+    <string name="repertoire_correct">Correct.</string>
+    <string name="repertoire_wrong">%1$s is not in your repertoire here. Try again or tap Show.</string>
+    <string name="repertoire_answer_was">Your prepared move: %1$s</string>
+    <string name="repertoire_show">Show</string>
+    <string name="repertoire_next">Next line</string>
+    <string name="repertoire_as_white">Train White</string>
+    <string name="repertoire_as_black">Train Black</string>
+    <string name="repertoire_status">%1$s repertoire · positions: %2$d · learned: %3$d · due: %4$d</string>
     <string name="opening_explorer_title">Opening Explorer</string>
     <string name="explorer_db_local">Local</string>
     <string name="explorer_db_imported">Imported</string>

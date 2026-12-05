@@ -37,7 +37,7 @@ public class InternalRodent extends ExternalEngine {
 
     @Override
     protected File getOptionsFile() {
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = org.petero.droidfish.FileUtil.storageRoot();
         File iniFile = new File(extDir, "/DroidFish/uci/rodent4.ini");
         File parent = iniFile.getParentFile();
         if (parent != null && !parent.exists())

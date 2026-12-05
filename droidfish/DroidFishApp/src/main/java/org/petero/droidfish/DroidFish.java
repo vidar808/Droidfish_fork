@@ -41,7 +41,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import org.petero.droidfish.BuildConfig;
-import org.petero.droidfish.activities.CPUWarning;
 import org.petero.droidfish.activities.NetworkEngineConfig;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.QuickPlayDialog;
@@ -58,7 +57,6 @@ import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
-import org.petero.droidfish.engine.NetworkDiscovery;
 import org.petero.droidfish.engine.UCIOptions;
 import org.petero.droidfish.gamelogic.DroidChessController;
 import org.petero.droidfish.gamelogic.ChessParseError;
@@ -73,8 +71,6 @@ import org.petero.droidfish.tb.ProbeResult;
 import org.petero.droidfish.view.MoveListView;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
 
 import com.caverock.androidsvg.SVG;
 import com.caverock.androidsvg.SVGParseException;
@@ -86,10 +82,6 @@ import android.annotation.SuppressLint;
 import androidx.appcompat.app.AppCompatActivity;
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipDescription;
@@ -116,7 +108,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StrictMode;
@@ -128,7 +119,6 @@ import androidx.core.content.FileProvider;
 import androidx.drawerlayout.widget.DrawerLayout;
 import android.text.Editable;
 import android.text.Html;
-import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -148,7 +138,6 @@ import android.view.View.OnTouchListener;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -203,6 +192,16 @@ public class DroidFish extends AppCompatActivity
     private Dialog moveListMenuDlg;
 
     private DrawerLayout drawerLayout;
+    /** Back closes an open drawer. Predictive back (Android 16 targets) no longer
+     *  delivers the back key to DrawerLayout, so it goes through the dispatcher. */
+    private final androidx.activity.OnBackPressedCallback closeDrawerOnBack =
+            new androidx.activity.OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (drawerLayout != null)
+                drawerLayout.closeDrawers();
+            setEnabled(false);
+        }
+    };
     private ListView leftDrawer;
     private ListView rightDrawer;
 
@@ -255,8 +254,17 @@ public class DroidFish extends AppCompatActivity
     private PGNOptions pgnOptions = new PGNOptions();
     private EngineOptions engineOptions = new EngineOptions();
 
-    private long lastVisibleMillis; // Time when GUI became invisible. 0 if currently visible.
-    private long lastComputationMillis; // Time when engine last showed that it was computing.
+    private final CpuUsageWarning cpuUsageWarning = new CpuUsageWarning(this);
+    private final ThermalMonitor thermalMonitor = new ThermalMonitor(this, new ThermalMonitor.Target() {
+        @Override public boolean enabled() { return settings.getBoolean("thermalPause", true); }
+        @Override public boolean isPaused() { return ctrl != null && ctrl.isAnalysisPaused(); }
+        @Override public void setPaused(boolean paused) {
+            if (ctrl == null)
+                return;
+            ctrl.setAnalysisPaused(paused);
+            DroidFishApp.toast(paused ? R.string.thermal_paused : R.string.thermal_resumed, Toast.LENGTH_LONG);
+        }
+    });
 
     private PgnScreenText gameTextListener;
 
@@ -529,6 +537,8 @@ public class DroidFish extends AppCompatActivity
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, closeDrawerOnBack);
+        CpuUsageWarning.requestPermissionOnce(this, PERMISSION_REQUEST_NOTIFICATIONS);
 
         // Show crash log from previous run, if any
         showCrashLogIfExists();
@@ -715,23 +725,11 @@ public class DroidFish extends AppCompatActivity
     private void createDirectories() {
         if (storagePermission == PermissionState.UNKNOWN) {
             if (Build.VERSION.SDK_INT >= 30) {
-                // Android 11+: WRITE_EXTERNAL_STORAGE is a no-op.
-                // Need MANAGE_EXTERNAL_STORAGE for broad file access.
-                if (Environment.isExternalStorageManager()) {
-                    storagePermission = PermissionState.GRANTED;
-                } else {
-                    storagePermission = PermissionState.REQUESTED;
-                    try {
-                        Intent intent = new Intent(
-                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                    } catch (Exception e) {
-                        Intent intent = new Intent(
-                                Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                        startActivity(intent);
-                    }
-                }
+                // Android 11+: the DroidFish folder lives in app storage, which needs no
+                // permission (FileUtil.storageRoot). Shared /sdcard/DroidFish is used when
+                // the user grants all-files access from the File menu.
+                storagePermission = FileUtil.sharedStorageAvailable() ?
+                        PermissionState.GRANTED : PermissionState.DENIED;
             } else {
                 // Android 10 and below: use legacy WRITE_EXTERNAL_STORAGE
                 String extStorage = Manifest.permission.WRITE_EXTERNAL_STORAGE;
@@ -744,10 +742,10 @@ public class DroidFish extends AppCompatActivity
                 }
             }
         }
-        if (storagePermission != PermissionState.GRANTED)
+        if (!storageAvailable())
             return;
 
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = FileUtil.storageRoot();
         String sep = File.separator;
         new File(extDir + sep + bookDir).mkdirs();
         new File(extDir + sep + pgnDir).mkdirs();
@@ -761,6 +759,9 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == PERMISSION_REQUEST_NOTIFICATIONS)
+            return;
         if (storagePermission == PermissionState.REQUESTED) {
             if ((results.length > 0) && (results[0] == PackageManager.PERMISSION_GRANTED))
                 storagePermission = PermissionState.GRANTED;
@@ -771,9 +772,11 @@ public class DroidFish extends AppCompatActivity
         createDirectories();
     }
 
-    /** Return true if the WRITE_EXTERNAL_STORAGE permission has been granted. */
+    /** True once the DroidFish folder tree can be used: shared storage when permitted,
+     *  otherwise app storage (FileUtil.storageRoot), which needs no permission. */
     private boolean storageAvailable() {
-        return storagePermission == PermissionState.GRANTED;
+        return storagePermission == PermissionState.GRANTED ||
+               storagePermission == PermissionState.DENIED;
     }
 
     /**
@@ -817,7 +820,7 @@ public class DroidFish extends AppCompatActivity
                     ("content".equals(scheme) || "file".equals(scheme))) {
                     ContentResolver resolver = getContentResolver();
                     String sep = File.separator;
-                    String fn = Environment.getExternalStorageDirectory() + sep +
+                    String fn = FileUtil.storageRoot() + sep +
                                 pgnDir + sep + ".sharedfile.pgn";
                     try (InputStream in = resolver.openInputStream(data)) {
                         if (in == null)
@@ -898,7 +901,7 @@ public class DroidFish extends AppCompatActivity
             String lastConfigPath = null;
 
             String sep = File.separator;
-            String engineDir = Environment.getExternalStorageDirectory() + sep +
+            String engineDir = FileUtil.storageRoot() + sep +
                     engineDir(this) + sep;
             new File(engineDir).mkdirs();
 
@@ -1208,7 +1211,6 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     protected void onResume() {
-        lastVisibleMillis = 0;
         if (ctrl != null) {
             // The explorer can change the gameplay source without opening Settings.
             String selectedBook = BookOptions.normalizeFilename(settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
@@ -1218,12 +1220,12 @@ public class DroidFish extends AppCompatActivity
             }
             ctrl.setGuiPaused(false);
         }
-        notificationActive = true;
-        updateNotification();
-        // Re-check MANAGE_EXTERNAL_STORAGE after returning from Settings
+        cpuUsageWarning.onVisible();
+        thermalMonitor.start();
+        // Re-check all-files access after returning from Settings
         if (Build.VERSION.SDK_INT >= 30 &&
-                storagePermission == PermissionState.REQUESTED) {
-            if (Environment.isExternalStorageManager()) {
+                storagePermission != PermissionState.GRANTED) {
+            if (FileUtil.sharedStorageAvailable()) {
                 storagePermission = PermissionState.GRANTED;
                 createDirectories();
             }
@@ -1243,18 +1245,18 @@ public class DroidFish extends AppCompatActivity
             editor.putInt("gameStateVersion", serializeVersion);
             editor.apply();
         }
-        lastVisibleMillis = System.currentTimeMillis();
-        updateNotification();
+        cpuUsageWarning.onHidden();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        thermalMonitor.stop();
         setAutoMode(AutoMode.OFF);
         if (ctrl != null)
             ctrl.shutdownEngine();
         DroidBook.getInstance().shutdownExplorer();
-        setNotification(false);
+        cpuUsageWarning.cancel();
         if (speech != null)
             speech.shutdown();
         super.onDestroy();
@@ -1354,6 +1356,7 @@ public class DroidFish extends AppCompatActivity
         bookOptions.tournamentMode = settings.getBoolean("bookTournamentMode", false);
         bookOptions.random = (settings.getInt("bookRandom", 500) - 500) * (3.0 / 500);
         bookOptions.userBookOnly = settings.getBoolean("bookUserOnly", false);
+        bookOptions.gambitStyle = getIntSetting("bookGambitStyle", 0);
         bookOptions.lichessApiToken = settings.getString("lichessApiToken", "");
         bookOptions.lichessExplorerEnabled = settings.getBoolean("lichessExplorer", false)
                                              && !bookOptions.lichessApiToken.isEmpty();
@@ -1362,7 +1365,7 @@ public class DroidFish extends AppCompatActivity
         bookOptions.lichessPlayerColor = settings.getString("lichessPlayerColor", "white");
         setBookOptions();
 
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = FileUtil.storageRoot();
         String sep = File.separator;
         engineOptions.hashMB = getIntSetting("hashMB", 16);
         engineOptions.unSafeHash = new File(extDir + sep + engineDir + sep + ".unsafehash").exists();
@@ -1381,7 +1384,7 @@ public class DroidFish extends AppCompatActivity
             rtbPath = extDir.getAbsolutePath() + sep + rtbDefaultDir;
         engineOptions.rtbPath = rtbPath;
         engineOptions.rtbPathNet = settings.getString("rtbPathNet", "").trim();
-        engineOptions.workDir = Environment.getExternalStorageDirectory() + sep + engineLogDir;
+        engineOptions.workDir = FileUtil.storageRoot() + sep + engineLogDir;
 
         setEngineOptions(false);
         setEgtbHints(cb.getSelectedSquare());
@@ -1597,7 +1600,7 @@ public class DroidFish extends AppCompatActivity
         if (!options.filename.endsWith(":")) {
             String sep = File.separator;
             if (!options.filename.startsWith(sep)) {
-                File extDir = Environment.getExternalStorageDirectory();
+                File extDir = FileUtil.storageRoot();
                 options.filename = extDir.getAbsolutePath() + sep + bookDir + sep + options.filename;
             }
         }
@@ -1673,6 +1676,7 @@ public class DroidFish extends AppCompatActivity
         DRAW,
         SELECT_BOOK,
         OPENING_EXPLORER,
+        REPERTOIRE_TRAINING,
         MANAGE_ENGINES,
         SET_COLOR_THEME,
         ABOUT,
@@ -1681,6 +1685,14 @@ public class DroidFish extends AppCompatActivity
     /** Initialize the drawer part of the user interface. */
     private void initDrawers() {
         drawerLayout = findViewById(R.id.drawer_layout);
+        closeDrawerOnBack.setEnabled(false);
+        drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override public void onDrawerOpened(View drawerView) { closeDrawerOnBack.setEnabled(true); }
+            @Override public void onDrawerClosed(View drawerView) {
+                closeDrawerOnBack.setEnabled(drawerLayout.isDrawerOpen(Gravity.LEFT) ||
+                                             drawerLayout.isDrawerOpen(Gravity.RIGHT));
+            }
+        });
         leftDrawer = findViewById(R.id.left_drawer);
         rightDrawer = findViewById(R.id.right_drawer);
 
@@ -1691,6 +1703,7 @@ public class DroidFish extends AppCompatActivity
             new DrawerItem(DrawerItemId.FILE_MENU, R.string.option_file),
             new DrawerItem(DrawerItemId.SELECT_BOOK, R.string.option_select_book),
             new DrawerItem(DrawerItemId.OPENING_EXPLORER, R.string.option_opening_explorer),
+            new DrawerItem(DrawerItemId.REPERTOIRE_TRAINING, R.string.repertoire_training),
             new DrawerItem(DrawerItemId.MANAGE_ENGINES, R.string.option_manage_engines),
             new DrawerItem(DrawerItemId.SET_COLOR_THEME, R.string.option_color_theme),
             new DrawerItem(DrawerItemId.SETTINGS, R.string.option_settings),
@@ -1770,6 +1783,9 @@ public class DroidFish extends AppCompatActivity
         case SELECT_BOOK:
             reShowDialog(SELECT_BOOK_DIALOG);
             break;
+        case REPERTOIRE_TRAINING:
+            startActivity(new Intent(DroidFish.this, RepertoireTrainerActivity.class));
+            break;
         case OPENING_EXPLORER: {
             Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
             i.putExtra("lichessDb", bookOptions.lichessExplorerDb);
@@ -1805,7 +1821,10 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_EDITOPTIONS = 10;
     static private final int RESULT_SCAN_QR     = 11;
     static private final int RESULT_NETWORK_CONFIG = 12;
+    static private final int RESULT_IMPORT_FILES = 13;
+    static private final int RESULT_EXPORT_PGN = 14;
     private static final int PERMISSION_REQUEST_CAMERA = 101;
+    private static final int PERMISSION_REQUEST_NOTIFICATIONS = 102;
 
     private void startEditBoard(String fen) {
         Intent i = new Intent(DroidFish.this, EditBoard.class);
@@ -1815,6 +1834,7 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
         switch (requestCode) {
         case RESULT_SETTINGS:
             handlePrefsChange();
@@ -1915,6 +1935,21 @@ public class DroidFish extends AppCompatActivity
             break;
         case RESULT_SCAN_QR:
             // QR scanning is now handled inside NetworkEngineConfig Activity
+            break;
+        case RESULT_IMPORT_FILES:
+            if (resultCode == RESULT_OK && data != null)
+                importFiles(data);
+            break;
+        case RESULT_EXPORT_PGN:
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    StorageImport.writeText(this, data.getData(), ctrl.getPGN());
+                    DroidFishApp.toast(R.string.game_exported, Toast.LENGTH_SHORT);
+                } catch (IOException e) {
+                    DroidFishApp.toast(getString(R.string.export_failed) + ": " + e.getMessage(),
+                                       Toast.LENGTH_LONG);
+                }
+            }
             break;
         case RESULT_NETWORK_CONFIG:
             if (resultCode == NetworkEngineConfig.RESULT_DELETED) {
@@ -2174,12 +2209,7 @@ public class DroidFish extends AppCompatActivity
         bookMoveTypes = ti.bookMoveTypes;
         updateThinkingInfo();
 
-        if (ctrl.computerBusy()) {
-            lastComputationMillis = System.currentTimeMillis();
-        } else {
-            lastComputationMillis = 0;
-        }
-        updateNotification();
+        cpuUsageWarning.onEngineActivity(ctrl.computerBusy());
     }
 
     /** Truncate line to max "maxLen" characters. Truncates at
@@ -2657,7 +2687,7 @@ public class DroidFish extends AppCompatActivity
                         ArrayList<GameInfo> gi = PGNFile.getGameInfo(fenPgnData, 2);
                         if (gi.size() > 1) {
                             String sep = File.separator;
-                            String fn = Environment.getExternalStorageDirectory() + sep +
+                            String fn = FileUtil.storageRoot() + sep +
                                         pgnDir + sep + ".sharedfile.pgn";
                             try (FileOutputStream writer = new FileOutputStream(fn)) {
                                 writer.write(fenPgnData.getBytes());
@@ -2799,6 +2829,50 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    private void startActivityForResultSafe(Intent i, int code) {
+        try {
+            startActivityForResult(i, code);
+        } catch (ActivityNotFoundException e) {
+            DroidFishApp.toast(R.string.no_file_picker, Toast.LENGTH_LONG);
+        }
+    }
+
+    /** Copy picked files into the DroidFish folders, off the UI thread. */
+    private void importFiles(Intent data) {
+        final List<Uri> uris = new ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++)
+                uris.add(data.getClipData().getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            StorageImport.Result r = StorageImport.importAll(app, uris);
+            String msg = getString(R.string.files_imported, r.imported);
+            if (r.skipped > 0)
+                msg += "\n" + getString(R.string.files_skipped, r.skipped);
+            if (r.failed > 0)
+                msg += "\n" + getString(R.string.export_failed) + ": " + r.lastError;
+            final String text = msg;
+            runOnUiThread(() -> DroidFishApp.toast(text, Toast.LENGTH_LONG));
+        }, "StorageImport").start();
+    }
+
+    /** Ask for all-files access so the shared /sdcard/DroidFish folder is used. */
+    @SuppressLint("InlinedApi")
+    private void requestAllFilesAccess() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                     Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (ActivityNotFoundException ignore) {
+            }
+        }
+    }
+
     private Dialog fileMenuDialog() {
         final int LOAD_LAST_FILE    = 0;
         final int LOAD_GAME         = 1;
@@ -2806,6 +2880,9 @@ public class DroidFish extends AppCompatActivity
         final int LOAD_SCID_GAME    = 3;
         final int SAVE_GAME         = 4;
         final int LOAD_DELETED_GAME = 5;
+        final int IMPORT_FILES      = 6;
+        final int EXPORT_GAME       = 7;
+        final int SHARED_FOLDER     = 8;
 
         setAutoMode(AutoMode.OFF);
         List<String> lst = new ArrayList<>();
@@ -2822,6 +2899,11 @@ public class DroidFish extends AppCompatActivity
             lst.add(getString(R.string.load_del_game));  actions.add(LOAD_DELETED_GAME);
         }
         lst.add(getString(R.string.save_game));     actions.add(SAVE_GAME);
+        lst.add(getString(R.string.import_files));  actions.add(IMPORT_FILES);
+        lst.add(getString(R.string.export_game));   actions.add(EXPORT_GAME);
+        if (!FileUtil.sharedStorageAvailable() && FileUtil.allFilesAccessDeclared(this)) {
+            lst.add(getString(R.string.use_shared_folder)); actions.add(SHARED_FOLDER);
+        }
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle(R.string.load_save_menu);
         builder.setItems(lst.toArray(new String[0]), (dialog, item) -> {
@@ -2846,6 +2928,25 @@ public class DroidFish extends AppCompatActivity
                 break;
             case LOAD_DELETED_GAME:
                 loadPGNFromFile(getAutoSaveFile(), false);
+                break;
+            case IMPORT_FILES: {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResultSafe(i, RESULT_IMPORT_FILES);
+                break;
+            }
+            case EXPORT_GAME: {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/x-chess-pgn");
+                i.putExtra(Intent.EXTRA_TITLE, "game.pgn");
+                startActivityForResultSafe(i, RESULT_EXPORT_PGN);
+                break;
+            }
+            case SHARED_FOLDER:
+                requestAllFilesAccess();
                 break;
             }
         });
@@ -2933,7 +3034,7 @@ public class DroidFish extends AppCompatActivity
 
         int defaultItem = 0;
         String oldName = BookOptions.normalizeFilename(bookOptions.filename);
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = FileUtil.storageRoot();
         String sep = File.separator;
         String defDir = extDir.getAbsolutePath() + sep + bookDir + sep;
         if (oldName.startsWith(defDir))
@@ -2991,7 +3092,7 @@ public class DroidFish extends AppCompatActivity
 
         if (storageAvailable()) {
             final String sep = File.separator;
-            final String base = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
+            final String base = FileUtil.storageRoot() + sep + engineDir + sep;
             {
                 ChessEngineResolver resolver = new ChessEngineResolver(this);
                 List<ChessEngine> engines = resolver.resolveEngines();
@@ -3093,7 +3194,7 @@ public class DroidFish extends AppCompatActivity
             dialog.dismiss();
             String sep = File.separator;
             String fn = fileNames[item];
-            String pathName = Environment.getExternalStorageDirectory() + sep + defaultDir + sep + fn;
+            String pathName = FileUtil.storageRoot() + sep + defaultDir + sep + fn;
             loader.load(pathName);
         });
         return builder.create();
@@ -3127,7 +3228,7 @@ public class DroidFish extends AppCompatActivity
                 dialog.dismiss();
                 pgnFile = fileNames[item];
                 String sep = File.separator;
-                String pathName = Environment.getExternalStorageDirectory() + sep + pgnDir + sep + pgnFile;
+                String pathName = FileUtil.storageRoot() + sep + pgnDir + sep + pgnFile;
                 savePGNToFile(pathName);
             }
         });
@@ -3147,7 +3248,7 @@ public class DroidFish extends AppCompatActivity
             if ((pgnFile.length() > 0) && !pgnFile.contains("."))
                 pgnFile += ".pgn";
             String sep = File.separator;
-            String pathName = Environment.getExternalStorageDirectory() + sep + pgnDir + sep + pgnFile;
+            String pathName = FileUtil.storageRoot() + sep + pgnDir + sep + pgnFile;
             savePGNToFile(pathName);
         };
         builder.setPositiveButton(android.R.string.ok, (dialog, which) -> savePGN.run());
@@ -3790,7 +3891,7 @@ public class DroidFish extends AppCompatActivity
      *  selectedEngine (line 14) — i.e. actual engines, not server configs. */
     private boolean hasNetworkEngines() {
         String sep = File.separator;
-        String base = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
+        String base = FileUtil.storageRoot() + sep + engineDir + sep;
         String[] fileNames = FileUtil.findFilesInDirectory(engineDir, filename -> {
             if (reservedEngineName(filename))
                 return false;
@@ -3811,7 +3912,7 @@ public class DroidFish extends AppCompatActivity
      *  filtering out bare server configs (those belong in Configure Network Server). */
     private Dialog networkEngineUciDialog() {
         String sep = File.separator;
-        String base = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
+        String base = FileUtil.storageRoot() + sep + engineDir + sep;
         String[] fileNames = FileUtil.findFilesInDirectory(engineDir, filename -> {
             if (reservedEngineName(filename))
                 return false;
@@ -3883,7 +3984,7 @@ public class DroidFish extends AppCompatActivity
             return EngineUtil.isNetEngine(filename);
         });
         String sep = File.separator;
-        String base = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
+        String base = FileUtil.storageRoot() + sep + engineDir + sep;
 
         // Group NETE files by server (host:port) so multi-engine imports
         // from the same server appear as a single entry.
@@ -3980,7 +4081,7 @@ public class DroidFish extends AppCompatActivity
         final Runnable createEngine = () -> {
             String engineName = engineNameView.getText().toString();
             String sep = File.separator;
-            String pathName = Environment.getExternalStorageDirectory() + sep + engineDir + sep + engineName;
+            String pathName = FileUtil.storageRoot() + sep + engineDir + sep + engineName;
             File file = new File(pathName);
             boolean nameOk = true;
             int errMsg = -1;
@@ -4018,7 +4119,7 @@ public class DroidFish extends AppCompatActivity
     /** Generate a unique server config name, e.g. "Network Server", "Network Server 2", etc. */
     private String generateServerName() {
         String sep = File.separator;
-        String baseDir = Environment.getExternalStorageDirectory() + sep + engineDir + sep;
+        String baseDir = FileUtil.storageRoot() + sep + engineDir + sep;
         String baseName = "Network Server";
         if (!new File(baseDir + baseName).exists() && !reservedEngineName(baseName))
             return baseName;
@@ -4138,7 +4239,7 @@ public class DroidFish extends AppCompatActivity
         String currentFile = settings.getString(settingsName, "");
         String sep = File.separator;
         if (!currentFile.contains(sep))
-            currentFile = Environment.getExternalStorageDirectory() +
+            currentFile = FileUtil.storageRoot() +
                           sep + defaultDir + sep + currentFile;
         i.setData(Uri.fromFile(new File(currentFile)));
         i.putExtra("org.openintents.extra.TITLE", getString(titleMsg));
@@ -4206,7 +4307,7 @@ public class DroidFish extends AppCompatActivity
             String ret = settings.getString("currentPGNFile", "");
             String sep = File.separator;
             if (!ret.contains(sep))
-                ret = Environment.getExternalStorageDirectory() + sep + pgnDir + sep + ret;
+                ret = FileUtil.storageRoot() + sep + pgnDir + sep + ret;
             return ret;
         }
         case FT_SCID:
@@ -4244,7 +4345,7 @@ public class DroidFish extends AppCompatActivity
     /** Get the full path to the auto-save file. */
     private static String getAutoSaveFile() {
         String sep = File.separator;
-        return Environment.getExternalStorageDirectory() + sep + pgnDir + sep + ".autosave.pgn";
+        return FileUtil.storageRoot() + sep + pgnDir + sep + ".autosave.pgn";
     }
 
     @Override
@@ -4374,62 +4475,6 @@ public class DroidFish extends AppCompatActivity
     @Override
     public void runOnUIThreadDelayed(Runnable runnable, long delayMs) {
         uiDelayHandler.postDelayed(runnable, delayMs);
-    }
-
-    /** Decide if user should be warned about heavy CPU usage. */
-    private void updateNotification() {
-        boolean warn = false;
-        if (lastVisibleMillis != 0) { // GUI not visible
-            warn = lastComputationMillis >= lastVisibleMillis + 60000;
-        }
-        setNotification(warn);
-    }
-
-    private boolean notificationActive = false;
-    private NotificationChannel notificationChannel = null;
-
-    /** Set/clear the "heavy CPU usage" notification. */
-    private void setNotification(boolean show) {
-        if (notificationActive == show)
-            return;
-        notificationActive = show;
-
-        final int cpuUsage = 1;
-        Context context = getApplicationContext();
-        NotificationManagerCompat notificationManagerCompat =
-                NotificationManagerCompat.from(context);
-
-        if (show) {
-            final int sdkVer = Build.VERSION.SDK_INT;
-            String channelId = "general";
-            if (notificationChannel == null && sdkVer >= 26) {
-                notificationChannel = new NotificationChannel(channelId, "General",
-                                                              NotificationManager.IMPORTANCE_HIGH);
-                NotificationManager notificationManager =
-                        (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
-                notificationManager.createNotificationChannel(notificationChannel);
-            }
-
-            int icon = (sdkVer >= 21) ? R.drawable.silhouette : R.mipmap.ic_launcher;
-            String tickerText = getString(R.string.heavy_cpu_usage);
-            String contentTitle = getString(R.string.background_processing);
-            String contentText = getString(R.string.lot_cpu_power);
-            Intent notificationIntent = new Intent(this, CPUWarning.class);
-            int pendingFlags = (Build.VERSION.SDK_INT >= 23) ? PendingIntent.FLAG_IMMUTABLE : 0;
-            PendingIntent contentIntent = PendingIntent.getActivity(this, 0, notificationIntent, pendingFlags);
-
-            Notification notification = new NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(icon)
-                    .setTicker(tickerText)
-                    .setOngoing(true)
-                    .setContentTitle(contentTitle)
-                    .setContentText(contentText)
-                    .setContentIntent(contentIntent)
-                    .build();
-            notificationManagerCompat.notify(cpuUsage, notification);
-        } else {
-            notificationManagerCompat.cancel(cpuUsage);
-        }
     }
 
     private String timeToString(int time) {

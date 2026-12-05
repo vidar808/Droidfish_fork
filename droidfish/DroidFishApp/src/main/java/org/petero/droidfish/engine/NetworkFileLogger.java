@@ -53,7 +53,7 @@ public class NetworkFileLogger {
     private NetworkFileLogger() {
         initialized = false;
         try {
-            File baseDir = new File(Environment.getExternalStorageDirectory(), LOG_DIR);
+            File baseDir = new File(org.petero.droidfish.FileUtil.storageRoot(), LOG_DIR);
             if (!baseDir.exists() && !baseDir.mkdirs()) {
                 Log.w(TAG, "Cannot create log directory: " + baseDir);
                 return;

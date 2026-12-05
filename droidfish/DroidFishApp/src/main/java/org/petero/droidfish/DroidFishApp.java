@@ -50,6 +50,11 @@ public class DroidFishApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        SystemBarInsets.install(this);
+        // Every screen draws with the theme colours. Read them here, not only in the
+        // main screen: Android can restore the board editor or trainer directly after
+        // killing the process, which drew boards and text in transparent colours.
+        ColorTheme.instance().readColors(android.preference.PreferenceManager.getDefaultSharedPreferences(this));
         final Thread.UncaughtExceptionHandler defaultHandler =
             Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
@@ -66,7 +71,7 @@ public class DroidFishApp extends Application {
                 Log.e(TAG, "FATAL CRASH:\n" + trace);
                 boolean written = false;
                 try {
-                    File extDir = new File(Environment.getExternalStorageDirectory(), "DroidFish");
+                    File extDir = new File(FileUtil.storageRoot(), "DroidFish");
                     if (extDir.exists() || extDir.mkdirs()) {
                         File crashFile = new File(extDir, "crash_log.txt");
                         FileWriter fw = new FileWriter(crashFile, true);

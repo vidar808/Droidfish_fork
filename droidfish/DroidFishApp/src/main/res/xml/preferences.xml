@@ -36,6 +36,12 @@
             android:summary="@string/prefs_ponderMode_summary"
             android:defaultValue="false">
         </CheckBoxPreference>
+        <CheckBoxPreference
+            android:key="thermalPause"
+            android:title="@string/prefs_thermalPause_title"
+            android:summary="@string/prefs_thermalPause_summary"
+            android:defaultValue="true">
+        </CheckBoxPreference>
         <ListPreference
             android:key="hashMB"
             android:title="@string/prefs_hash_title"
@@ -636,6 +642,14 @@
                 android:summary="@string/prefs_bookUserOnly_summary"
                 android:defaultValue="false">
             </CheckBoxPreference>
+            <ListPreference
+                android:key="bookGambitStyle"
+                android:title="@string/prefs_bookGambitStyle_title"
+                android:summary="@string/prefs_bookGambitStyle_summary"
+                android:entryValues="@array/book_gambit_style_values"
+                android:entries="@array/book_gambit_style_texts"
+                android:defaultValue="0">
+            </ListPreference>
         </PreferenceScreen>
         <PreferenceScreen
             android:key="pgnSettings"

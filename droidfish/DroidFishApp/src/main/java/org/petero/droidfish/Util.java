@@ -28,7 +28,6 @@ import android.graphics.Color;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -83,13 +82,16 @@ public final class Util {
     /** Enable/disable full screen mode for an activity. */
     public static void setFullScreenMode(Activity a, SharedPreferences settings) {
         boolean fullScreenMode = settings.getBoolean("fullScreenMode", false);
-        WindowManager.LayoutParams attrs = a.getWindow().getAttributes();
+        // FLAG_FULLSCREEN is ignored by edge-to-edge windows (Android 15+).
+        androidx.core.view.WindowInsetsControllerCompat controller =
+                androidx.core.view.WindowCompat.getInsetsController(a.getWindow(), a.getWindow().getDecorView());
         if (fullScreenMode) {
-            attrs.flags |= WindowManager.LayoutParams.FLAG_FULLSCREEN;
+            controller.setSystemBarsBehavior(
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars());
         } else {
-            attrs.flags &= (~WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.statusBars());
         }
-        a.getWindow().setAttributes(attrs);
     }
 
     /** Change foreground/background color in a view. */

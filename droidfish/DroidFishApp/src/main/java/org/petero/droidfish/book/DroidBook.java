@@ -48,6 +48,14 @@ public final class DroidBook {
     public static final int QUALITY_SIDELINE = 2;
     public static final int QUALITY_DUBIOUS  = 3;
 
+    /** Book play style for gambit-tagged moves (BookOptions.gambitStyle). */
+    public static final int GAMBIT_STYLE_NORMAL = 0;
+    public static final int GAMBIT_STYLE_PREFER = 1;
+    public static final int GAMBIT_STYLE_ONLY   = 2;
+    public static final int GAMBIT_STYLE_AVOID  = 3;
+    /** Share of the probability given to gambit moves in GAMBIT_STYLE_PREFER. */
+    static final double PREFER_GAMBIT_SHARE = 0.75;
+
     static final class BookEntry {
         Move move;
         float weight;
@@ -187,24 +195,25 @@ public final class DroidBook {
             return null;
 
         ArrayList<Move> legalMoves = new MoveGen().legalMoves(pos);
-        double sum = 0;
         final int nMoves = bookMoves.size();
         for (int i = 0; i < nMoves; i++) {
-            BookEntry be = bookMoves.get(i);
-            if (!legalMoves.contains(be.move)) {
+            if (!legalMoves.contains(bookMoves.get(i).move)) {
                 // If an illegal move was found, it means there was a hash collision,
                 // or a corrupt external book file.
                 return null;
             }
-            sum += scaleWeight(bookMoves.get(i).weight);
         }
+        double[] w = styledWeights(bookMoves, pos.whiteMove);
+        double sum = 0;
+        for (double x : w)
+            sum += x;
         if (sum <= 0) {
             return null;
         }
         double rnd = rndGen.nextDouble() * sum;
         sum = 0;
         for (int i = 0; i < nMoves; i++) {
-            sum += scaleWeight(bookMoves.get(i).weight);
+            sum += w[i];
             if (rnd < sum)
                 return bookMoves.get(i).move;
         }
@@ -234,20 +243,28 @@ public final class DroidBook {
         }
 
         if (bookMoves != null) {
+            // Order by actual selection probability, which includes the gambit style.
+            final java.util.IdentityHashMap<BookEntry,Double> order = new java.util.IdentityHashMap<>();
+            double[] pre = styledWeights(bookMoves, pos.whiteMove);
+            for (int i = 0; i < pre.length; i++)
+                order.put(bookMoves.get(i), pre[i]);
             Collections.sort(bookMoves, (arg0, arg1) -> {
-                double wd = arg1.weight - arg0.weight;
+                double wd = order.get(arg1) - order.get(arg0);
                 if (wd != 0)
                     return (wd > 0) ? 1 : -1;
                 String str0 = TextIO.moveToUCIString(arg0.move);
                 String str1 = TextIO.moveToUCIString(arg1.move);
                 return str0.compareTo(str1);
             });
+            double[] styled = styledWeights(bookMoves, pos.whiteMove);
             double totalWeight = 0;
-            for (BookEntry be : bookMoves)
-                totalWeight += scaleWeight(be.weight);
+            for (double x : styled)
+                totalWeight += x;
             if (totalWeight <= 0) totalWeight = 1;
             boolean first = true;
+            int index = 0;
             for (BookEntry be : bookMoves) {
+                double styledWeight = styled[index++];
                 Move m = be.move;
                 bookMoveList.add(m);
                 // Only show gambit arrow color when the side to move matches the gambit color.
@@ -268,7 +285,7 @@ public final class DroidBook {
                 ret.append(moveStr);
                 ret.append(Util.boldStop);
                 ret.append(':');
-                int percent = (int)Math.round(scaleWeight(be.weight) * 100 / totalWeight);
+                int percent = (int)Math.round(styledWeight * 100 / totalWeight);
                 ret.append(percent);
             }
         }
@@ -280,6 +297,53 @@ public final class DroidBook {
             lastBookMoveTypes = null;
         }
         return new Pair<>(ret.toString(), bookMoveList);
+    }
+
+    /** True if a book entry is a gambit for the side to move. */
+    static boolean gambitFor(int lineType, boolean whiteMove) {
+        return lineType == LINE_GAMBIT_MUTUAL ||
+               (lineType == LINE_GAMBIT_WHITE && whiteMove) ||
+               (lineType == LINE_GAMBIT_BLACK && !whiteMove);
+    }
+
+    /** Selection weights: randomness scaling, then the gambit play style. */
+    private double[] styledWeights(List<BookEntry> entries, boolean whiteMove) {
+        double[] w = new double[entries.size()];
+        boolean[] gambit = new boolean[entries.size()];
+        for (int i = 0; i < w.length; i++) {
+            w[i] = scaleWeight(entries.get(i).weight);
+            gambit[i] = gambitFor(entries.get(i).lineType, whiteMove);
+        }
+        BookOptions current = options;
+        return applyGambitStyle(w, gambit, current == null ? GAMBIT_STYLE_NORMAL : current.gambitStyle);
+    }
+
+    /** Reweight moves by gambit tag. Applies only when both gambit and other moves
+     *  are available, so a style never leaves the book empty. */
+    static double[] applyGambitStyle(double[] weights, boolean[] gambit, int style) {
+        double g = 0, n = 0;
+        for (int i = 0; i < weights.length; i++) {
+            if (gambit[i]) g += weights[i];
+            else n += weights[i];
+        }
+        double[] out = weights.clone();
+        if (g <= 0 || n <= 0 || style == GAMBIT_STYLE_NORMAL)
+            return out;
+        for (int i = 0; i < out.length; i++) {
+            switch (style) {
+            case GAMBIT_STYLE_PREFER:
+                out[i] = gambit[i] ? out[i] * PREFER_GAMBIT_SHARE / g
+                                   : out[i] * (1 - PREFER_GAMBIT_SHARE) / n;
+                break;
+            case GAMBIT_STYLE_ONLY:
+                if (!gambit[i]) out[i] = 0;
+                break;
+            case GAMBIT_STYLE_AVOID:
+                if (gambit[i]) out[i] = 0;
+                break;
+            }
+        }
+        return out;
     }
 
     private double scaleWeight(double w) {

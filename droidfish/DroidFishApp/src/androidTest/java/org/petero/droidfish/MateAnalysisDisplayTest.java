@@ -110,6 +110,9 @@ public class MateAnalysisDisplayTest {
         String latest = null, shown = null;
         long quietSince = 0, deadline = System.currentTimeMillis() + 60000;
         boolean mateSeen = false;
+        long t0 = System.currentTimeMillis();
+        StringBuilder timeline = new StringBuilder(); // evidence for a failure
+        String lastShownLogged = null;
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(100);
             Object ti = field(ctrl, "latestThinkingInfo");
@@ -126,6 +129,13 @@ public class MateAnalysisDisplayTest {
                 if (m.find() && (shownMates.isEmpty() || !shownMates.get(shownMates.size() - 1).equals(m.group())))
                     shownMates.add(m.group());
             }
+            if (shown != null && !shown.equals(lastShownLogged)) {
+                lastShownLogged = shown;
+                timeline.append(String.format(java.util.Locale.US, "\n%5d screen %.20s", System.currentTimeMillis() - t0, shown));
+            }
+            if (now != null && !now.equals(latest))
+                timeline.append(String.format(java.util.Locale.US, "\n%5d ctrl[id %s/%s] %.20s",
+                        System.currentTimeMillis() - t0, field(ti, "id"), field(ctrl, "searchId"), now));
             if (now != null && now.equals(latest)) {
                 if (quietSince == 0) quietSince = System.currentTimeMillis();
             } else {
@@ -137,7 +147,8 @@ public class MateAnalysisDisplayTest {
             if (mateSeen && quietSince != 0 && System.currentTimeMillis() - quietSince > 3000) break;
         }
         assertTrue("engine never reported a mate; last line: " + latest, mateSeen);
-        assertEquals("screen must show the engine's final line once it goes quiet", latest, shown);
+        assertEquals("screen must show the engine's final line once it goes quiet; timeline:" + timeline,
+                latest, shown);
         Matcher m = MATE.matcher(shown);
         assertTrue("final line has a mate score: " + shown, m.find());
         int mateIn = Integer.parseInt(m.group(1));

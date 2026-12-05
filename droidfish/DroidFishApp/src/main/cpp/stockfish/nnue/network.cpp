@@ -228,7 +228,75 @@ NnueEvalTrace Network::trace_evaluate(const Position&    pos,
 }
 
 
+namespace {
+// DroidFish: "FILE@OFFSET+LENGTH" names a network stored uncompressed inside another
+// file (the APK), so the app needs no extracted 98 MB copy. The buffer ends the
+// stream after LENGTH bytes, because the loader requires EOF right after the net.
+class SliceBuffer: public std::streambuf {
+   public:
+    SliceBuffer(std::ifstream& in, std::streamoff length) :
+        in(in),
+        left(length) {}
+
+   protected:
+    int_type underflow() override {
+        if (gptr() < egptr())
+            return traits_type::to_int_type(*gptr());
+        if (left <= 0)
+            return traits_type::eof();
+        std::streamsize n = std::min<std::streamoff>(left, sizeof(buf));
+        in.read(buf, n);
+        n = in.gcount();
+        if (n <= 0)
+            return traits_type::eof();
+        left -= n;
+        setg(buf, buf, buf + n);
+        return traits_type::to_int_type(*gptr());
+    }
+
+   private:
+    std::ifstream& in;
+    std::streamoff left;
+    char           buf[1 << 16];
+};
+
+bool parse_slice(const std::string& spec, std::string& file, long long& offset, long long& length) {
+    auto at = spec.rfind('@');
+    auto plus = spec.rfind('+');
+    if (at == std::string::npos || plus == std::string::npos || plus < at + 2 || plus + 1 >= spec.size())
+        return false;
+    const std::string off = spec.substr(at + 1, plus - at - 1), len = spec.substr(plus + 1);
+    auto digits = [](const std::string& t) {
+        return std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; });
+    };
+    if (!digits(off) || !digits(len) || off.size() > 15 || len.size() > 15)
+        return false;
+    file   = spec.substr(0, at);
+    offset = std::stoll(off);
+    length = std::stoll(len);
+    return length > 0;
+}
+}  // namespace
+
 void Network::load_external(const fs::path& dir, const fs::path& evalfilePath, EvalFile& evalFile) {
+    std::string slicedFile;
+    long long   offset = 0, length = 0;
+    if (parse_slice(evalfilePath.string(), slicedFile, offset, length))
+    {
+        std::ifstream file(dir / fs::path(slicedFile), std::ios::binary);
+        if (!file || !file.seekg(offset))
+            return;
+        SliceBuffer  slice(file, length);
+        std::istream stream(&slice);
+        auto         description = load(stream);
+        if (description.has_value())
+        {
+            evalFile.current        = evalfilePath;
+            evalFile.netDescription = description.value();
+        }
+        return;
+    }
+
     std::ifstream stream(dir / evalfilePath, std::ios::binary);
     auto          description = load(stream);
 

@@ -158,7 +158,7 @@ public class RemoteCapabilityTest {
     @Test public void shutdownCancelsSilentTlsPeer() throws Exception {
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
         File file = netFile(true, false, config.getString("token"), config.getString("fingerprint"));
-        String text = new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8");
+        String text = new String(TestFiles.read(file), "UTF-8");
         text = text.replace("\n" + config.getInt("tlsPort") + "\n",
                             "\n" + config.getInt("silentPort") + "\n");
         try (FileWriter writer = new FileWriter(file)) { writer.write(text); }

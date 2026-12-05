@@ -793,7 +793,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
         if (configPath == null) return;
 
         String baseDir = new File(configPath).getParent();
-        if (baseDir == null) baseDir = Environment.getExternalStorageDirectory()
+        if (baseDir == null) baseDir = org.petero.droidfish.FileUtil.storageRoot()
                 + File.separator + "DroidFish" + File.separator + "uci";
 
         int count = 0;

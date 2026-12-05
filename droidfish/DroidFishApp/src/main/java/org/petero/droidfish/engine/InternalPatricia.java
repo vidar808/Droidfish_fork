@@ -34,7 +34,7 @@ public class InternalPatricia extends ExternalEngine {
 
     @Override
     protected File getOptionsFile() {
-        File extDir = Environment.getExternalStorageDirectory();
+        File extDir = org.petero.droidfish.FileUtil.storageRoot();
         File iniFile = new File(extDir, "/DroidFish/uci/patricia.ini");
         File parent = iniFile.getParentFile();
         if (parent != null && !parent.exists())

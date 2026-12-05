@@ -35,6 +35,8 @@ public final class BookOptions {
     public double random = 0; // Scale probabilities according to p^(exp(-random))
     /** A selected user book is the only book: no bundled fallback when it has no move. */
     public boolean userBookOnly = false;
+    /** How gambit-tagged book moves are chosen: DroidBook.GAMBIT_STYLE_*. */
+    public int gambitStyle = 0;
 
     public boolean lichessExplorerEnabled = false;
     public String lichessExplorerDb = "masters";  // "masters", "lichess", "player"
@@ -51,6 +53,7 @@ public final class BookOptions {
         tournamentMode = other.tournamentMode;
         random = other.random;
         userBookOnly = other.userBookOnly;
+        gambitStyle = other.gambitStyle;
         lichessExplorerEnabled = other.lichessExplorerEnabled;
         lichessExplorerDb = other.lichessExplorerDb;
         lichessPlayerName = other.lichessPlayerName;
@@ -70,6 +73,7 @@ public final class BookOptions {
                 (tournamentMode == other.tournamentMode) &&
                 (random == other.random) &&
                 (userBookOnly == other.userBookOnly) &&
+                (gambitStyle == other.gambitStyle) &&
                 (lichessExplorerEnabled == other.lichessExplorerEnabled) &&
                 (lichessExplorerDb.equals(other.lichessExplorerDb)) &&
                 (lichessPlayerName.equals(other.lichessPlayerName)) &&
