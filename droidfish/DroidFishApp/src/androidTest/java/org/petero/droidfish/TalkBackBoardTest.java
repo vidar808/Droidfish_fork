@@ -26,6 +26,13 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 "true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("talkback")));
         android.content.ContentResolver resolver = activity.getContentResolver();
         automation.adoptShellPermissionIdentity("android.permission.WRITE_SECURE_SETTINGS");
+        // On a fresh device TalkBack's first start asks for notification permission;
+        // that system dialog takes accessibility focus away from the board.
+        try (android.os.ParcelFileDescriptor pfd = automation.executeShellCommand(
+                "pm grant com.google.android.marvin.talkback android.permission.POST_NOTIFICATIONS");
+             java.io.InputStream done = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+            while (done.read() != -1) { }
+        }
         String services = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         String enabled = Settings.Secure.getString(resolver, Settings.Secure.ACCESSIBILITY_ENABLED);
         String exploration = Settings.Secure.getString(resolver, Settings.Secure.TOUCH_EXPLORATION_ENABLED);
