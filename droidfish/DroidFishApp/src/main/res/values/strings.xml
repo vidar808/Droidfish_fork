@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="board_empty">empty</string>
+    <string name="board_king">king</string>
+    <string name="board_queen">queen</string>
+    <string name="board_rook">rook</string>
+    <string name="board_bishop">bishop</string>
+    <string name="board_knight">knight</string>
+    <string name="board_pawn">pawn</string>
+    <string name="board_piece">%1$s %2$s</string>
+    <string name="board_selected">selected</string>
+    <string name="board_legal_destination">legal destination</string>
+    <string name="board_move">%1$s, %2$s to %3$s</string>
+    <string name="board_capture">capture</string>
+    <string name="board_promotion">promotion to %1$s</string>
+    <string name="board_check">check</string>
+    <string name="board_checkmate">checkmate</string>
     <string name="app_name">DroidFish</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>

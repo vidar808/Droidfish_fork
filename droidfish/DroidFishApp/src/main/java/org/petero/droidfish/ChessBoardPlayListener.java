@@ -26,7 +26,7 @@ import android.view.ViewConfiguration;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Piece;
 
-public class ChessBoardPlayListener implements View.OnTouchListener {
+public class ChessBoardPlayListener implements View.OnTouchListener, ChessBoardPlay.SquareActivationListener {
     private DroidFish df;
     private ChessBoardPlay cb;
 
@@ -51,6 +51,23 @@ public class ChessBoardPlayListener implements View.OnTouchListener {
     ChessBoardPlayListener(DroidFish df, ChessBoardPlay cb) {
         this.df = df;
         this.cb = cb;
+    }
+
+    /** Shared tap, keyboard and accessibility path, including promotion handling. */
+    @Override public boolean canActivate() {
+        return df.ctrl != null && df.ctrl.humansTurn();
+    }
+
+    @Override public boolean activate(int sq) {
+        if (sq < 0 || sq >= 64 || !canActivate())
+            return false;
+        Move m = cb.mousePressed(sq);
+        if (m != null) {
+            df.setAutoMode(DroidFish.AutoMode.OFF);
+            df.ctrl.makeHumanMove(m, true);
+        }
+        df.setEgtbHints(cb.getSelectedSquare());
+        return true;
     }
 
     @Override
@@ -101,12 +118,7 @@ public class ChessBoardPlayListener implements View.OnTouchListener {
                             df.ctrl.makeHumanMove(m, false);
                         }
                     } else if (pendingClick && (sq == sq0)) {
-                        Move m = cb.mousePressed(sq);
-                        if (m != null) {
-                            df.setAutoMode(DroidFish.AutoMode.OFF);
-                            df.ctrl.makeHumanMove(m, true);
-                        }
-                        df.setEgtbHints(cb.getSelectedSquare());
+                        activate(sq);
                     }
                 }
                 cb.setDragState(-1, 0, 0);

@@ -355,6 +355,7 @@ public abstract class ChessBoard extends View {
             doInvalidate = true;
         if (doInvalidate)
             invalidate();
+        onBoardStateChanged(); // Turn/mode availability can change without a new position.
     }
 
     /** Set the pixel position (xCrd,yCrd) of the currently dragged piece.
@@ -398,6 +399,7 @@ public abstract class ChessBoard extends View {
         if (this.flipped != flipped) {
             this.flipped = flipped;
             invalidate();
+            onBoardStateChanged();
         }
     }
 
@@ -427,7 +429,11 @@ public abstract class ChessBoard extends View {
             invalidate();
         }
         userSelectedSquare = true;
+        onBoardStateChanged();
     }
+
+    /** Let specialized boards update semantic state when the board changes. */
+    protected void onBoardStateChanged() { }
 
     protected abstract int getWidth(int sqSize);
     protected abstract int getHeight(int sqSize);
