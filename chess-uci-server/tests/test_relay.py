@@ -582,7 +582,8 @@ class TestHijackProtection:
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
-    def test_replaceable_rules(self):
+    async def test_replaceable_rules(self):
+        # async: asyncio.StreamReader() needs a running loop on Python 3.12+
         now = time.time()
         live = {"server_reader": asyncio.StreamReader(),
                 "server_writer": mock_writer(), "registered_at": now,

@@ -18,6 +18,30 @@ def docker(*args, timeout=30):
     return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
 
 
+async def connect_when_ready(port, seconds):
+    """Return a Client once the server completes the UCI handshake.
+
+    Docker's port proxy accepts a connection before the server inside the
+    container listens and then drops it, so a successful TCP connect is not
+    readiness. Returns (client or None, last error)."""
+    deadline = time.monotonic() + seconds
+    last_error = None
+    while time.monotonic() < deadline:
+        candidate = None
+        try:
+            r, w = await asyncio.open_connection("127.0.0.1", port)
+            candidate = Client(r, w)
+            await candidate.send("uci")
+            await candidate.expect("uciok")
+            return candidate, None
+        except (OSError, EOFError, asyncio.TimeoutError) as e:
+            last_error = e
+            if candidate:
+                await candidate.close()
+            await asyncio.sleep(.5)
+    return None, last_error
+
+
 @pytest.mark.asyncio
 async def test_fresh_container_real_engine_search(tmp_path):
     if not shutil.which("docker"):
@@ -47,17 +71,11 @@ async def test_fresh_container_real_engine_search(tmp_path):
                          "-p", "127.0.0.1::9998", "-v", str(path) + ":/app/config.json:ro", tag)
         assert started.returncode == 0, started.stderr
         port = int(docker("port", name, "9998/tcp").stdout.strip().rsplit(":", 1)[1])
-        deadline = time.monotonic() + 40
-        while time.monotonic() < deadline:
-            try:
-                r, w = await asyncio.open_connection("127.0.0.1", port)
-                client = Client(r, w)
-                break
-            except OSError:
-                await asyncio.sleep(.1)
-        assert client is not None, docker("logs", name).stdout
-        await client.send("uci")
-        await client.expect("uciok")
+        client, error = await connect_when_ready(port, 60)
+        if client is None:
+            logs = docker("logs", name)
+            pytest.fail(f"server never completed the UCI handshake: {error!r}\n"
+                        + logs.stdout[-3000:] + logs.stderr[-3000:])
         await client.ready()
         move = await client.move(depth=2)
         assert len(move) in (4, 5)
