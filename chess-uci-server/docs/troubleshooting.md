@@ -66,12 +66,14 @@ The automated deployment handles LAN connections. For remote access:
 
 ### "Untrusted source" / connection rejected
 
-With the default quick-deploy config (`enable_auto_trust: true`, `enable_trusted_sources: false`), this shouldn't happen. If you've tightened security:
+The default config only admits localhost, private LAN ranges and (with `enable_tailscale`) verified Tailscale devices. The server log names the rejected IP:
 
+- Connecting over Tailscale: make sure `tailscale` works on the server (`tailscale status`) and the phone's Tailscale VPN is on. In Docker the CLI is not available inside the container: add `"100.64.0.0/10"` to `trusted_subnets` instead (see [tailscale.md](tailscale.md)).
 - Add the client's IP to `trusted_sources` in `config.json`
 - Or add the client's subnet to `trusted_subnets`
-- Or re-enable `"enable_auto_trust": true`
 - Restart the server after config changes
+
+Avoid `"enable_auto_trust": true` / `"enable_trusted_sources": false` on any server reachable from the internet.
 
 ## Engine Issues
 

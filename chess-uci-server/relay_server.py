@@ -8,6 +8,13 @@ Protocol:
   Client role:  SESSION <id> client\n  ->  CONNECTED\n
   After pairing, data is piped bidirectionally until either side disconnects.
 
+  Error replies (connection is closed afterwards):
+    ERROR max sessions reached        - session limit hit
+    ERROR session already registered  - a live server already owns the session
+    ERROR session busy                - session already has a paired client
+    ERROR unknown session             - no live server registered
+    ERROR invalid protocol / ERROR invalid role
+
 Usage:
   python relay_server.py [--port 19000] [--max-sessions 100]
 
@@ -17,14 +24,92 @@ License: GPL-3.0
 import argparse
 import asyncio
 import logging
+import socket
 import time
 
-# Session storage: session_id -> {server_reader, server_writer, registered_at, paired_event}
+# Session storage: session_id -> {
+#   server_reader, server_writer, registered_at, paired_event,
+#   client_reader, client_writer, paired_at, closed_event }
 sessions = {}
 sessions_lock = asyncio.Lock()
 
 MAX_SESSIONS = 100
-STALE_TIMEOUT = 3600  # 1 hour
+STALE_TIMEOUT = 3600  # 1 hour; applies to unpaired registrations only
+
+# An unpaired registration older than this may be replaced by a new server
+# registration even if its TCP connection still looks open.  chess.py
+# re-registers every 300 s (RELAY_KEEPALIVE_SEC), so a live, current server
+# never holds an unpaired registration this long; anything older is a
+# connection whose close never reached us (NAT drop, power loss, ...).
+REPLACE_UNPAIRED_AFTER = 600
+
+# TCP keepalive so silently dead peers (NAT mapping dropped, host gone) are
+# detected in about KEEPIDLE + KEEPINTVL * KEEPCNT seconds.
+TCP_KEEPIDLE = 60
+TCP_KEEPINTVL = 15
+TCP_KEEPCNT = 4
+
+
+def _enable_keepalive(writer):
+    """Enable aggressive TCP keepalive on the connection's socket (best effort)."""
+    sock = writer.get_extra_info("socket")
+    if sock is None:
+        return
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, TCP_KEEPIDLE)
+        elif hasattr(socket, "TCP_KEEPALIVE"):  # macOS name for the idle time
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPALIVE, TCP_KEEPIDLE)
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, TCP_KEEPINTVL)
+        if hasattr(socket, "TCP_KEEPCNT"):
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, TCP_KEEPCNT)
+    except (OSError, AttributeError, TypeError, ValueError) as e:
+        logging.debug(f"Could not enable TCP keepalive: {e}")
+
+
+def _close(writer):
+    """Close a stream writer if it is still open."""
+    if writer is not None and not writer.is_closing():
+        writer.close()
+
+
+def _server_conn_alive(session):
+    """Return True if the session's server connection still looks alive.
+
+    Dead means: the writer is closing/closed, the reader has seen EOF, or the
+    registration's watcher already noticed the server going away.
+    """
+    if session.get("server_dead"):
+        return False
+    w = session.get("server_writer")
+    if w is None or w.is_closing():
+        return False
+    r = session.get("server_reader")
+    if isinstance(r, asyncio.StreamReader) and r.at_eof():
+        return False
+    return True
+
+
+def _is_paired(session):
+    return session.get("client_writer") is not None
+
+
+def _registration_replaceable(session, now=None):
+    """May a new server registration take over this session?
+
+    Only if the existing server is dead, or the registration is unpaired and
+    older than REPLACE_UNPAIRED_AFTER (a close we never saw).  A live server
+    is never displaced: the session ID is shared with every paired client, so
+    allowing replacement would let any client impersonate the server.
+    """
+    if not _server_conn_alive(session):
+        return True
+    if _is_paired(session):
+        return False
+    now = time.time() if now is None else now
+    return now - session.get("registered_at", now) > REPLACE_UNPAIRED_AFTER
 
 
 async def pipe(reader, writer, label=""):
@@ -41,35 +126,89 @@ async def pipe(reader, writer, label=""):
     except Exception as e:
         logging.debug(f"Pipe {label} error: {e}")
     finally:
-        if not writer.is_closing():
-            writer.close()
+        _close(writer)
+
+
+async def relay_pair(session_id, server_reader, server_writer,
+                     client_reader, client_writer):
+    """Pipe both directions; when either ends, tear down the other as well."""
+    tasks = [
+        asyncio.ensure_future(pipe(server_reader, client_writer, f"{session_id} s->c")),
+        asyncio.ensure_future(pipe(client_reader, server_writer, f"{session_id} c->s")),
+    ]
+    try:
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        _close(server_writer)
+        _close(client_writer)
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _wait_for_pair_or_server_loss(reader, paired_event):
+    """Wait until a client pairs or the server connection goes away.
+
+    Returns True if paired, False if the server disconnected (EOF / error) or
+    sent data before PAIRED (protocol violation: servers stay silent until
+    PAIRED, so any byte here means a broken or foreign peer).
+    """
+    wait_task = asyncio.ensure_future(paired_event.wait())
+    eof_task = asyncio.ensure_future(reader.read(1))
+    try:
+        await asyncio.wait({wait_task, eof_task},
+                           return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        # Await the cancelled read so the StreamReader has no pending waiter
+        # before the data pipe starts reading from it.
+        for t in (wait_task, eof_task):
+            if not t.done():
+                t.cancel()
+        await asyncio.gather(wait_task, eof_task, return_exceptions=True)
+
+    if eof_task.done() and not eof_task.cancelled():
+        exc = eof_task.exception()
+        if exc is None and eof_task.result():
+            logging.warning("Relay: server sent data before PAIRED; dropping registration")
+        return False
+    return True
 
 
 async def handle_server_role(session_id, reader, writer):
     """Handle a chess server registering with the relay.
 
-    If a session with the same ID already exists (server reconnect), the old
-    server and any paired client are closed, and the new server takes over.
-    This supports persistent/deterministic session IDs across server restarts.
+    If a session with the same ID already exists, the new registration only
+    takes over when the old server connection is dead (or unpaired for longer
+    than REPLACE_UNPAIRED_AFTER).  That keeps legitimate reconnects working
+    (chess.py closes and re-registers every keepalive period, or after a
+    restart) while refusing to let anyone who merely knows the session ID
+    displace a live server.  A refused registration gets
+    "ERROR session already registered".
     """
+    peer = writer.get_extra_info("peername")
     async with sessions_lock:
-        if session_id in sessions:
+        old = sessions.get(session_id)
+        if old is not None:
+            if not _registration_replaceable(old):
+                logging.warning(
+                    f"Session {session_id}: rejected server registration from "
+                    f"{peer}: a live server already owns this session "
+                    f"({'paired' if _is_paired(old) else 'waiting'})")
+                writer.write(b"ERROR session already registered\n")
+                try:
+                    await writer.drain()
+                except (ConnectionError, OSError):
+                    pass
+                writer.close()
+                return
+
             # Server reconnection: close old connections, replace session
-            old = sessions[session_id]
-            old_server_writer = old.get("server_writer")
-            old_client_writer = old.get("client_writer")
+            _close(old.get("server_writer"))
+            _close(old.get("client_writer"))
             old_event = old.get("paired_event")
-
-            # Close old server connection
-            if old_server_writer and not old_server_writer.is_closing():
-                old_server_writer.close()
-            # Close old client connection if paired
-            if old_client_writer and not old_client_writer.is_closing():
-                old_client_writer.close()
-            # Wake up old handler so it can exit cleanly
             if old_event and not old_event.is_set():
-                old_event.set()
-
+                old_event.set()  # wake old handler so it can exit cleanly
             logging.info(f"Session {session_id}: server reconnected (replaced old)")
 
         elif len(sessions) >= MAX_SESSIONS:
@@ -79,96 +218,100 @@ async def handle_server_role(session_id, reader, writer):
             return
 
         paired_event = asyncio.Event()
-        sessions[session_id] = {
+        my_session = {
             "server_reader": reader,
             "server_writer": writer,
             "registered_at": time.time(),
             "paired_event": paired_event,
             "client_reader": None,
             "client_writer": None,
+            "paired_at": None,
+            "closed_event": asyncio.Event(),
         }
+        sessions[session_id] = my_session
 
-    writer.write(b"REGISTERED\n")
-    await writer.drain()
-    logging.info(f"Session {session_id}: server registered")
-
-    # Capture our own event reference for supersession detection
-    my_event = paired_event
-
-    # Wait for a client to pair
     try:
-        await my_event.wait()
-    except asyncio.CancelledError:
-        async with sessions_lock:
-            sessions.pop(session_id, None)
-        writer.close()
-        return
+        writer.write(b"REGISTERED\n")
+        await writer.drain()
+        logging.info(f"Session {session_id}: server registered")
 
-    # Check if we were superseded by a newer server reconnection
-    async with sessions_lock:
-        session = sessions.get(session_id)
-        if not session or session["paired_event"] is not my_event:
-            # Superseded: a newer server took over this session ID
-            if not writer.is_closing():
-                writer.close()
+        # Wait for a client to pair, watching for the server going away
+        if not await _wait_for_pair_or_server_loss(reader, paired_event):
+            my_session["server_dead"] = True
+            logging.info(f"Session {session_id}: server disconnected before pairing")
             return
-        if not session["client_reader"]:
-            sessions.pop(session_id, None)
-            writer.close()
-            return
-        client_reader = session["client_reader"]
-        client_writer = session["client_writer"]
 
-    writer.write(b"PAIRED\n")
-    await writer.drain()
-    logging.info(f"Session {session_id}: paired, starting data relay")
-
-    # Bidirectional pipe
-    try:
-        await asyncio.gather(
-            pipe(reader, client_writer, f"{session_id} s->c"),
-            pipe(client_reader, writer, f"{session_id} c->s"),
-        )
-    finally:
+        # Check if we were superseded by a newer server reconnection
         async with sessions_lock:
-            sessions.pop(session_id, None)
-        for w in [writer, client_writer]:
-            if not w.is_closing():
-                w.close()
+            if sessions.get(session_id) is not my_session:
+                return
+            if not _is_paired(my_session):
+                return
+            client_reader = my_session["client_reader"]
+            client_writer = my_session["client_writer"]
+
+        writer.write(b"PAIRED\n")
+        await writer.drain()
+        logging.info(f"Session {session_id}: paired, starting data relay")
+
+        await relay_pair(session_id, reader, writer, client_reader, client_writer)
         logging.info(f"Session {session_id}: relay ended")
+    finally:
+        # Whatever happened, release this registration completely: remove it
+        # (unless a newer server already replaced it), close both ends, and
+        # let the client handler finish.
+        async with sessions_lock:
+            if sessions.get(session_id) is my_session:
+                sessions.pop(session_id, None)
+        _close(writer)
+        _close(my_session.get("client_writer"))
+        my_session["closed_event"].set()
 
 
 async def handle_client_role(session_id, reader, writer):
-    """Handle a DroidFish client connecting via the relay."""
+    """Handle a DroidFish client connecting via the relay.
+
+    The server-role handler does the piping; this handler just waits until
+    that relay (or the registration) has ended, then returns.
+    """
     async with sessions_lock:
         session = sessions.get(session_id)
-        if not session:
+        if not session or not _server_conn_alive(session):
             writer.write(b"ERROR unknown session\n")
+            await writer.drain()
+            writer.close()
+            return
+        if _is_paired(session):
+            logging.warning(f"Session {session_id}: rejected client from "
+                            f"{writer.get_extra_info('peername')}: already paired")
+            writer.write(b"ERROR session busy\n")
             await writer.drain()
             writer.close()
             return
 
         session["client_reader"] = reader
         session["client_writer"] = writer
+        session["paired_at"] = time.time()
+        closed_event = session.setdefault("closed_event", asyncio.Event())
+        # Signal the server and queue CONNECTED before yielding, so CONNECTED
+        # is always the first thing the client receives (ahead of piped data).
+        session["paired_event"].set()
+        writer.write(b"CONNECTED\n")
 
-    writer.write(b"CONNECTED\n")
-    await writer.drain()
     logging.info(f"Session {session_id}: client connected")
-
-    # Signal the server that we're paired
-    session["paired_event"].set()
-
-    # The server handler does the actual piping; client just waits
-    # until the connection ends (pipe handles cleanup)
     try:
-        await asyncio.sleep(float("inf"))
-    except asyncio.CancelledError:
+        await writer.drain()
+    except (ConnectionError, OSError):
+        # The pipe sees the client's EOF/error and tears the session down.
         pass
+
+    await closed_event.wait()
 
 
 async def handle_connection(reader, writer):
     """Dispatch incoming connection to server or client role."""
     peername = writer.get_extra_info("peername")
+    _enable_keepalive(writer)
     try:
         line = await asyncio.wait_for(reader.readline(), timeout=10)
         if not line:
@@ -205,22 +348,33 @@ async def handle_connection(reader, writer):
             writer.close()
 
 
+def _collect_stale(now=None):
+    """Return IDs of unpaired registrations older than STALE_TIMEOUT.
+
+    Paired sessions are never stale here: an active relay may legitimately
+    run for hours (and sit idle while the user thinks).  Their lifetime is
+    governed by the pipe itself, which ends on EOF/error from either side;
+    TCP keepalive turns silently dead peers into errors.
+    """
+    now = time.time() if now is None else now
+    return [
+        sid for sid, s in sessions.items()
+        if not _is_paired(s) and now - s.get("registered_at", now) > STALE_TIMEOUT
+    ]
+
+
 async def cleanup_stale_sessions():
-    """Periodically remove sessions older than STALE_TIMEOUT."""
+    """Periodically remove unpaired registrations older than STALE_TIMEOUT."""
     while True:
         await asyncio.sleep(300)  # Check every 5 minutes
-        now = time.time()
         async with sessions_lock:
-            stale = [
-                sid for sid, s in sessions.items()
-                if now - s["registered_at"] > STALE_TIMEOUT
-            ]
-            for sid in stale:
+            for sid in _collect_stale():
                 session = sessions.pop(sid)
-                for key in ["server_writer", "client_writer"]:
-                    w = session.get(key)
-                    if w and not w.is_closing():
-                        w.close()
+                _close(session.get("server_writer"))
+                _close(session.get("client_writer"))
+                event = session.get("paired_event")
+                if event is not None and not event.is_set():
+                    event.set()  # wake the server handler so it exits
                 logging.info(f"Session {sid}: cleaned up (stale)")
 
 

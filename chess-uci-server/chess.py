@@ -42,6 +42,7 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "display_uci_communication": False,
     "enable_trusted_sources": True,
     "enable_auto_trust": False,
+    "enable_tailscale": True,
     "enable_server_log": True,
     "enable_uci_log": False,
     "detailed_log_verbosity": False,
@@ -877,18 +878,21 @@ def generate_subnets_to_avoid(ip_addresses_to_avoid, subnets_to_avoid):
 # ---------------------------------------------------------------------------
 
 
-async def heartbeat(writer, engine_process, interval):
+async def heartbeat(writer, engine_process, interval, on_send=None):
     """Send periodic isready keepalive to engine (valid UCI command).
 
     Unlike the previous \\nping\\n approach, isready is a standard UCI
     command that every UCI engine must respond to with readyok.
-    The readyok response is forwarded to the client naturally through
-    the engine response handler.
+    The client never asked for that readyok, so on_send() is called for
+    every heartbeat isready; the caller counts them and swallows the
+    same number of readyok replies instead of forwarding them.
     """
     while True:
         try:
             await asyncio.sleep(interval)
             # Send isready to engine - a valid UCI keepalive
+            if on_send is not None:
+                on_send()
             engine_process.stdin.write(b"isready\n")
             await engine_process.stdin.drain()
         except Exception as e:
@@ -911,6 +915,128 @@ async def watchdog_timer(interval):
 # ---------------------------------------------------------------------------
 # Trust verification (with async lock)
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Tailscale support
+# ---------------------------------------------------------------------------
+# Tailscale gives every device in a tailnet a stable 100.64.0.0/10 (and
+# fd7a:115c:a1e0::/48) address reachable from anywhere over WireGuard, without
+# port forwarding. With "enable_tailscale" (default true) the server
+# advertises its tailnet address in pairing info and trusts verified tailnet
+# peers. The 100.64.0.0/10 range is also used for carrier-grade NAT, so the
+# range alone is not trusted: each address is checked with `tailscale whois`.
+
+TAILSCALE_NETS = (ipaddress.ip_network("100.64.0.0/10"),
+                  ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+_TAILSCALE_PEER_TTL_OK = 600     # seconds to cache a verified peer
+_TAILSCALE_PEER_TTL_FAIL = 60    # seconds to cache a non-peer
+_tailscale_peer_cache = {}       # ip -> (is_peer, expiry)
+
+
+def find_tailscale_cli():
+    """Return the path of the tailscale CLI, or None."""
+    import shutil
+    path = shutil.which("tailscale")
+    if path:
+        return path
+    for candidate in (r"C:\Program Files\Tailscale\tailscale.exe",
+                      "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def get_tailscale_info(config=None):
+    """Return {"ipv4": str|None, "ipv6": str|None, "dns_name": str} when this
+    machine is connected to a tailnet, else None."""
+    if config is not None and not config.get("enable_tailscale", True):
+        return None
+    cli = find_tailscale_cli()
+    if not cli:
+        return None
+    try:
+        out = subprocess.run([cli, "status", "--json"], capture_output=True,
+                             text=True, timeout=5)
+        if out.returncode != 0:
+            return None
+        status = json.loads(out.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if status.get("BackendState") != "Running":
+        return None
+    me = status.get("Self") or {}
+    ipv4 = ipv6 = None
+    for ip in me.get("TailscaleIPs") or []:
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        if addr.version == 4 and ipv4 is None:
+            ipv4 = ip
+        elif addr.version == 6 and ipv6 is None:
+            ipv6 = ip
+    if not ipv4 and not ipv6:
+        return None
+    return {"ipv4": ipv4, "ipv6": ipv6,
+            "dns_name": (me.get("DNSName") or "").rstrip(".")}
+
+
+def tailscale_advertised_host(config):
+    """Address clients should use over Tailscale. The IPv4 tailnet address is
+    preferred: the server listens on IPv4 by default, and it works on devices
+    without MagicDNS. Returns None when Tailscale is unavailable or disabled."""
+    info = get_tailscale_info(config)
+    if not info:
+        return None
+    return info["ipv4"] or info["ipv6"]
+
+
+def is_tailscale_address(client_ip):
+    try:
+        addr = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+    if addr.version == 6 and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return any(addr in net for net in TAILSCALE_NETS)
+
+
+async def is_tailscale_peer(client_ip, config):
+    """True if client_ip is a device in this machine's tailnet, verified with
+    `tailscale whois`. Results are cached briefly."""
+    if not config.get("enable_tailscale", True) or not is_tailscale_address(client_ip):
+        return False
+    now = time.monotonic()
+    cached = _tailscale_peer_cache.get(client_ip)
+    if cached and cached[1] > now:
+        return cached[0]
+    cli = find_tailscale_cli()
+    is_peer = False
+    if cli:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                cli, "whois", client_ip,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                is_peer = (await asyncio.wait_for(proc.wait(), timeout=5)) == 0
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+        except OSError:
+            is_peer = False
+    ttl = _TAILSCALE_PEER_TTL_OK if is_peer else _TAILSCALE_PEER_TTL_FAIL
+    _tailscale_peer_cache[client_ip] = (is_peer, now + ttl)
+    if is_peer:
+        logging.info(f"Tailscale: {client_ip} verified as a tailnet peer")
+    return is_peer
+
+
+async def is_trusted_client(client_ip, config):
+    """Static/auto trust, or a verified Tailscale peer."""
+    if is_trusted(client_ip, config):
+        return True
+    return await is_tailscale_peer(client_ip, config)
 
 
 def is_trusted(client_ip, config):
@@ -1023,35 +1149,132 @@ async def handle_auto_trust(client_ip, config):
 # ---------------------------------------------------------------------------
 
 
+class TLSInitError(RuntimeError):
+    """enable_tls is true but the TLS context could not be initialized."""
+
+
 def create_ssl_context(config):
     """Create an SSL context for TLS-encrypted connections.
 
-    Returns an ssl.SSLContext if TLS is enabled and configured, else None.
-    Supports self-signed certificates (clients must trust the CA or disable
-    verification on their end).
+    Returns an ssl.SSLContext if TLS is enabled, or None if enable_tls is
+    false. Supports self-signed certificates (clients must trust the CA or
+    disable verification on their end).
+
+    Fails closed: if enable_tls is true but the certificate/key cannot be
+    loaded, raises TLSInitError (whose message names both paths) instead
+    of returning None, so no caller can silently fall back to plaintext.
     """
     if not config.get("enable_tls", False):
         return None
 
-    cert_path = config["tls_cert_path"]
-    key_path = config["tls_key_path"]
+    cert_path = config.get("tls_cert_path", "")
+    key_path = config.get("tls_key_path", "")
 
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
     except (ssl.SSLError, OSError) as e:
-        logging.error(f"Failed to load TLS certificate/key: {e}")
-        logging.error("Server will start WITHOUT TLS encryption.")
-        return None
-
-    logging.info("TLS enabled with cert: %s", cert_path)
+        raise TLSInitError(
+            f"enable_tls is true but the TLS certificate/key cannot be "
+            f"loaded (tls_cert_path='{cert_path}', tls_key_path='{key_path}'): {e}"
+        ) from e
     return ctx
+
+
+def tls_is_usable(config):
+    """True if TLS is enabled AND create_ssl_context() succeeds.
+
+    Pairing info (QR code, connection file, mDNS) uses this for the
+    advertised "tls" flag instead of the raw enable_tls setting. The
+    server itself refuses to start when enable_tls is true and this is
+    False (see main()), so the server never runs in plaintext while TLS
+    is requested; CLI commands that run without the server (--pair-only,
+    --connection-file) report the problem and advertise tls=false.
+    """
+    try:
+        return create_ssl_context(config) is not None
+    except TLSInitError:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# UCI option overrides (custom_variables)
+# ---------------------------------------------------------------------------
+
+# A custom_variables value of "override" means: let the client's value through.
+OVERRIDE_SENTINEL = "override"
+
+
+def parse_setoption(command):
+    """Parse a UCI ``setoption name <id> [value <x>]`` command.
+
+    Returns (name, value), or None if the command is not a well-formed
+    setoption. Both <id> and <x> may contain spaces (e.g. "Skill Level").
+    "name" and "value" are reserved UCI tokens, so the first standalone
+    "value" token ends the name. value is None for button options, which
+    have no value part.
+    """
+    tokens = command.split()
+    if len(tokens) < 3 or tokens[0] != "setoption" or tokens[1] != "name":
+        return None
+    try:
+        value_idx = tokens.index("value", 2)
+    except ValueError:
+        return " ".join(tokens[2:]), None     # button option
+    if value_idx == 2:
+        return None                           # "setoption name value ..."
+    return " ".join(tokens[2:value_idx]), " ".join(tokens[value_idx + 1:])
+
+
+def apply_option_override(command, engine_customs, global_customs):
+    """Return the command to forward to the engine after server overrides.
+
+    Option names are matched exactly as the custom_variables keys are
+    written in config.json (case-sensitive; use the engine's own spelling,
+    which is what GUIs echo back). Precedence:
+      1. per-engine custom_variables: "override" passes the client value
+         through (even if a global value exists), any other value replaces it
+      2. global custom_variables: same rules
+      3. otherwise the command is forwarded unchanged
+    Button options (no value) and non-setoption commands are forwarded
+    unchanged; a forwarded client command keeps its original spacing.
+    """
+    parsed = parse_setoption(command)
+    if parsed is None:
+        return command
+    name, value = parsed
+    if value is None:
+        return command
+    if name in engine_customs:
+        forced = engine_customs[name]
+    elif name in global_customs:
+        forced = global_customs[name]
+    else:
+        return command
+    if forced == OVERRIDE_SENTINEL:
+        return command
+    return f"setoption name {name} value {forced}"
 
 
 # ---------------------------------------------------------------------------
 # Token authentication
 # ---------------------------------------------------------------------------
+
+
+def secret_matches(given, expected):
+    """Constant-time comparison of a client-supplied secret (token/PSK)."""
+    if not expected:
+        return False
+    return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
+
+
+def describe_auth_message(client_msg):
+    """Loggable summary of an auth line, without any secret material."""
+    verb = client_msg.split(" ", 1)[0]
+    if verb not in ("AUTH", "PSK_AUTH"):
+        verb = "<unrecognized>"
+    return f"{verb} (len={len(client_msg)})"
 
 
 async def authenticate_client(reader, writer, config):
@@ -1076,8 +1299,8 @@ async def authenticate_client(reader, writer, config):
         if not data:
             return False
 
-        client_msg = data.decode().strip()
-        if client_msg.startswith("AUTH ") and client_msg[5:] == token:
+        client_msg = data.decode(errors="replace").strip()
+        if client_msg.startswith("AUTH ") and secret_matches(client_msg[5:], token):
             writer.write(b"AUTH_OK\n")
             await writer.drain()
             return True
@@ -1104,65 +1327,130 @@ class SessionManager:
     When a client disconnects, the engine process is kept alive for up to
     session_keepalive_timeout seconds. If a new client connects before the
     timeout, it reattaches to the warm engine (preserving hash tables, etc.).
+
+    A session is attached to at most one client at a time. A client that
+    connects while the session engine is in use gets its own private
+    engine process, which is terminated when that client leaves. Private
+    processes (including all engines when keepalive is disabled) are
+    tracked too, so shutdown_all() can kill every engine.
     """
 
     def __init__(self):
-        self._sessions = {}  # engine_name -> {process, expiry_task, last_position}
+        # engine_name -> {process, expiry_task, last_position, attached}
+        self._sessions = {}
+        self._private = set()  # per-client engine processes (no session)
         self._lock = asyncio.Lock()
 
-    async def get_or_create(self, engine_name, engine_path, config):
-        """Get an existing warm session or create a new engine process."""
-        async with self._lock:
-            if engine_name in self._sessions:
-                session = self._sessions[engine_name]
-                if session["expiry_task"] is not None:
-                    session["expiry_task"].cancel()
-                    session["expiry_task"] = None
-                proc = session["process"]
-                if proc.returncode is None:  # Still alive
-                    logging.info(f"Reattaching to warm engine session: {engine_name}")
-                    return proc, True  # True = reattached
-                else:
-                    del self._sessions[engine_name]
-
-        # Create new engine process
+    @staticmethod
+    async def _spawn(engine_path):
         engine_dir = os.path.dirname(engine_path)
-        proc = await asyncio.create_subprocess_exec(
+        return await asyncio.create_subprocess_exec(
             engine_path,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             cwd=engine_dir,
         )
+
+    async def start_private(self, engine_path):
+        """Start an engine process owned by a single client (no session)."""
+        proc = await self._spawn(engine_path)
+        self._private.add(proc)
+        return proc
+
+    async def stop_private(self, proc):
+        """Terminate a private engine process started by start_private()."""
+        await _stop_engine_process(proc)
+        self._private.discard(proc)
+
+    async def get_or_create(self, engine_name, engine_path, config):
+        """Get a detached warm session or create a new engine process.
+
+        Returns (process, reattached). Creation happens under the lock, so
+        concurrent connects cannot both create (and orphan) a session.
+        """
         async with self._lock:
+            session = self._sessions.get(engine_name)
+            if session is not None and session["process"].returncode is not None:
+                # Engine died while kept alive: forget the dead session
+                if session["expiry_task"] is not None:
+                    session["expiry_task"].cancel()
+                del self._sessions[engine_name]
+                session = None
+
+            if session is not None:
+                if not session["attached"]:
+                    if session["expiry_task"] is not None:
+                        session["expiry_task"].cancel()
+                        session["expiry_task"] = None
+                    session["attached"] = True
+                    logging.info(f"Reattaching to warm engine session: {engine_name}")
+                    return session["process"], True  # True = reattached
+                # Session engine is in use by another client: never share
+                # one engine process between two clients.
+                logging.info(f"Engine session {engine_name} is in use; "
+                             f"starting a separate engine for this client")
+                return await self.start_private(engine_path), False
+
+            proc = await self._spawn(engine_path)
             self._sessions[engine_name] = {
                 "process": proc,
                 "expiry_task": None,
                 "last_position": None,
+                "attached": True,
+                "searching": False,
             }
-        return proc, False
+            return proc, False
 
-    async def release(self, engine_name, config):
-        """Release an engine session. Keeps it alive if keepalive > 0."""
-        keepalive = config.get("session_keepalive_timeout", 0)
-        if keepalive <= 0:
-            await self._terminate(engine_name)
+    def left_searching(self, engine_name):
+        """True if the last client left the session engine searching."""
+        session = self._sessions.get(engine_name)
+        return bool(session and session.get("searching"))
+
+    async def release(self, engine_name, config, process=None, searching=False):
+        """Release an engine obtained from get_or_create().
+
+        A private (overflow) process is terminated. The session process is
+        detached and kept alive if keepalive > 0, otherwise terminated.
+        searching: the client left a search running (see resync_engine).
+        """
+        if process is not None and process in self._private:
+            await self.stop_private(process)
             return
 
+        keepalive = config.get("session_keepalive_timeout", 0)
         async with self._lock:
-            if engine_name not in self._sessions:
+            session = self._sessions.get(engine_name)
+            if session is None:
                 return
-            session = self._sessions[engine_name]
-            logging.info(
-                f"Engine {engine_name} released. Keeping alive for {keepalive}s"
-            )
-            session["expiry_task"] = asyncio.create_task(
-                self._expire_session(engine_name, keepalive)
-            )
+            if process is not None and session["process"] is not process:
+                return
+            alive = session["process"].returncode is None
+            if keepalive > 0 and alive:
+                session["attached"] = False
+                session["searching"] = searching
+                if session["expiry_task"] is not None:
+                    session["expiry_task"].cancel()
+                logging.info(
+                    f"Engine {engine_name} released. Keeping alive for {keepalive}s"
+                )
+                session["expiry_task"] = asyncio.create_task(
+                    self._expire_session(engine_name, keepalive, session)
+                )
+                return
+        await self._terminate(engine_name)
 
-    async def _expire_session(self, engine_name, timeout):
+    async def _expire_session(self, engine_name, timeout, session=None):
         """Terminate engine after timeout if no client reattaches."""
         await asyncio.sleep(timeout)
+        async with self._lock:
+            current = self._sessions.get(engine_name)
+            if current is None or (session is not None and current is not session):
+                return
+            if current["attached"]:
+                return
+            # Clear our own handle so _terminate() does not cancel us
+            current["expiry_task"] = None
         logging.info(f"Session keepalive expired for {engine_name}")
         await self._terminate(engine_name)
 
@@ -1170,21 +1458,48 @@ class SessionManager:
         """Terminate an engine process and remove from sessions."""
         async with self._lock:
             session = self._sessions.pop(engine_name, None)
-        if session and session["process"].returncode is None:
-            try:
-                session["process"].stdin.write(b"quit\n")
-                await session["process"].stdin.drain()
-                session["process"].terminate()
-                await session["process"].wait()
-            except (ProcessLookupError, BrokenPipeError, OSError):
-                pass
+        if session is None:
+            return
+        if session["expiry_task"] is not None:
+            session["expiry_task"].cancel()
+        await _stop_engine_process(session["process"])
 
     async def shutdown_all(self):
-        """Terminate all active sessions."""
+        """Terminate all session engines and all private engines."""
         async with self._lock:
             names = list(self._sessions.keys())
         for name in names:
             await self._terminate(name)
+        for proc in list(self._private):
+            await self.stop_private(proc)
+
+
+async def _stop_engine_process(proc, timeout=5):
+    """Ask an engine to quit, terminate it and reap it (kill if stuck)."""
+    if proc.returncode is not None:
+        return
+    try:
+        proc.stdin.write(b"quit\n")
+        await proc.stdin.drain()
+    except (BrokenPipeError, ConnectionResetError, OSError, AttributeError):
+        pass
+    try:
+        proc.terminate()
+    except (ProcessLookupError, OSError):
+        pass
+    try:
+        await asyncio.wait_for(proc.wait(), timeout)
+    except asyncio.TimeoutError:
+        try:
+            proc.kill()
+        except (ProcessLookupError, OSError):
+            pass
+        try:
+            await proc.wait()
+        except Exception:
+            pass
+    except (ProcessLookupError, OSError):
+        pass
 
 
 # Global session manager
@@ -1200,45 +1515,90 @@ class OutputThrottler:
     """Rate-limits UCI info lines sent to the client.
 
     Only forwards info lines every throttle_ms milliseconds, unless the
-    depth changes or it's a non-info line (bestmove, readyok, etc.).
-    When throttle_ms is 0, all lines pass through unfiltered.
+    depth changes (tracked per multipv line) or it's a non-info line
+    (bestmove, readyok, etc.). When throttle_ms is 0, all lines pass
+    through unfiltered.
+
+    Throttled lines are kept as "pending" (latest per multipv index) and
+    must never be silently dropped: the caller flushes them with
+    take_pending() before forwarding a non-info line and whenever the
+    engine has been quiet for flush_delay() seconds. Otherwise the final
+    info line of a search (for example a mate score found during
+    "go infinite", after which the engine goes silent) never reaches
+    the client.
     """
 
     def __init__(self, throttle_ms):
         self.throttle_ms = throttle_ms
         self.last_send_time = 0
-        self.last_depth = None
-        self.pending_info = None
+        self.last_depth = {}   # multipv index -> last forwarded depth
+        self._pending = {}     # multipv index -> latest throttled line
+
+    @property
+    def pending_info(self):
+        """The most recent throttled line, or None."""
+        if not self._pending:
+            return None
+        return next(reversed(self._pending.values()))
 
     def should_forward(self, line):
         """Returns True if this line should be forwarded to the client."""
         if self.throttle_ms <= 0:
             return True
 
-        # Always forward non-info lines immediately
+        # Always forward non-info lines immediately. Callers should send
+        # take_pending() first so the final info lines are not lost.
         if not line.startswith("info "):
-            # Flush any pending info before non-info lines
-            self.pending_info = None
+            self._pending.clear()
             return True
 
-        # Check if depth changed
+        mpv = self._extract_int(line, "multipv") or 1
+        now = time.time() * 1000
+
+        # Check if depth changed for this multipv line
         current_depth = self._extract_depth(line)
-        if current_depth is not None and current_depth != self.last_depth:
-            self.last_depth = current_depth
-            self.last_send_time = time.time() * 1000
-            self.pending_info = None
+        if current_depth is not None and current_depth != self.last_depth.get(mpv):
+            self.last_depth[mpv] = current_depth
+            self.last_send_time = now
+            self._pending.pop(mpv, None)
             return True
 
         # Time-based throttle
-        now = time.time() * 1000
         if now - self.last_send_time >= self.throttle_ms:
             self.last_send_time = now
-            self.pending_info = None
+            self._pending.pop(mpv, None)
             return True
 
-        # Store as pending (will be sent when next allowed)
-        self.pending_info = line
+        # Store as pending (flushed later by the caller)
+        self._pending.pop(mpv, None)   # keep insertion order = recency
+        self._pending[mpv] = line
         return False
+
+    def take_pending(self):
+        """Return and clear all pending lines, ordered by multipv index."""
+        lines = [self._pending[k] for k in sorted(self._pending)]
+        self._pending.clear()
+        if lines:
+            self.last_send_time = time.time() * 1000
+        return lines
+
+    def flush_delay(self):
+        """Seconds until pending lines should be flushed, or None if none."""
+        if not self._pending:
+            return None
+        remaining = self.throttle_ms - (time.time() * 1000 - self.last_send_time)
+        return max(0.001, remaining / 1000.0)
+
+    @staticmethod
+    def _extract_int(line, key):
+        parts = line.split()
+        for i, part in enumerate(parts):
+            if part == key and i + 1 < len(parts):
+                try:
+                    return int(parts[i + 1])
+                except ValueError:
+                    return None
+        return None
 
     def _extract_depth(self, line):
         """Extract 'depth N' value from UCI info string."""
@@ -1257,16 +1617,57 @@ class OutputThrottler:
 # ---------------------------------------------------------------------------
 
 
+# Number of clients currently holding an engine, across ALL listeners
+# (per-engine ports, single-port server and relay). Enforces max_connections.
+active_engine_clients = 0
+
+
+async def resync_engine(engine_process, searching=False, timeout=10):
+    """Bring a reattached warm engine back to a clean, idle state.
+
+    The previous client may have left a search running ("go infinite"),
+    and its output (info lines, bestmove) may still be buffered. Send
+    stop + isready and discard everything up to readyok -- and, if a
+    search was running, also up to its bestmove (engines such as
+    Stockfish answer isready from the UCI thread, so readyok can come
+    before the search thread prints bestmove). The new client never
+    receives the previous client's output.
+    Returns True if the engine answered in time.
+    """
+    async def _discard_until_readyok():
+        need_bestmove = searching
+        ready = False
+        while True:
+            line = await engine_process.stdout.readline()
+            if not line:
+                return False
+            line = line.strip()
+            if line == b"readyok":
+                ready = True
+            elif line.startswith(b"bestmove"):
+                need_bestmove = False
+            if ready and not need_bestmove:
+                return True
+
+    try:
+        engine_process.stdin.write(b"stop\nisready\n")
+        await engine_process.stdin.drain()
+        return await asyncio.wait_for(_discard_until_readyok(), timeout)
+    except (asyncio.TimeoutError, ConnectionError, OSError):
+        return False
+
+
 async def client_handler(reader, writer, engine_path, log_file, engine_name,
                          config, firewall):
     """Handle a single client connection."""
+    global active_engine_clients
     peername = writer.get_extra_info('peername')
     client_ip = peername[0] if peername else "unknown"
     logging.info(f"Connection opened from {client_ip}")
 
     # Trust check (with auto-trust support)
     if config.get("enable_trusted_sources", False):
-        if not is_trusted(client_ip, config):
+        if not await is_trusted_client(client_ip, config):
             # If auto-trust enabled, trust this IP going forward
             if config.get("enable_auto_trust", False):
                 await handle_auto_trust(client_ip, config)
@@ -1287,14 +1688,27 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             return
         logging.info(f"Auth succeeded for {client_ip}")
 
+    # max_connections: one shared limit for every listener (no await
+    # between the check and the increment, so it is race-free)
+    if active_engine_clients >= MAX_CONNECTIONS:
+        logging.warning(f"Rejected {client_ip}: max_connections "
+                        f"({MAX_CONNECTIONS}) reached")
+        writer.close()
+        return
+    active_engine_clients += 1
+
     inactivity_timeout = config.get("inactivity_timeout", 900)
     heartbeat_interval = config.get("heartbeat_time", 300)
     last_activity_time = time.time()
+    searching = False  # True between "go" and "bestmove"
 
     async def check_inactivity():
-        nonlocal last_activity_time
+        # Client input, engine output and a running search all count as
+        # activity, so a silent "go infinite" analysis is not cut off.
         while True:
-            await asyncio.sleep(60)
+            await asyncio.sleep(min(60, inactivity_timeout))
+            if searching:
+                continue
             if time.time() - last_activity_time > inactivity_timeout:
                 logging.warning(f"Connection to {client_ip} closed due to inactivity")
                 writer.close()
@@ -1302,207 +1716,286 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
 
     inactivity_task = asyncio.create_task(check_inactivity())
     heartbeat_task = None
+    loop_tasks = []
     engine_process = None
-    sem = asyncio.Semaphore(MAX_CONNECTIONS)
+    use_session = config.get("session_keepalive_timeout", 0) > 0
 
-    async with sem:
-        reattached = False
-        try:
-            logging.info(f"Starting engine {engine_name} for {client_ip}")
+    try:
+        logging.info(f"Starting engine {engine_name} for {client_ip}")
 
-            # Use session manager if keepalive is configured
-            keepalive = config.get("session_keepalive_timeout", 0)
-            if keepalive > 0:
+        # Use session manager if keepalive is configured
+        if use_session:
+            engine_process, reattached = await session_manager.get_or_create(
+                engine_name, engine_path, config
+            )
+            if reattached and not await resync_engine(
+                    engine_process, session_manager.left_searching(engine_name)):
+                logging.warning(f"Warm engine {engine_name} did not answer "
+                                f"isready; starting a fresh engine")
+                try:
+                    engine_process.kill()
+                    await engine_process.wait()
+                except ProcessLookupError:
+                    pass
+                await session_manager.release(engine_name, config, engine_process)
+                engine_process = None
                 engine_process, reattached = await session_manager.get_or_create(
                     engine_name, engine_path, config
                 )
-            else:
-                engine_dir = os.path.dirname(engine_path)
-                engine_process = await asyncio.create_subprocess_exec(
-                    engine_path,
-                    stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    cwd=engine_dir,
-                )
+        else:
+            engine_process = await session_manager.start_private(engine_path)
 
-            # Start heartbeat (sends isready to engine, not ping to client)
-            heartbeat_task = asyncio.create_task(
-                heartbeat(writer, engine_process, heartbeat_interval)
-            )
+        # Output throttler
+        throttle_ms = config.get("info_throttle_ms", 0)
+        throttler = OutputThrottler(throttle_ms)
 
-            # Output throttler
-            throttle_ms = config.get("info_throttle_ms", 0)
-            throttler = OutputThrottler(throttle_ms)
-
-            async def process_command(command):
-                """Send a command to the engine process."""
-                try:
-                    engine_process.stdin.write(f"{command}\n".encode())
-                    await engine_process.stdin.drain()
-                    if config["enable_uci_log"]:
-                        with open(log_file, "a") as f:
-                            f.write(f"Client: {command}\n")
-                    if config["detailed_log_verbosity"]:
-                        logging.debug(f"Client -> Engine: {command}")
-                except Exception as e:
-                    logging.error(f"Error sending to engine: {e}")
-
-            # UCI initialization
-            await process_command("uci")
-
-            # Send per-engine custom variables
-            for opt_name, opt_value in ALL_ENGINES.get(engine_name, {}).get("custom_variables", {}).items():
-                await process_command(f"setoption name {opt_name} value {opt_value}")
-
-            # Read until uciok (with 30-second timeout to avoid hanging on
-            # broken engines that never respond, which would block the relay)
-            UCIOK_TIMEOUT = 30
-            got_uciok = False
-            while True:
-                try:
-                    data = await asyncio.wait_for(
-                        engine_process.stdout.readline(), timeout=UCIOK_TIMEOUT)
-                except asyncio.TimeoutError:
-                    logging.error(f"Engine {engine_name} did not send uciok within "
-                                  f"{UCIOK_TIMEOUT}s (path: {engine_path}) — killing")
-                    try:
-                        engine_process.kill()
-                    except Exception:
-                        pass
-                    writer.close()
-                    return
-                if not data:
-                    break
-                decoded = data.decode().strip()
-                writer.write(data)
-                await writer.drain()
+        async def process_command(command):
+            """Send a command to the engine process."""
+            try:
+                engine_process.stdin.write(f"{command}\n".encode())
+                await engine_process.stdin.drain()
                 if config["enable_uci_log"]:
                     with open(log_file, "a") as f:
-                        f.write(f"Engine: {decoded}\n")
+                        f.write(f"Client: {command}\n")
                 if config["detailed_log_verbosity"]:
-                    logging.debug(f"Engine -> Client: {decoded}")
-                if "uciok" in decoded:
-                    got_uciok = True
-                    break
+                    logging.debug(f"Client -> Engine: {command}")
+            except Exception as e:
+                logging.error(f"Error sending to engine: {e}")
 
-            if not got_uciok:
-                rc = engine_process.returncode
-                logging.error(f"Engine {engine_name} exited before uciok "
-                              f"(exit code: {rc}, path: {engine_path})")
+        # UCI initialization
+        await process_command("uci")
+
+        # Send per-engine custom variables
+        for opt_name, opt_value in ALL_ENGINES.get(engine_name, {}).get("custom_variables", {}).items():
+            if opt_value == OVERRIDE_SENTINEL:
+                continue   # client decides; nothing to send at startup
+            await process_command(f"setoption name {opt_name} value {opt_value}")
+
+        # Read until uciok (with 30-second timeout to avoid hanging on
+        # broken engines that never respond, which would block the relay)
+        UCIOK_TIMEOUT = 30
+        got_uciok = False
+        while True:
+            try:
+                data = await asyncio.wait_for(
+                    engine_process.stdout.readline(), timeout=UCIOK_TIMEOUT)
+            except asyncio.TimeoutError:
+                logging.error(f"Engine {engine_name} did not send uciok within "
+                              f"{UCIOK_TIMEOUT}s (path: {engine_path}) — killing")
+                try:
+                    engine_process.kill()
+                    await engine_process.wait()
+                except Exception:
+                    pass
                 writer.close()
                 return
+            if not data:
+                break
+            decoded = data.decode(errors="replace").strip()
+            writer.write(data)
+            await writer.drain()
+            if config["enable_uci_log"]:
+                with open(log_file, "a") as f:
+                    f.write(f"Engine: {decoded}\n")
+            if config["detailed_log_verbosity"]:
+                logging.debug(f"Engine -> Client: {decoded}")
+            if "uciok" in decoded:
+                got_uciok = True
+                break
 
-            async def process_client_commands():
-                nonlocal last_activity_time
-                while True:
-                    try:
-                        data = await asyncio.wait_for(reader.readline(), timeout=60)
-                        if not data:
-                            break
+        if not got_uciok:
+            rc = engine_process.returncode
+            logging.error(f"Engine {engine_name} exited before uciok "
+                          f"(exit code: {rc}, path: {engine_path})")
+            writer.close()
+            return
 
-                        last_activity_time = time.time()
-                        client_data = data.decode().strip()
-                        commands = client_data.split('\n')
+        # Start heartbeat (sends isready to engine, not ping to client).
+        # Each heartbeat isready produces a readyok the client never asked
+        # for; count them so process_engine_responses() can swallow them.
+        heartbeat_pending = 0
 
-                        for command in commands:
-                            command = command.strip()
-                            if not command:
-                                continue
+        def on_heartbeat():
+            nonlocal heartbeat_pending
+            heartbeat_pending += 1
 
-                            if command.startswith('setoption name'):
-                                parts = command.split(' ')
-                                if len(parts) >= 5 and parts[1] == 'name' and parts[3] == 'value':
-                                    opt_name = parts[2]
-                                    opt_value = ' '.join(parts[4:])
-                                    engine_customs = ALL_ENGINES.get(engine_name, {}).get("custom_variables", {})
+        heartbeat_task = asyncio.create_task(
+            heartbeat(writer, engine_process, heartbeat_interval, on_heartbeat)
+        )
 
-                                    if opt_name in engine_customs:
-                                        if engine_customs[opt_name] == "override":
-                                            await process_command(command)
-                                        else:
-                                            modified = f"setoption name {opt_name} value {engine_customs[opt_name]}"
-                                            await process_command(modified)
-                                    elif opt_name in CUSTOM_VARIABLES:
-                                        modified = f"setoption name {opt_name} value {CUSTOM_VARIABLES[opt_name]}"
-                                        await process_command(modified)
-                                    else:
-                                        await process_command(command)
-                                else:
-                                    await process_command(command)
-                            else:
-                                await process_command(command)
-
-                    except asyncio.TimeoutError:
-                        continue  # Timeout is normal, keep waiting
-                    except ConnectionResetError:
-                        logging.warning(f"Connection reset from {client_ip}")
-                        break
-                    except Exception as e:
-                        logging.error(f"Error processing client command from {client_ip}: {e}")
+        async def process_client_commands():
+            nonlocal last_activity_time, searching
+            while True:
+                try:
+                    data = await asyncio.wait_for(reader.readline(), timeout=60)
+                    if not data:
                         break
 
-            async def process_engine_responses():
-                while True:
+                    last_activity_time = time.time()
+                    client_data = data.decode(errors="replace").strip()
+                    commands = client_data.split('\n')
+
+                    for command in commands:
+                        command = command.strip()
+                        if not command:
+                            continue
+
+                        if command == "go" or command.startswith("go "):
+                            searching = True
+
+                        if command.startswith('setoption'):
+                            engine_customs = ALL_ENGINES.get(engine_name, {}).get("custom_variables", {})
+                            await process_command(apply_option_override(
+                                command, engine_customs, CUSTOM_VARIABLES))
+                        else:
+                            await process_command(command)
+
+                except asyncio.TimeoutError:
+                    continue  # Timeout is normal, keep waiting
+                except ConnectionResetError:
+                    logging.warning(f"Connection reset from {client_ip}")
+                    break
+                except Exception as e:
+                    logging.error(f"Error processing client command from {client_ip}: {e}")
+                    break
+
+        async def flush_pending_info():
+            pending = throttler.take_pending()
+            if pending:
+                writer.write("".join(p + "\n" for p in pending).encode())
+                await writer.drain()
+
+        async def process_engine_responses():
+            nonlocal last_activity_time, searching, heartbeat_pending
+            while True:
+                try:
+                    # Wake up early if throttled info lines are waiting,
+                    # so they are delivered even if the engine goes quiet.
+                    delay = throttler.flush_delay()
                     try:
                         data = await asyncio.wait_for(
-                            engine_process.stdout.readline(), timeout=60
+                            engine_process.stdout.readline(),
+                            timeout=60 if delay is None else delay,
                         )
-                        if not data:
-                            break
-                        decoded = data.decode().strip()
-                        # Apply output throttling
-                        if throttler.should_forward(decoded):
-                            writer.write(data)
-                            await writer.drain()
-                        if config["enable_uci_log"]:
-                            with open(log_file, "a") as f:
-                                f.write(f"Engine: {decoded}\n")
-                        if config["detailed_log_verbosity"]:
-                            logging.debug(f"Engine -> Client: {decoded}")
                     except asyncio.TimeoutError:
-                        continue  # Timeout is normal for engine responses
-                    except ConnectionResetError:
-                        logging.warning(f"Connection reset while sending to {client_ip}")
+                        await flush_pending_info()
+                        continue
+                    if not data:
+                        await flush_pending_info()
+                        logging.warning(f"Engine {engine_name} exited; "
+                                        f"closing connection to {client_ip}")
                         break
-                    except Exception as e:
-                        logging.error(f"Engine response error for {client_ip}: {e}")
-                        break
+                    last_activity_time = time.time()
+                    decoded = data.decode(errors="replace").strip()
+                    if decoded == "readyok" and heartbeat_pending > 0:
+                        heartbeat_pending -= 1  # reply to our heartbeat
+                        continue
+                    if decoded.startswith("bestmove"):
+                        searching = False
+                    # Deliver throttled info lines before bestmove etc.
+                    if not decoded.startswith("info "):
+                        await flush_pending_info()
+                    # Apply output throttling
+                    if throttler.should_forward(decoded):
+                        writer.write(data)
+                        await writer.drain()
+                    if config["enable_uci_log"]:
+                        with open(log_file, "a") as f:
+                            f.write(f"Engine: {decoded}\n")
+                    if config["detailed_log_verbosity"]:
+                        logging.debug(f"Engine -> Client: {decoded}")
+                except asyncio.TimeoutError:
+                    continue  # Timeout is normal for engine responses
+                except ConnectionResetError:
+                    logging.warning(f"Connection reset while sending to {client_ip}")
+                    break
+                except Exception as e:
+                    logging.error(f"Engine response error for {client_ip}: {e}")
+                    break
 
-            await asyncio.gather(
-                process_client_commands(),
-                process_engine_responses(),
-            )
+        # Run until the client leaves, the engine exits or the connection
+        # goes inactive; then stop the rest (the engine is terminated or
+        # handed back to the session manager in the finally block).
+        loop_tasks = [
+            asyncio.create_task(process_client_commands()),
+            asyncio.create_task(process_engine_responses()),
+        ]
+        await asyncio.wait(loop_tasks + [inactivity_task],
+                           return_when=asyncio.FIRST_COMPLETED)
 
-        except ConnectionResetError:
-            logging.warning(f"Client {client_ip} disconnected")
-        except asyncio.IncompleteReadError:
-            logging.warning(f"Incomplete read from {client_ip}")
+    except ConnectionResetError:
+        logging.warning(f"Client {client_ip} disconnected")
+    except asyncio.IncompleteReadError:
+        logging.warning(f"Incomplete read from {client_ip}")
+    except asyncio.TimeoutError:
+        logging.warning(f"Connection timeout for {client_ip}")
+    except Exception as e:
+        logging.error(f"Error in client_handler for {client_ip}: {e}")
+    finally:
+        active_engine_clients -= 1
+        inactivity_task.cancel()
+        if heartbeat_task:
+            heartbeat_task.cancel()
+        for task in loop_tasks:
+            task.cancel()
+        if loop_tasks:
+            await asyncio.gather(*loop_tasks, return_exceptions=True)
+        if engine_process:
+            if use_session:
+                await session_manager.release(engine_name, config, engine_process,
+                                              searching=searching)
+            else:
+                await session_manager.stop_private(engine_process)
+        if not writer.is_closing():
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), 5)
+            except (ConnectionError, OSError, asyncio.TimeoutError):
+                pass
+        logging.info(f"Connection closed for {client_ip}")
+
+
+async def _run_tracked_client(clients, writer, handler_coro):
+    """Run a connection handler registered in *clients* (task -> writer),
+    so that stopping the server can close the connection."""
+    task = asyncio.current_task()
+    clients[task] = writer
+    try:
+        await handler_coro
+    finally:
+        clients.pop(task, None)
+
+
+async def close_client_connections(clients, timeout=10):
+    """Close every tracked client connection and wait for its handler
+    (which terminates or releases the client's engine)."""
+    tasks = list(clients)
+    for task, writer in list(clients.items()):
+        try:
+            writer.close()
+        except Exception:
+            pass
+        task.cancel()
+    if tasks:
+        await asyncio.wait(tasks, timeout=timeout)
+
+
+async def _serve_until_cancelled(server, clients):
+    """Serve until cancelled, then close the listener AND all clients.
+
+    Server.serve_forever() / "async with server" wait, on cancellation,
+    until every client has disconnected by itself, so shutdown hung for
+    as long as any client stayed connected.
+    """
+    try:
+        await asyncio.Event().wait()
+    finally:
+        server.close()
+        await close_client_connections(clients)
+        try:
+            await asyncio.wait_for(server.wait_closed(), 5)
         except asyncio.TimeoutError:
-            logging.warning(f"Connection timeout for {client_ip}")
-        except Exception as e:
-            logging.error(f"Error in client_handler for {client_ip}: {e}")
-        finally:
-            inactivity_task.cancel()
-            if heartbeat_task:
-                heartbeat_task.cancel()
-            if engine_process:
-                keepalive = config.get("session_keepalive_timeout", 0)
-                if keepalive > 0:
-                    await session_manager.release(engine_name, config)
-                else:
-                    try:
-                        engine_process.terminate()
-                        await engine_process.wait()
-                    except ProcessLookupError:
-                        pass
-            if not writer.is_closing():
-                writer.close()
-                try:
-                    await writer.wait_closed()
-                except (ConnectionResetError, BrokenPipeError):
-                    pass
-            logging.info(f"Connection closed for {client_ip}")
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -1516,10 +2009,11 @@ async def start_server(host, port, engine_path, log_file, engine_name,
     retries = 5
     while retries > 0:
         try:
+            clients = {}
             server = await asyncio.start_server(
-                lambda r, w: client_handler(
+                lambda r, w: _run_tracked_client(clients, w, client_handler(
                     r, w, engine_path, log_file, engine_name, config, firewall
-                ),
+                )),
                 host, port,
                 ssl=ssl_ctx,
             )
@@ -1527,8 +2021,7 @@ async def start_server(host, port, engine_path, log_file, engine_name,
             tls_status = " (TLS)" if ssl_ctx else ""
             logging.info(f"Listening on {addr[0]}:{addr[1]} for engine {engine_name}{tls_status}")
 
-            async with server:
-                await server.serve_forever()
+            await _serve_until_cancelled(server, clients)
             break
         except asyncio.CancelledError:
             logging.info(f"Server for {engine_name} shutting down")
@@ -1558,7 +2051,7 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
 
     # Trust check
     if config.get("enable_trusted_sources", False):
-        if not is_trusted(client_ip, config):
+        if not await is_trusted_client(client_ip, config):
             if config.get("enable_auto_trust", False):
                 await handle_auto_trust(client_ip, config)
             else:
@@ -1661,8 +2154,10 @@ async def start_multiplex_server(host, port, config, firewall, ssl_ctx=None):
     retries = 5
     while retries > 0:
         try:
+            clients = {}
             server = await asyncio.start_server(
-                lambda r, w: multiplex_handler(r, w, config, firewall, ssl_ctx),
+                lambda r, w: _run_tracked_client(
+                    clients, w, multiplex_handler(r, w, config, firewall, ssl_ctx)),
                 host, port,
                 ssl=ssl_ctx,
             )
@@ -1674,8 +2169,7 @@ async def start_multiplex_server(host, port, config, firewall, ssl_ctx=None):
                 f"({engine_count} engines available)"
             )
 
-            async with server:
-                await server.serve_forever()
+            await _serve_until_cancelled(server, clients)
             break
         except asyncio.CancelledError:
             logging.info("Single-port server shutting down")
@@ -1689,6 +2183,47 @@ async def start_multiplex_server(host, port, config, firewall, ssl_ctx=None):
             else:
                 logging.error("Max retries reached for single-port server")
                 break
+
+
+async def _open_relay_connection(host, port):
+    """Like asyncio.open_connection(), but the returned stream is a
+    *server-side* stream: StreamWriter.start_tls() picks its TLS role
+    from whether the protocol has a client_connected_cb, and streams from
+    open_connection() always handshake as the TLS client. The relay link
+    is outbound, but on it we are the TLS server.
+    """
+    loop = asyncio.get_running_loop()
+    connected = loop.create_future()
+
+    def on_connected(r, w):
+        if not connected.done():
+            connected.set_result((r, w))
+
+    reader = asyncio.StreamReader(loop=loop)
+    await loop.create_connection(
+        lambda: asyncio.StreamReaderProtocol(reader, on_connected, loop=loop),
+        host, port)
+    return await connected
+
+
+async def relay_start_tls(reader, writer, ssl_ctx, handshake_timeout=30):
+    """Upgrade a paired relay stream to TLS as the server side.
+
+    Relay TLS contract (after the relay sent us PAIRED):
+      1. server -> client (plaintext): TLS_READY\n
+      2. the client, which sends nothing before it has read TLS_READY,
+         starts the TLS handshake; the server handshakes as TLS server.
+      3. the normal protocol (AUTH..., uci) continues over TLS.
+    *writer* must come from _open_relay_connection().
+    """
+    writer.write(b"TLS_READY\n")
+    await writer.drain()
+    # Bytes already buffered here would be plaintext the client sent
+    # before TLS_READY: start_tls() would never see them, so the
+    # handshake could not work. Refuse rather than hang.
+    if getattr(reader, "_buffer", None):
+        raise ConnectionError("client sent data before TLS_READY")
+    await writer.start_tls(ssl_ctx, ssl_handshake_timeout=handshake_timeout)
 
 
 async def relay_listener(engine_name, engine_path, log_file, config, firewall,
@@ -1705,6 +2240,9 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
 
     Reconnects automatically after each client disconnects or on errors.
 
+    If TLS is active (ssl_ctx not None), the paired stream is upgraded to
+    TLS after sending a plaintext TLS_READY line (see relay_start_tls()).
+
     A keepalive timeout (RELAY_KEEPALIVE_SEC) ensures the relay connection is
     refreshed periodically even when no clients connect.  Without this, idle
     TCP connections are silently dropped by NAT/firewalls (typically 30-60 min)
@@ -1716,7 +2254,10 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
         try:
             logging.info(f"Relay: Connecting to {relay_host}:{relay_port} "
                          f"for {engine_name} (session {session_id})")
-            reader, writer = await asyncio.open_connection(relay_host, relay_port)
+            if ssl_ctx is not None:
+                reader, writer = await _open_relay_connection(relay_host, relay_port)
+            else:
+                reader, writer = await asyncio.open_connection(relay_host, relay_port)
 
             # Register as server role
             writer.write(f"SESSION {session_id} server\n".encode())
@@ -1754,16 +2295,32 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
 
             logging.info(f"Relay: Client paired for {engine_name} via relay")
 
-            # Hand off to the appropriate handler.
-            # Bypass IP trust checks — peername is the relay server, not
-            # the actual client.  Session-ID already authenticates the link.
-            relay_config = dict(config)
-            relay_config["enable_trusted_sources"] = False
-            if is_multiplex:
-                await multiplex_handler(reader, writer, relay_config, firewall, ssl_ctx)
-            else:
-                await client_handler(reader, writer, engine_path, log_file,
-                                     engine_name, relay_config, firewall)
+            try:
+                # TLS over the relay (same as on the direct ports): tell the
+                # client we are ready, then handshake as the TLS server.
+                # The client sends nothing until it has read TLS_READY.
+                if ssl_ctx is not None:
+                    try:
+                        await relay_start_tls(reader, writer, ssl_ctx)
+                    except (OSError, ConnectionError) as e:
+                        logging.warning(f"Relay: TLS handshake failed for "
+                                        f"{engine_name}: {e}")
+                        continue
+                    logging.info(f"Relay: TLS established for {engine_name}")
+
+                # Hand off to the appropriate handler.
+                # Bypass IP trust checks — peername is the relay server, not
+                # the actual client.  Session-ID already authenticates the link.
+                relay_config = dict(config)
+                relay_config["enable_trusted_sources"] = False
+                if is_multiplex:
+                    await multiplex_handler(reader, writer, relay_config, firewall, ssl_ctx)
+                else:
+                    await client_handler(reader, writer, engine_path, log_file,
+                                         engine_name, relay_config, firewall)
+            finally:
+                if not writer.is_closing():
+                    writer.close()
 
             logging.info(f"Relay: Client disconnected from {engine_name}")
 
@@ -1778,7 +2335,8 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
             await asyncio.sleep(10)
 
 
-def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services):
+def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
+                        tls_active=None):
     """Log a boxed connectivity summary at server startup."""
     host_ip = get_local_ip()
     single_port = config.get("enable_single_port", False)
@@ -1835,8 +2393,12 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services)
 
     # Security status
     sec_parts = []
-    if config.get("enable_tls", False):
+    if tls_active is None:
+        tls_active = tls_is_usable(config)
+    if tls_active:
         sec_parts.append("TLS")
+    elif config.get("enable_tls", False):
+        sec_parts.append("plaintext (TLS FAILED)")
     else:
         sec_parts.append("plaintext")
     auth_method = config.get("auth_method", "token")
@@ -1870,8 +2432,28 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services)
 
 
 async def main():
-    """Main entry point."""
+    """Main entry point.
+
+    Returns a process exit code: 1 if startup is refused, else None/0.
+    """
     base_log_dir = setup_logging(config)
+
+    # TLS context (shared across all engine servers). Created first, before
+    # the PID file, firewall changes, mDNS/UPnP or any listener: when TLS is
+    # requested but cannot be initialized, refuse to run instead of falling
+    # back to plaintext.
+    try:
+        ssl_ctx = create_ssl_context(config)
+    except TLSInitError as e:
+        logging.error(str(e))
+        logging.error("Refusing to start: TLS was requested (enable_tls) but "
+                      "could not be initialized, and the server will not run "
+                      "without encryption. No listener was opened. Fix "
+                      "tls_cert_path/tls_key_path (or set enable_tls to "
+                      "false) and restart.")
+        return 1
+    if ssl_ctx is not None:
+        logging.info("TLS enabled with cert: %s", config.get("tls_cert_path", ""))
 
     # PID file management
     pid_path = config.get("pid_file", "chess-uci-server.pid")
@@ -1904,9 +2486,6 @@ async def main():
             "to restrict access."
         )
 
-    # TLS context (shared across all engine servers)
-    ssl_ctx = create_ssl_context(config)
-
     # Log auth status
     auth_method = config.get("auth_method", "token")
     if auth_method != "none" and (config.get("auth_token", "") or config.get("psk_key", "")):
@@ -1917,6 +2496,14 @@ async def main():
     # Resolve ports to available ones (auto-adjusts if occupied)
     resolve_ports(HOST, config)
     base_port = config.get("base_port", 9998)
+
+    # Tailscale
+    ts_info = get_tailscale_info(config)
+    if ts_info:
+        logging.info(
+            "Tailscale: connected as %s (%s); verified tailnet peers are trusted. "
+            "Set \"enable_tailscale\": false to disable.",
+            ts_info["dns_name"] or "?", ts_info["ipv4"] or ts_info["ipv6"])
 
     # mDNS advertisement
     zc, mdns_services = None, []
@@ -1966,7 +2553,8 @@ async def main():
     generate_connection_file(config, upnp_results or None, relay_sessions or None)
 
     # Log connectivity summary
-    log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services)
+    log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
+                        tls_active=ssl_ctx is not None)
 
     watchdog_interval = config.get("watchdog_timer_interval", 300)
     tasks = []
@@ -2060,11 +2648,14 @@ async def main():
 
         logging.info("Initiating graceful shutdown...")
         stop_mdns_advertisement(zc, mdns_services)
-        await session_manager.shutdown_all()
+        # Cancelling the server/relay tasks closes their client
+        # connections (each handler then releases its engine) ...
         tasks.append(watchdog_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # ... then kill every remaining engine (warm sessions + private)
+        await session_manager.shutdown_all()
         logging.info("Server shutdown completed")
     finally:
         remove_pid_file(pid_path)
@@ -2167,11 +2758,20 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
     # Infer "none" when no credentials are configured
     if auth_method == "token" and not config.get("auth_token", "") and not config.get("enable_tls", False):
         auth_method = "none"
+    # Advertise TLS only if it actually works (it applies to the direct
+    # ports and, via TLS_READY + start_tls, to relay connections).
+    tls_active = tls_is_usable(config)
+    if config.get("enable_tls", False) and not tls_active:
+        logging.error("enable_tls is true but the TLS certificate/key cannot "
+                      "be loaded (tls_cert_path='%s', tls_key_path='%s'); "
+                      "pairing info advertises tls=false and the server "
+                      "will refuse to start until this is fixed",
+                      config.get("tls_cert_path", ""), config.get("tls_key_path", ""))
     payload = {
         "type": "chess-uci-server",
         "host": host_ip,
         "engines": engines_list,
-        "tls": config.get("enable_tls", False),
+        "tls": tls_active,
         "token": config.get("auth_token", ""),
         "auth_method": auth_method,
     }
@@ -2189,7 +2789,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
     if auth_method == "psk" and config.get("psk_key", ""):
         payload["psk"] = config["psk_key"]
 
-    if config.get("enable_tls", False) and config.get("tls_cert_path", ""):
+    if tls_active:
         fp = get_cert_fingerprint(config["tls_cert_path"])
         if fp:
             payload["fingerprint"] = fp
@@ -2207,6 +2807,11 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         wan_ip = get_wan_ip()
         if wan_ip:
             payload["external_host"] = wan_ip
+
+    # Tailscale address (reachable from anywhere when the client runs Tailscale)
+    ts_host = tailscale_advertised_host(config)
+    if ts_host:
+        payload["tailscale_host"] = ts_host
 
     # Add relay info if configured
     relay_url = config.get("relay_server_url", "")
@@ -2236,6 +2841,8 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print(f"  Port:   {payload['port']} (single-port mode)")
     if "external_host" in payload:
         print(f"  External: {payload['external_host']}")
+    if "tailscale_host" in payload:
+        print(f"  Tailscale: {payload['tailscale_host']}")
     for eng in engines_list:
         tls_tag = " (TLS)" if payload["tls"] else ""
         auth_tag = " (AUTH)" if payload["token"] else ""
@@ -2289,6 +2896,8 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
     if not upnp_results:
         wan_ip = get_wan_ip()
 
+    ts_host = tailscale_advertised_host(config)
+
     engines_source = ALL_ENGINES if ALL_ENGINES else config.get("engines", {})
     engines = []
     for name, details in engines_source.items():
@@ -2301,6 +2910,8 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
                 "lan": {"host": host_ip, "port": port},
             },
         }
+        if ts_host:
+            engine_entry["endpoints"]["tailscale"] = {"host": ts_host, "port": port}
 
         if single_port:
             # Single-port: shared UPnP/relay for all engines
@@ -2347,8 +2958,15 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
 
         engines.append(engine_entry)
 
+    tls_active = tls_is_usable(config)
+    if config.get("enable_tls", False) and not tls_active:
+        logging.error("enable_tls is true but the TLS certificate/key cannot "
+                      "be loaded (tls_cert_path='%s', tls_key_path='%s'); "
+                      "connection file advertises tls=false and the server "
+                      "will refuse to start until this is fixed",
+                      config.get("tls_cert_path", ""), config.get("tls_key_path", ""))
     fingerprint = ""
-    if config.get("enable_tls", False) and config.get("tls_cert_path", ""):
+    if tls_active:
         fingerprint = get_cert_fingerprint(config["tls_cert_path"])
 
     auth_method = config.get("auth_method", "token")
@@ -2363,7 +2981,7 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
         "server_name": f"Chess Server ({host_ip})",
         "engines": engines,
         "security": {
-            "tls": config.get("enable_tls", False),
+            "tls": tls_active,
             "auth_method": auth_method,
             "token": config.get("auth_token", ""),
             "psk": config.get("psk_key", ""),
@@ -2458,7 +3076,7 @@ def start_mdns_advertisement(config):
     zc = Zeroconf()
     services = []
 
-    tls_enabled = config.get("enable_tls", False)
+    tls_enabled = tls_is_usable(config)
     auth_enabled = bool(config.get("auth_token", ""))
 
     for engine_name, details in config["engines"].items():
@@ -2521,7 +3139,7 @@ def start_mdns_advertisement_single(config, port):
     engine_names = ",".join(sorted(ALL_ENGINES.keys()))
     properties = {
         "engines": engine_names,
-        "tls": str(config.get("enable_tls", False)).lower(),
+        "tls": str(tls_is_usable(config)).lower(),
         "auth": str(bool(config.get("auth_token", ""))).lower(),
         "single_port": "true",
     }
@@ -2609,10 +3227,19 @@ def discover_engines(directory):
         "notice", "authors", "contributors", "todo", "makefile", "cmakelists",
     }
     # Skip files with these extensions
+    # (matters where every file looks executable: WSL /mnt/c, exFAT, FAT32)
     skip_extensions = {
         ".txt", ".md", ".rst", ".html", ".json", ".yml", ".yaml", ".xml",
-        ".cfg", ".ini", ".log", ".sh", ".bat", ".py", ".c", ".h", ".cpp",
-        ".zip", ".tar", ".gz", ".7z", ".dll", ".so", ".dylib", ".pdf",
+        ".cfg", ".ini", ".conf", ".log", ".sh", ".bat", ".cmd", ".ps1",
+        ".py", ".c", ".h", ".cpp", ".hpp", ".o", ".obj", ".a", ".lib",
+        ".zip", ".tar", ".gz", ".xz", ".bz2", ".zst", ".7z", ".rar",
+        ".dll", ".so", ".dylib", ".pdb", ".pdf", ".csv", ".dat",
+        # NNUE / NN weights, opening books, positions, tablebases
+        ".nnue", ".nn", ".pb", ".onnx", ".weights", ".bin", ".pgn",
+        ".epd", ".fen", ".abk", ".ctg", ".ctb", ".cto", ".obk", ".exp",
+        ".rtbw", ".rtbz", ".gtb", ".emd",
+        # images / docs
+        ".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".doc", ".docx",
     }
 
     is_windows = platform.system() == "Windows"
@@ -3037,22 +3664,23 @@ async def authenticate_client_multi(reader, writer, config):
             logging.warning("Auth: client disconnected before sending credentials")
             return False
 
-        client_msg = data.decode().strip()
-        logging.info(f"Auth: received '{client_msg[:30]}' (len={len(client_msg)})")
+        client_msg = data.decode(errors="replace").strip()
+        # Never log the credential itself (not even a prefix)
+        logging.info(f"Auth: received {describe_auth_message(client_msg)}")
 
         # Token auth
-        if client_msg.startswith("AUTH ") and token and client_msg[5:] == token:
+        if client_msg.startswith("AUTH ") and secret_matches(client_msg[5:], token):
             writer.write(b"AUTH_OK\n")
             await writer.drain()
             return True
 
         # PSK auth
-        if client_msg.startswith("PSK_AUTH ") and psk and client_msg[9:] == psk:
+        if client_msg.startswith("PSK_AUTH ") and secret_matches(client_msg[9:], psk):
             writer.write(b"AUTH_OK\n")
             await writer.drain()
             return True
 
-        logging.warning(f"Auth: credential mismatch (got prefix '{client_msg[:10]}')")
+        logging.warning(f"Auth: credential mismatch ({describe_auth_message(client_msg)})")
         writer.write(b"AUTH_FAIL\n")
         await writer.drain()
         return False
@@ -3124,6 +3752,17 @@ if __name__ == "__main__":
         sys.exit(0)
 
     if "--pair" in sys.argv:
+        if "--pair-only" not in sys.argv:
+            # The server started after pairing would refuse to run, so do
+            # not print a QR code for it.
+            try:
+                create_ssl_context(config)
+            except TLSInitError as e:
+                setup_logging(config)
+                logging.error(str(e))
+                logging.error("Refusing to start: TLS was requested but could "
+                              "not be initialized. No QR code was generated.")
+                sys.exit(1)
         _prepare_engine_registry()
 
         async def _pair():
@@ -3138,4 +3777,4 @@ if __name__ == "__main__":
         asyncio.run(_pair())
         if "--pair-only" in sys.argv:
             sys.exit(0)
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

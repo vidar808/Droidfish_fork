@@ -37,18 +37,43 @@ The wizard walks you through engine selection, security, and connectivity option
 
 ## Alternative: Docker
 
-```bash
-# Build the image
-docker build -t chess-uci-server .
+Run these from the `chess-uci-server` directory (the build context is the
+server root, because `deploy/linux/chess.py`, `relay_server.py` and
+`requirements.txt` are symlinks that Docker cannot follow):
 
-# Or with docker-compose
-docker-compose up -d
+```bash
+# Build and start with Docker Compose
+docker compose -f deploy/linux/docker-compose.yml build
+docker compose -f deploy/linux/docker-compose.yml up -d
 
 # With relay server for NAT traversal
-docker-compose --profile relay up -d
+docker compose -f deploy/linux/docker-compose.yml --profile relay up -d
+
+# Or plain docker
+docker build -f deploy/linux/Dockerfile -t chess-uci-server .
+docker run -d -p 9998:9998 chess-uci-server
 ```
 
-The Docker image includes Stockfish and all Python dependencies.
+The image runs as an unprivileged user (`chess`, UID 10001) and includes all
+Python dependencies plus **Debian's packaged Stockfish** at
+`/usr/games/stockfish`, which the built-in `config.json` (generated from
+`example_config.json`) registers explicitly as engine `Stockfish`. The Debian
+package is an older Stockfish release, **not Stockfish 19**. For a newer or
+different engine, put Linux binaries in `deploy/linux/engines/` and uncomment
+the `./engines:/app/engines:ro` volume: executables there are auto-discovered
+(they must be executable by UID 10001).
+
+Logs and the generated connection file go to the `chess-data` volume
+(`/app/data`). To use your own `config.json`, uncomment its volume line. Mount
+it writable if you set `relay_server_url` without a `server_secret`: the server
+generates the secret and saves it to `config.json`, which fails on a read-only
+mount. Alternatively set `server_secret` (at least 32 characters, e.g.
+`openssl rand -hex 32`) yourself and mount the file `:ro`. Without your own
+config, a generated secret only lasts as long as the container, so relay
+session IDs change when the container is recreated.
+
+mDNS and UPnP do not work from the default bridge network; use
+`network_mode: host` if you need them.
 
 ## Engine Binaries
 

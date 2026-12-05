@@ -13,11 +13,13 @@ Tests cover:
 
 import asyncio
 import copy
+import hmac
 import ipaddress
 import json
 import os
 import socket
 import ssl
+import sys
 import tempfile
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -70,6 +72,27 @@ def _minimal_config():
 @pytest.fixture
 def minimal_config():
     return _minimal_config()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tailscale(monkeypatch):
+    """Keep tests hermetic: never call a real tailscale CLI on the test host.
+    Tailscale tests opt back in by patching find_tailscale_cli themselves."""
+    monkeypatch.setattr(chess, "find_tailscale_cli", lambda: None)
+    chess._tailscale_peer_cache.clear()
+
+
+def _make_self_signed_cert(tmpdir):
+    """Create a throwaway self-signed cert/key pair; returns (cert, key)."""
+    import subprocess
+    cert_path = os.path.join(tmpdir, "cert.pem")
+    key_path = os.path.join(tmpdir, "key.pem")
+    subprocess.run([
+        "openssl", "req", "-x509", "-newkey", "rsa:2048",
+        "-keyout", key_path, "-out", cert_path,
+        "-days", "1", "-nodes", "-subj", "/CN=test",
+    ], check=True, capture_output=True)
+    return cert_path, key_path
 
 
 @pytest.fixture(autouse=True)
@@ -559,7 +582,7 @@ class TestWatchdogTimer:
 class TestUCIOptionOverrides:
     """Tests for setoption handling logic (unit tests of the override rules).
 
-    The override logic in process_client_commands() follows this priority:
+    The override logic (chess.apply_option_override) follows this priority:
     1. Per-engine custom_variables with value "override" -> pass through client value
     2. Per-engine custom_variables with specific value -> substitute server value
     3. Global custom_variables with specific value -> substitute server value
@@ -567,23 +590,8 @@ class TestUCIOptionOverrides:
     """
 
     def _apply_override(self, command, engine_customs, global_customs):
-        """Simulate the UCI option override logic from client_handler."""
-        if command.startswith("setoption name"):
-            parts = command.split(" ")
-            if len(parts) >= 5 and parts[1] == "name" and parts[3] == "value":
-                opt_name = parts[2]
-                opt_value = " ".join(parts[4:])
-
-                if opt_name in engine_customs:
-                    if engine_customs[opt_name] == "override":
-                        return command  # Pass through
-                    else:
-                        return f"setoption name {opt_name} value {engine_customs[opt_name]}"
-                elif opt_name in global_customs:
-                    return f"setoption name {opt_name} value {global_customs[opt_name]}"
-                else:
-                    return command  # Pass through
-        return command
+        """The override logic client_handler applies to client commands."""
+        return chess.apply_option_override(command, engine_customs, global_customs)
 
     def test_no_overrides_passthrough(self):
         cmd = "setoption name Hash value 128"
@@ -857,8 +865,12 @@ class TestTLS:
         minimal_config["enable_tls"] = True
         minimal_config["tls_cert_path"] = "/nonexistent/cert.pem"
         minimal_config["tls_key_path"] = "/nonexistent/key.pem"
-        ctx = chess.create_ssl_context(minimal_config)
-        assert ctx is None  # Should return None on error
+        # Fails closed: raises instead of returning None (= plaintext)
+        with pytest.raises(chess.TLSInitError) as exc:
+            chess.create_ssl_context(minimal_config)
+        assert "/nonexistent/cert.pem" in str(exc.value)
+        assert "/nonexistent/key.pem" in str(exc.value)
+        assert chess.tls_is_usable(minimal_config) is False
 
     def test_create_ssl_context_valid(self, minimal_config):
         """With valid cert/key, should return an SSLContext."""
@@ -1316,6 +1328,36 @@ class TestOutputThrottler:
         # Second without depth, within throttle
         assert t.should_forward("info nodes 2000 nps 60000") is False
 
+    def test_mate_line_kept_as_pending_and_flushed(self):
+        """A throttled final line (e.g. mate found) must be recoverable."""
+        t = chess.OutputThrottler(5000)
+        assert t.should_forward("info depth 10 score cp 20 pv e2e4") is True
+        mate = "info depth 10 score mate 3 pv d1h5"
+        assert t.should_forward(mate) is False
+        assert t.flush_delay() is not None
+        assert t.take_pending() == [mate]
+        assert t.take_pending() == []
+        assert t.flush_delay() is None
+
+    def test_multipv_lines_not_swallowed(self):
+        """Each multipv line at a new depth is forwarded."""
+        t = chess.OutputThrottler(5000)
+        assert t.should_forward("info depth 12 multipv 1 score cp 30 pv e2e4") is True
+        assert t.should_forward("info depth 12 multipv 2 score cp 20 pv d2d4") is True
+        assert t.should_forward("info depth 12 multipv 3 score cp 10 pv c2c4") is True
+
+    def test_pending_kept_per_multipv_in_order(self):
+        """Pending lines are kept per multipv index and flushed in order."""
+        t = chess.OutputThrottler(5000)
+        t.should_forward("info depth 5 multipv 1 score cp 1 pv e2e4")
+        t.should_forward("info depth 5 multipv 2 score cp 2 pv d2d4")
+        t.should_forward("info depth 5 multipv 2 score cp 3 pv d2d4 d7d5")
+        t.should_forward("info depth 5 multipv 1 score cp 4 pv e2e4 e7e5")
+        assert t.take_pending() == [
+            "info depth 5 multipv 1 score cp 4 pv e2e4 e7e5",
+            "info depth 5 multipv 2 score cp 3 pv d2d4 d7d5",
+        ]
+
 
 # ===========================================================================
 # mDNS Advertisement Tests
@@ -1366,9 +1408,13 @@ class TestMDNS:
         assert mock_zc.unregister_service.call_count == 2
         mock_zc.close.assert_called_once()
 
-    def test_mdns_service_properties(self, minimal_config):
+    def test_mdns_service_properties(self, minimal_config, tmp_path):
         """mDNS service properties should include engine/tls/auth."""
         minimal_config["enable_tls"] = True
+        # TLS is only advertised when the cert/key actually load
+        cert, key = _make_self_signed_cert(str(tmp_path))
+        minimal_config["tls_cert_path"] = cert
+        minimal_config["tls_key_path"] = key
         minimal_config["auth_token"] = "secret"
 
         captured_info = {}
@@ -2953,3 +2999,970 @@ class TestPairGeneratesConnectionFile:
             finally:
                 chess.config = old_config
                 chess.HOST = old_host
+
+
+# ===========================================================================
+# Regression tests: engine lifetime, sessions, limits, shutdown, relay TLS
+# ===========================================================================
+
+# Minimal UCI engine used by the integration tests below. Besides the usual
+# commands it answers "pid" with its process id and exits on "die". Like
+# Stockfish, "stop" makes the search print bestmove asynchronously, so an
+# immediately following "isready" is answered (readyok) BEFORE that bestmove.
+FAKE_ENGINE = '''
+import os, sys, threading
+def late_bestmove():
+    print("bestmove e2e4", flush=True)
+for line in sys.stdin:
+    c = line.strip()
+    if c == "uci":
+        print("id name Fake"); print("uciok", flush=True)
+    elif c == "isready":
+        print("readyok", flush=True)
+    elif c == "pid":
+        print("info string pid %d" % os.getpid(), flush=True)
+    elif c.startswith("go"):
+        print("info depth 1 score cp 20 pv e2e4", flush=True)
+        if "infinite" not in c:
+            print("bestmove e2e4", flush=True)
+    elif c == "stop":
+        threading.Timer(0.2, late_bestmove).start()
+    elif c in ("quit", "die"):
+        break
+'''
+
+
+@pytest.fixture
+def fake_engine(tmp_path):
+    path = tmp_path / "fake_engine"
+    path.write_text(f"#!{sys.executable}\n" + FAKE_ENGINE)
+    path.chmod(0o755)
+    return str(path)
+
+
+@pytest.fixture
+def server_env(monkeypatch):
+    """Fresh session manager + generous connection limit for each test."""
+    sm = chess.SessionManager()
+    monkeypatch.setattr(chess, "session_manager", sm)
+    monkeypatch.setattr(chess, "MAX_CONNECTIONS", 10)
+    monkeypatch.setattr(chess, "active_engine_clients", 0)
+    yield sm
+
+
+def _integration_config(**overrides):
+    cfg = _minimal_config()
+    cfg.update(enable_trusted_sources=False, auth_token="", heartbeat_time=1000)
+    cfg.update(overrides)
+    return cfg
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A zombie still "exists"; treat it as dead
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
+
+
+async def _wait_dead(pid, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not _pid_alive(pid):
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+class _Client:
+    """Tiny line-based test client."""
+
+    def __init__(self, reader, writer):
+        self.r, self.w = reader, writer
+
+    @classmethod
+    async def connect(cls, port):
+        r, w = await asyncio.open_connection("127.0.0.1", port)
+        return cls(r, w)
+
+    async def send(self, line):
+        self.w.write(line.encode() + b"\n")
+        await self.w.drain()
+
+    async def read_until(self, pred, timeout=5.0):
+        """Read lines until pred(line) is true; returns all lines read."""
+        lines = []
+        while True:
+            data = await asyncio.wait_for(self.r.readline(), timeout)
+            if not data:
+                raise EOFError(lines)
+            line = data.decode().strip()
+            lines.append(line)
+            if pred(line):
+                return lines
+
+    async def handshake(self):
+        return await self.read_until(lambda l: l == "uciok")
+
+    async def pid(self):
+        await self.send("pid")
+        lines = await self.read_until(lambda l: l.startswith("info string pid"))
+        return int(lines[-1].split()[-1])
+
+    async def is_eof(self, timeout=5.0):
+        try:
+            while True:
+                data = await asyncio.wait_for(self.r.readline(), timeout)
+                if not data:
+                    return True
+        except asyncio.TimeoutError:
+            return False
+
+    async def close(self):
+        self.w.close()
+        try:
+            await self.w.wait_closed()
+        except (ConnectionError, OSError):
+            pass
+
+
+async def _start_test_server(engine, cfg):
+    server = await asyncio.start_server(
+        lambda r, w: chess.client_handler(r, w, engine, "/dev/null", "Fake",
+                                          cfg, chess.NoopFirewall()),
+        "127.0.0.1", 0)
+    return server, server.sockets[0].getsockname()[1]
+
+
+class TestSessionSharing:
+    """Bug: one engine process was handed to two clients at once."""
+
+    def _mock_process(self):
+        proc = MagicMock()
+        proc.returncode = None
+        proc.stdin = MagicMock()
+        proc.stdin.drain = AsyncMock()
+        proc.wait = AsyncMock()
+        return proc
+
+    @pytest.mark.asyncio
+    async def test_attached_session_is_not_shared(self, minimal_config):
+        sm = chess.SessionManager()
+        p1, p2 = self._mock_process(), self._mock_process()
+        with patch("asyncio.create_subprocess_exec", side_effect=[p1, p2]):
+            a, ra = await sm.get_or_create("E", "/x", minimal_config)
+            b, rb = await sm.get_or_create("E", "/x", minimal_config)
+        assert (a, ra) == (p1, False)
+        assert (b, rb) == (p2, False)      # separate process, not reattached
+        minimal_config["session_keepalive_timeout"] = 60
+        # Releasing the overflow client kills only its own engine
+        await sm.release("E", minimal_config, b)
+        p2.terminate.assert_called()
+        p1.terminate.assert_not_called()
+        assert sm._sessions["E"]["attached"] is True
+        assert sm._sessions["E"]["expiry_task"] is None
+        await sm.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_creates_do_not_orphan(self, minimal_config):
+        sm = chess.SessionManager()
+        procs = [self._mock_process(), self._mock_process()]
+
+        async def slow_spawn(*a, **k):
+            await asyncio.sleep(0.05)
+            return procs.pop(0)
+
+        with patch("asyncio.create_subprocess_exec", side_effect=slow_spawn):
+            results = await asyncio.gather(
+                sm.get_or_create("E", "/x", minimal_config),
+                sm.get_or_create("E", "/x", minimal_config))
+        got = {r[0] for r in results}
+        assert len(got) == 2
+        session_proc = sm._sessions["E"]["process"]
+        assert session_proc in got
+        assert sm._private == got - {session_proc}   # tracked, not orphaned
+        await sm.shutdown_all()
+        for p in got:
+            p.terminate.assert_called()
+
+    @pytest.mark.asyncio
+    async def test_shutdown_all_kills_private_engines(self, minimal_config):
+        sm = chess.SessionManager()
+        proc = self._mock_process()
+        with patch("asyncio.create_subprocess_exec", return_value=proc):
+            await sm.start_private("/x")
+        await sm.shutdown_all()
+        proc.terminate.assert_called()
+        assert not sm._private
+
+    @pytest.mark.asyncio
+    async def test_two_clients_get_separate_engines(self, fake_engine, server_env):
+        cfg = _integration_config(session_keepalive_timeout=0.5)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c1 = await _Client.connect(port)
+            await c1.handshake()
+            c2 = await _Client.connect(port)
+            await c2.handshake()
+            pid1, pid2 = await c1.pid(), await c2.pid()
+            assert pid1 != pid2
+            await c2.close()
+            assert await _wait_dead(pid2)
+            # Wait past the keepalive: client 1's engine must survive
+            await asyncio.sleep(1.0)
+            await c1.send("isready")
+            await c1.read_until(lambda l: l == "readyok")
+            assert _pid_alive(pid1)
+            await c1.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_reattach_discards_stale_output(self, fake_engine, server_env):
+        cfg = _integration_config(session_keepalive_timeout=30)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c1 = await _Client.connect(port)
+            await c1.handshake()
+            pid1 = await c1.pid()
+            await c1.send("go infinite")
+            await c1.read_until(lambda l: l.startswith("info depth"))
+            await c1.close()           # search still running
+            await asyncio.sleep(0.3)
+
+            c2 = await _Client.connect(port)
+            lines = await c2.handshake()
+            assert await c2.pid() == pid1      # warm reattach
+            await c2.send("isready")
+            lines += await c2.read_until(lambda l: l == "readyok")
+            assert not any(l.startswith(("bestmove", "info depth")) for l in lines)
+            assert lines.count("readyok") == 1
+            await c2.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_resync_engine_discards_until_readyok(self):
+        proc = MagicMock()
+        proc.stdin.drain = AsyncMock()
+        proc.stdout.readline = AsyncMock(side_effect=[
+            b"info depth 30 pv e2e4\n", b"bestmove e2e4\n", b"readyok\n"])
+        assert await chess.resync_engine(proc) is True
+        proc.stdin.write.assert_called_with(b"stop\nisready\n")
+        assert proc.stdout.readline.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_resync_waits_for_late_bestmove(self):
+        """readyok may arrive before the stopped search's bestmove."""
+        proc = MagicMock()
+        proc.stdin.drain = AsyncMock()
+        proc.stdout.readline = AsyncMock(side_effect=[
+            b"info depth 30 pv e2e4\n", b"readyok\n", b"bestmove e2e4\n"])
+        assert await chess.resync_engine(proc, searching=True) is True
+        assert proc.stdout.readline.call_count == 3
+
+
+class TestMaxConnections:
+    """Bug: a new semaphore was created per connection."""
+
+    @pytest.mark.asyncio
+    async def test_excess_client_rejected(self, fake_engine, server_env, monkeypatch):
+        monkeypatch.setattr(chess, "MAX_CONNECTIONS", 1)
+        server, port = await _start_test_server(fake_engine, _integration_config())
+        try:
+            c1 = await _Client.connect(port)
+            await c1.handshake()
+            c2 = await _Client.connect(port)
+            assert await c2.is_eof()
+            await c1.close()
+            await asyncio.sleep(0.5)
+            # The slot is free again
+            c3 = await _Client.connect(port)
+            await c3.handshake()
+            await c3.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+        assert chess.active_engine_clients == 0
+
+
+class TestEngineLifetime:
+    """Bugs: engine outlived its client; client outlived its engine;
+    silent analysis hit the inactivity timeout; heartbeat readyok leaked."""
+
+    @pytest.mark.asyncio
+    async def test_engine_terminated_on_client_disconnect(self, fake_engine, server_env):
+        server, port = await _start_test_server(fake_engine, _integration_config())
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            pid = await c.pid()
+            await c.close()
+            assert await _wait_dead(pid, timeout=3)
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_client_closed_when_engine_dies(self, fake_engine, server_env):
+        server, port = await _start_test_server(fake_engine, _integration_config())
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            await c.send("die")
+            assert await c.is_eof(timeout=3)
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_silent_search_not_timed_out(self, fake_engine, server_env):
+        cfg = _integration_config(inactivity_timeout=1)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            await c.send("go infinite")
+            await c.read_until(lambda l: l.startswith("info depth"))
+            # Engine is silent while searching: must stay connected
+            assert not await c.is_eof(timeout=2.5)
+            await c.send("stop")
+            await c.read_until(lambda l: l.startswith("bestmove"))
+            # Idle and not searching: now the timeout applies
+            assert await c.is_eof(timeout=4)
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_heartbeat_readyok_not_forwarded(self, fake_engine, server_env):
+        cfg = _integration_config(heartbeat_time=0.1)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            await asyncio.sleep(0.6)          # several heartbeats
+            await c.send("isready")
+            lines = await c.read_until(lambda l: l == "readyok")
+            await c.send("pid")               # marker: nothing extra queued
+            lines += await c.read_until(lambda l: l.startswith("info string pid"))
+            assert lines.count("readyok") == 1
+            await c.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_heartbeat_reports_each_isready(self):
+        engine_proc = MagicMock()
+        engine_proc.stdin.drain = AsyncMock()
+        sent = []
+        task = asyncio.create_task(chess.heartbeat(
+            MagicMock(), engine_proc, 0.05, on_send=lambda: sent.append(1)))
+        await asyncio.sleep(0.18)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert len(sent) == engine_proc.stdin.write.call_count >= 2
+
+
+class TestShutdownWithClients:
+    """Bug: shutdown hung while any client was connected."""
+
+    @pytest.mark.asyncio
+    async def test_server_task_finishes_with_client_connected(self, fake_engine, server_env):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        task = asyncio.create_task(chess.start_server(
+            "127.0.0.1", port, fake_engine, "/dev/null", "Fake",
+            _integration_config(), chess.NoopFirewall()))
+        for _ in range(50):
+            try:
+                c = await _Client.connect(port)
+                break
+            except OSError:
+                await asyncio.sleep(0.05)
+        await c.handshake()
+        pid = await c.pid()
+        task.cancel()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
+        assert await c.is_eof(timeout=2)
+        assert await _wait_dead(pid, timeout=3)
+        await server_env.shutdown_all()
+
+
+class TestRelayTLS:
+    """Bug: relay connections were always plaintext."""
+
+    def _client_ctx(self):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+
+    def _fake_relay(self, sock, result, use_tls, send_early=False):
+        """Relay + client in one thread: pair, then talk UCI to the server."""
+        try:
+            sock.settimeout(10)
+            conn, _ = sock.accept()
+            conn.settimeout(10)
+            f = conn.makefile("rb")
+            result["session"] = f.readline().decode().strip()
+            conn.sendall(b"REGISTERED\n")
+            if send_early:
+                # Protocol violation: data right behind PAIRED, before
+                # TLS_READY (same segment, so it lands in the server's buffer)
+                conn.sendall(b"PAIRED\nuci\n")
+                result["lines"] = f.read().decode().split()
+                result["eof"] = True
+                return
+            conn.sendall(b"PAIRED\n")
+            if use_tls:
+                result["tls_ready"] = f.readline().decode().strip()
+                # The reader above may only have consumed the TLS_READY line
+                tls = self._client_ctx().wrap_socket(conn)
+                f = tls.makefile("rb")
+                conn = tls
+            conn.sendall(b"uci\n")
+            lines = []
+            while True:
+                line = f.readline().decode().strip()
+                lines.append(line)
+                if line in ("uciok", ""):
+                    break
+            result["lines"] = lines
+            result["cipher"] = conn.cipher() if use_tls else None
+            conn.close()
+        except Exception as e:  # surfaced through result
+            result["error"] = repr(e)
+
+    async def _run(self, tmp_path, fake_engine, use_tls, send_early=False):
+        import threading
+        ssl_ctx = None
+        if use_tls:
+            cert, key = _make_self_signed_cert(str(tmp_path))
+            ssl_ctx = chess.create_ssl_context(
+                {"enable_tls": True, "tls_cert_path": cert, "tls_key_path": key})
+        lsock = socket.socket()
+        lsock.bind(("127.0.0.1", 0))
+        lsock.listen(1)
+        port = lsock.getsockname()[1]
+        result = {}
+        t = threading.Thread(target=self._fake_relay,
+                             args=(lsock, result, use_tls, send_early), daemon=True)
+        t.start()
+
+        buffered = []
+        orig = chess.relay_start_tls
+
+        async def spy(reader, writer, ctx, **kw):
+            real = writer.start_tls
+
+            async def start_tls(*a, **k):
+                buffered.append(len(reader._buffer))
+                return await real(*a, **k)
+            writer.start_tls = start_tls
+            return await orig(reader, writer, ctx, **kw)
+
+        with patch("chess.relay_start_tls", side_effect=spy):
+            task = asyncio.create_task(chess.relay_listener(
+                "Fake", fake_engine, "/dev/null", _integration_config(),
+                chess.NoopFirewall(), "127.0.0.1", port, "sess1", ssl_ctx))
+            for _ in range(200):
+                if not t.is_alive():
+                    break
+                await asyncio.sleep(0.05)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        lsock.close()
+        return result, buffered
+
+    @pytest.mark.asyncio
+    async def test_relay_upgrades_to_tls(self, tmp_path, fake_engine, server_env):
+        result, buffered = await self._run(tmp_path, fake_engine, use_tls=True)
+        assert "error" not in result, result
+        assert result["session"] == "SESSION sess1 server"
+        assert result["tls_ready"] == "TLS_READY"
+        assert result["cipher"] is not None
+        assert result["lines"][-1] == "uciok"
+        assert buffered == [0]   # nothing sat in the reader at upgrade time
+        await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_relay_plaintext_without_tls(self, tmp_path, fake_engine, server_env):
+        result, buffered = await self._run(tmp_path, fake_engine, use_tls=False)
+        assert "error" not in result, result
+        assert "TLS_READY" not in result["lines"]
+        assert result["lines"][-1] == "uciok"
+        assert buffered == []
+        await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_relay_rejects_data_before_tls_ready(self, tmp_path, fake_engine, server_env):
+        result, buffered = await self._run(tmp_path, fake_engine, use_tls=True,
+                                           send_early=True)
+        assert "error" not in result, result
+        assert result["eof"] is True
+        assert result["lines"] == ["TLS_READY"]   # then closed, no TLS
+        assert buffered == []      # start_tls never attempted
+        await server_env.shutdown_all()
+
+
+class TestAdvertisedTLS:
+    """Bug: QR/connection file advertised tls=true after TLS fell back."""
+
+    def _read_conn_file(self, cfg, tmp_path):
+        cfg["connection_file_path"] = str(tmp_path / "c.chessuci")
+        with patch("chess.get_wan_ip", return_value=None):
+            chess.generate_connection_file(cfg)
+        with open(cfg["connection_file_path"]) as f:
+            return json.load(f)
+
+    def _qr_payload(self, cfg, capsys):
+        with patch("chess.get_wan_ip", return_value=None):
+            chess.generate_pairing_qr(cfg)
+        lines = capsys.readouterr().out.split("\n")
+        i = next(i for i, l in enumerate(lines) if "Payload" in l)
+        return json.loads(lines[i + 1].strip())
+
+    def test_broken_cert_advertises_plaintext(self, minimal_config, tmp_path,
+                                              capsys, caplog):
+        minimal_config.update(enable_tls=True, tls_cert_path="/nonexistent/c.pem",
+                              tls_key_path="/nonexistent/k.pem")
+        with pytest.raises(chess.TLSInitError):
+            chess.create_ssl_context(minimal_config)
+        with caplog.at_level("ERROR"):
+            data = self._read_conn_file(minimal_config, tmp_path)
+            payload = self._qr_payload(minimal_config, capsys)
+        # Generated without a server: reports the problem, never claims TLS
+        assert "refuse to start" in caplog.text
+        assert "/nonexistent/c.pem" in caplog.text
+        assert data["security"]["tls"] is False
+        assert data["security"]["fingerprint"] == ""
+        assert payload["tls"] is False
+
+    def test_working_cert_advertises_tls(self, minimal_config, tmp_path, capsys):
+        cert, key = _make_self_signed_cert(str(tmp_path))
+        minimal_config.update(enable_tls=True, tls_cert_path=cert, tls_key_path=key)
+        data = self._read_conn_file(minimal_config, tmp_path)
+        assert data["security"]["tls"] is True
+        assert data["security"]["fingerprint"]
+        payload = self._qr_payload(minimal_config, capsys)
+        assert payload["tls"] is True
+        assert payload["fingerprint"]
+
+
+class TestAuthSecretHandling:
+    """Bug: auth token prefix logged at INFO; non-constant-time compare."""
+
+    TOKEN = "0123456789abcdef" * 4
+
+    def _io(self, line):
+        reader = AsyncMock()
+        reader.readline = AsyncMock(return_value=line)
+        writer = MagicMock()
+        writer.drain = AsyncMock()
+        return reader, writer
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("sent", [TOKEN, "f" * 64])
+    async def test_token_never_logged(self, minimal_config, caplog, sent):
+        minimal_config["auth_token"] = self.TOKEN
+        reader, writer = self._io(f"AUTH {sent}\n".encode())
+        with caplog.at_level("DEBUG"):
+            await chess.authenticate_client_multi(reader, writer, minimal_config)
+        assert sent[:6] not in caplog.text
+        assert "AUTH (len=69)" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_psk_never_logged(self, minimal_config, caplog):
+        minimal_config.update(auth_method="psk", auth_token="", psk_key="s3cr3tPSKvalue")
+        reader, writer = self._io(b"PSK_AUTH s3cr3tPSKvalue\n")
+        with caplog.at_level("DEBUG"):
+            assert await chess.authenticate_client_multi(reader, writer, minimal_config)
+        assert "s3cr3t" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_compare_digest_used(self, minimal_config):
+        minimal_config["auth_token"] = self.TOKEN
+        for fn in (chess.authenticate_client, chess.authenticate_client_multi):
+            reader, writer = self._io(f"AUTH {self.TOKEN}\n".encode())
+            with patch("chess.hmac.compare_digest", wraps=hmac.compare_digest) as cd:
+                assert await fn(reader, writer, minimal_config) is True
+            cd.assert_called()
+
+    def test_secret_matches_non_ascii(self):
+        assert chess.secret_matches("tök", "tök") is True
+        assert chess.secret_matches("tök", "tok") is False
+        assert chess.secret_matches("", "") is False
+
+
+class TestDiscoverySkipsDataFiles:
+    """Bug: on drives where every file is executable, data files were
+    registered as engines."""
+
+    def test_executable_data_files_skipped(self, tmp_path):
+        names = ["stockfish", "nn-1a298aa575a0.nnue", "book.bin", "gm2001.pgn",
+                 "notes.txt", "engine.ini", "readme.md", "Perfect2021.abk",
+                 "KQvK.rtbw", "lc0.dll"]
+        for name in names:
+            p = tmp_path / name
+            p.write_text("x")
+            p.chmod(0o755)
+        with patch("chess.platform.system", return_value="Linux"):
+            result = chess.discover_engines(str(tmp_path))
+        assert [n for n, _ in result] == ["stockfish"]
+
+
+# ===========================================================================
+# N02: requested TLS that cannot be initialized must fail closed
+# ===========================================================================
+
+
+class TestTLSFailClosed:
+    """N02: the server used to run in plaintext when enable_tls was true
+    but the certificate/key failed to load."""
+
+    def _config(self, tmp_path, valid_cert=False, **overrides):
+        if valid_cert:
+            cert, key = _make_self_signed_cert(str(tmp_path))
+        else:
+            # Files exist (so validate_config accepts them) but do not load
+            cert, key = str(tmp_path / "cert.pem"), str(tmp_path / "key.pem")
+            for p in (cert, key):
+                with open(p, "w") as f:
+                    f.write("not PEM data\n")
+        cfg = _integration_config(
+            enable_tls=True, tls_cert_path=cert, tls_key_path=key,
+            pid_file=str(tmp_path / "server.pid"),
+            connection_file_path=str(tmp_path / "c.chessuci"),
+            enable_mdns=False, enable_upnp=False, relay_server_url="",
+            enable_server_log=False, engine_directory="")
+        cfg.update(overrides)
+        return cfg
+
+    def _patch_listeners(self, monkeypatch, cfg):
+        """Replace every listener entry point with a recording mock."""
+        mocks = {name: AsyncMock() for name in
+                 ("start_server", "start_multiplex_server", "relay_listener")}
+        for name, m in mocks.items():
+            monkeypatch.setattr(chess, name, m)
+        raw_listen = AsyncMock()
+        monkeypatch.setattr(chess.asyncio, "start_server", raw_listen)
+        mocks["asyncio.start_server"] = raw_listen
+        firewall = MagicMock()
+        monkeypatch.setattr(chess, "get_firewall_backend", firewall)
+        mocks["get_firewall_backend"] = firewall
+        monkeypatch.setattr(chess, "config", cfg)
+        monkeypatch.setattr(chess, "HOST", "127.0.0.1")
+        monkeypatch.setattr(chess, "setup_logging", lambda c: "")
+        return mocks
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("single_port", [True, False])
+    async def test_no_plaintext_listener_after_tls_failure(
+            self, tmp_path, monkeypatch, caplog, single_port):
+        cfg = self._config(tmp_path, enable_single_port=single_port)
+        mocks = self._patch_listeners(monkeypatch, cfg)
+        with caplog.at_level("ERROR"):
+            rc = await asyncio.wait_for(chess.main(), timeout=10)
+        assert rc == 1
+        for name, m in mocks.items():
+            assert not m.called, f"{name} was called after TLS init failure"
+        assert not os.path.exists(cfg["pid_file"])
+        assert not os.path.exists(cfg["connection_file_path"])
+        assert cfg["tls_cert_path"] in caplog.text
+        assert cfg["tls_key_path"] in caplog.text
+        assert "Refusing to start" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_valid_tls_starts_listener_with_context(
+            self, tmp_path, monkeypatch, server_env):
+        """Positive control: the same harness does see a TLS listener."""
+        cfg = self._config(tmp_path, valid_cert=True, enable_single_port=False)
+        mocks = self._patch_listeners(monkeypatch, cfg)
+        mocks["get_firewall_backend"].return_value = chess.NoopFirewall()
+        monkeypatch.setattr(chess, "resolve_ports", lambda host, c: None)
+        monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        monkeypatch.setattr(chess.signal, "signal", lambda *a: None)
+        task = asyncio.create_task(chess.main())
+        for _ in range(100):
+            if mocks["start_server"].called:
+                break
+            await asyncio.sleep(0.02)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert mocks["start_server"].called
+        ssl_ctx = mocks["start_server"].call_args.args[-1]
+        assert isinstance(ssl_ctx, ssl.SSLContext)
+
+    def test_server_process_exits_nonzero(self, tmp_path):
+        """End to end: `python chess.py` refuses to run and opens no port."""
+        import subprocess
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cfg = self._config(tmp_path, host="127.0.0.1", enable_single_port=True,
+                           base_port=port,
+                           engines={"E": {"path": "/bin/true", "port": port}})
+        with open(tmp_path / "config.json", "w") as f:
+            json.dump(cfg, f)
+        script = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "chess.py")
+        proc = subprocess.Popen([sys.executable, script], cwd=tmp_path,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            out, _ = proc.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, _ = proc.communicate()
+            pytest.fail("server kept running after TLS init failure:\n"
+                        + out.decode(errors="replace"))
+        text = out.decode(errors="replace")
+        assert proc.returncode == 1, text
+        assert cfg["tls_cert_path"] in text and cfg["tls_key_path"] in text
+        assert "Refusing to start" in text
+        with socket.socket() as s:
+            assert s.connect_ex(("127.0.0.1", port)) != 0
+        assert not os.path.exists(cfg["pid_file"])
+
+
+# ===========================================================================
+# N10: setoption overrides with multiword option names
+# ===========================================================================
+
+
+class TestParseSetoption:
+    def test_single_word(self):
+        assert chess.parse_setoption("setoption name Hash value 128") == ("Hash", "128")
+
+    def test_multiword_name(self):
+        assert chess.parse_setoption("setoption name Skill Level value 1") == \
+            ("Skill Level", "1")
+
+    def test_button_has_no_value(self):
+        assert chess.parse_setoption("setoption name Clear Hash") == ("Clear Hash", None)
+
+    def test_value_with_spaces(self):
+        assert chess.parse_setoption(
+            "setoption name Syzygy Path value /my tables/syzygy") == \
+            ("Syzygy Path", "/my tables/syzygy")
+
+    @pytest.mark.parametrize("cmd", ["go depth 20", "setoption", "setoption name",
+                                     "setoption name value 3", "setoptionname Hash"])
+    def test_not_a_setoption(self, cmd):
+        assert chess.parse_setoption(cmd) is None
+
+
+class TestMultiwordOptionOverrides:
+    """N10: `opt_name = parts[2]` let multiword options bypass overrides."""
+
+    def test_multiword_name_with_engine_override(self):
+        cmd = "setoption name Skill Level value 1"
+        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == \
+            "setoption name Skill Level value 20"
+
+    def test_multiword_name_with_global_override(self):
+        cmd = "setoption name Skill Level value 1"
+        assert chess.apply_option_override(cmd, {}, {"Skill Level": 20}) == \
+            "setoption name Skill Level value 20"
+
+    def test_multiword_name_without_override(self):
+        cmd = "setoption name UCI LimitStrength value true"
+        assert chess.apply_option_override(cmd, {"Skill Level": "20"},
+                                           {"Hash": "64"}) == cmd
+
+    def test_override_sentinel_passes_multiword_client_value(self):
+        cmd = "setoption name Skill Level value 1"
+        assert chess.apply_option_override(
+            cmd, {"Skill Level": "override"}, {"Skill Level": "20"}) == cmd
+        # The sentinel means the same thing at global level
+        assert chess.apply_option_override(cmd, {}, {"Skill Level": "override"}) == cmd
+
+    def test_names_match_case_sensitively(self):
+        cmd = "setoption name skill level value 1"
+        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == cmd
+
+    def test_button_option_passes_through(self):
+        cmd = "setoption name Clear Hash"
+        assert chess.apply_option_override(cmd, {"Clear Hash": "x"},
+                                           {"Clear Hash": "y"}) == cmd
+
+    def test_value_with_spaces_passes_through_unchanged(self):
+        cmd = "setoption name SyzygyPath value /path/to/syzygy  tables"
+        assert chess.apply_option_override(cmd, {}, {}) == cmd
+
+    def test_value_with_spaces_overridden(self):
+        cmd = "setoption name Syzygy Path value /client/path"
+        assert chess.apply_option_override(
+            cmd, {}, {"Syzygy Path": "/srv/my tables"}) == \
+            "setoption name Syzygy Path value /srv/my tables"
+
+
+ECHO_ENGINE = '''
+import sys
+for line in sys.stdin:
+    c = line.strip()
+    if c == "uci":
+        print("id name Echo"); print("uciok", flush=True)
+    elif c.startswith("setoption"):
+        print("info string got " + c, flush=True)
+    elif c == "isready":
+        print("readyok", flush=True)
+    elif c == "quit":
+        break
+'''
+
+
+class TestClientHandlerAppliesOverrides:
+    """The real client_handler path forwards what apply_option_override says."""
+
+    @pytest.mark.asyncio
+    async def test_multiword_override_reaches_engine(self, tmp_path, monkeypatch,
+                                                     server_env):
+        engine = tmp_path / "echo_engine"
+        engine.write_text(f"#!{sys.executable}\n" + ECHO_ENGINE)
+        engine.chmod(0o755)
+        monkeypatch.setattr(chess, "ALL_ENGINES", {"Fake": {
+            "path": str(engine), "port": 0,
+            "custom_variables": {"Skill Level": "20", "Move Overhead": "override"}}})
+        monkeypatch.setattr(chess, "CUSTOM_VARIABLES", {"Syzygy Path": "/srv/tb"})
+        server, port = await _start_test_server(str(engine), _integration_config())
+        client = await _Client.connect(port)
+        try:
+            lines = await client.handshake()
+            # Startup sends the pinned value, never the "override" sentinel
+            await client.send("isready")
+            lines += await client.read_until(lambda l: l == "readyok")
+            for cmd in ("setoption name Skill Level value 1",
+                        "setoption name Move Overhead value 50",
+                        "setoption name Syzygy Path value /client/tb",
+                        "setoption name Clear Hash",
+                        "setoption name UCI Elo value 1500"):
+                await client.send(cmd)
+            await client.send("isready")
+            lines += await client.read_until(lambda l: l == "readyok")
+        finally:
+            await client.close()
+            server.close()
+            await server.wait_closed()
+            await server_env.shutdown_all()
+        got = [l[len("info string got "):] for l in lines
+               if l.startswith("info string got ")]
+        assert got == [
+            "setoption name Skill Level value 20",       # startup
+            "setoption name Skill Level value 20",       # per-engine override
+            "setoption name Move Overhead value 50",     # sentinel: client value
+            "setoption name Syzygy Path value /srv/tb",  # global override
+            "setoption name Clear Hash",                 # button
+            "setoption name UCI Elo value 1500",         # no override
+        ]
+
+
+# ===========================================================================
+# Tailscale support
+# ===========================================================================
+
+TS_STATUS = {
+    "BackendState": "Running",
+    "Self": {"DNSName": "myserver.example-tailnet.ts.net.",
+             "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::abcd"]},
+}
+
+
+def _fake_run(stdout, returncode=0):
+    def run(cmd, **kwargs):
+        assert cmd[1:] == ["status", "--json"]
+        return MagicMock(returncode=returncode, stdout=stdout)
+    return run
+
+
+class TestTailscale:
+    def test_info_parsed_from_status(self, monkeypatch):
+        monkeypatch.setattr(chess, "find_tailscale_cli", lambda: "/usr/bin/tailscale")
+        monkeypatch.setattr(chess.subprocess, "run", _fake_run(json.dumps(TS_STATUS)))
+        info = chess.get_tailscale_info({"enable_tailscale": True})
+        assert info == {"ipv4": "100.101.102.103", "ipv6": "fd7a:115c:a1e0::abcd",
+                        "dns_name": "myserver.example-tailnet.ts.net"}
+        assert chess.tailscale_advertised_host({}) == "100.101.102.103"
+
+    def test_info_none_when_stopped_disabled_or_missing(self, monkeypatch):
+        stopped = dict(TS_STATUS, BackendState="Stopped")
+        monkeypatch.setattr(chess, "find_tailscale_cli", lambda: "/usr/bin/tailscale")
+        monkeypatch.setattr(chess.subprocess, "run", _fake_run(json.dumps(stopped)))
+        assert chess.get_tailscale_info({}) is None
+        monkeypatch.setattr(chess.subprocess, "run", _fake_run(json.dumps(TS_STATUS)))
+        assert chess.get_tailscale_info({"enable_tailscale": False}) is None
+        monkeypatch.setattr(chess.subprocess, "run", _fake_run("not json"))
+        assert chess.get_tailscale_info({}) is None
+        monkeypatch.setattr(chess, "find_tailscale_cli", lambda: None)
+        assert chess.get_tailscale_info({}) is None
+
+    def test_tailscale_address_ranges(self):
+        assert chess.is_tailscale_address("100.64.0.1")
+        assert chess.is_tailscale_address("100.127.255.254")
+        assert chess.is_tailscale_address("fd7a:115c:a1e0::1")
+        assert chess.is_tailscale_address("::ffff:100.100.1.1")
+        assert not chess.is_tailscale_address("100.128.0.1")
+        assert not chess.is_tailscale_address("192.168.1.5")
+        assert not chess.is_tailscale_address("unknown")
+
+    def test_peer_verified_with_whois_and_cached(self, monkeypatch):
+        monkeypatch.setattr(chess, "find_tailscale_cli", lambda: "/usr/bin/tailscale")
+        calls = []
+
+        async def fake_exec(*args, **kwargs):
+            calls.append(args)
+            proc = MagicMock()
+            proc.wait = AsyncMock(return_value=0 if args[2] == "100.101.1.1" else 1)
+            return proc
+        monkeypatch.setattr(chess.asyncio, "create_subprocess_exec", fake_exec)
+        cfg = {"enable_tailscale": True}
+        assert asyncio.run(chess.is_tailscale_peer("100.101.1.1", cfg)) is True
+        assert asyncio.run(chess.is_tailscale_peer("100.101.1.1", cfg)) is True  # cached
+        assert len(calls) == 1
+        assert calls[0][1:] == ("whois", "100.101.1.1")
+        # CGNAT address that is not in the tailnet
+        assert asyncio.run(chess.is_tailscale_peer("100.99.9.9", cfg)) is False
+        # Non-tailnet range: no subprocess at all
+        assert asyncio.run(chess.is_tailscale_peer("8.8.8.8", cfg)) is False
+        # Disabled
+        chess._tailscale_peer_cache.clear()
+        assert asyncio.run(chess.is_tailscale_peer("100.101.1.1", {"enable_tailscale": False})) is False
+        assert len(calls) == 2
+
+    def test_trusted_client_combines_static_and_tailscale(self, monkeypatch):
+        cfg = {"trusted_sources": ["127.0.0.1"], "trusted_subnets": [], "enable_tailscale": True}
+        monkeypatch.setattr(chess, "is_tailscale_peer", AsyncMock(return_value=True))
+        assert asyncio.run(chess.is_trusted_client("127.0.0.1", cfg)) is True
+        assert asyncio.run(chess.is_trusted_client("100.101.1.1", cfg)) is True
+        monkeypatch.setattr(chess, "is_tailscale_peer", AsyncMock(return_value=False))
+        assert asyncio.run(chess.is_trusted_client("100.101.1.1", cfg)) is False
+
+    def test_pairing_payload_and_connection_file_include_tailscale(self, minimal_config, capsys, monkeypatch):
+        monkeypatch.setattr(chess, "tailscale_advertised_host", lambda cfg: "100.101.102.103")
+        monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        chess.generate_pairing_qr(minimal_config)
+        out = capsys.readouterr().out
+        assert '"tailscale_host":"100.101.102.103"' in out
+        assert "Tailscale: 100.101.102.103" in out
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "test.chessuci")
+            minimal_config["connection_file_path"] = path
+            chess.generate_connection_file(minimal_config)
+            with open(path) as f:
+                data = json.load(f)
+        ep = data["engines"][0]["endpoints"]
+        assert ep["tailscale"] == {"host": "100.101.102.103", "port": data["engines"][0]["port"]}
+
+    def test_no_tailscale_fields_without_tailscale(self, minimal_config, capsys, monkeypatch):
+        monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        chess.generate_pairing_qr(minimal_config)
+        assert "tailscale_host" not in capsys.readouterr().out

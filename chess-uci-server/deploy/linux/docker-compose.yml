@@ -1,20 +1,32 @@
-version: "3.8"
+# Run from the repository's chess-uci-server directory:
+#   docker compose -f deploy/linux/docker-compose.yml build
+#   docker compose -f deploy/linux/docker-compose.yml up -d
+# Relative paths below are resolved against this file's directory.
 
 services:
   chess-uci-server:
     build:
-      context: .
-      dockerfile: Dockerfile
+      # Server root: chess.py, relay_server.py and requirements.txt live
+      # there (the copies in deploy/linux are symlinks Docker cannot follow)
+      context: ../..
+      dockerfile: deploy/linux/Dockerfile
     container_name: chess-uci-server
     restart: unless-stopped
     ports:
       - "9998:9998"
-      # Add more ports for additional engines:
+      # Add more ports for additional engines (per-engine port mode):
       # - "9999:9999"
     volumes:
-      - ./config.json:/app/config.json:ro
       - chess-data:/app/data
-      # Mount TLS certs (if using TLS):
+      # The image ships a working config.json (Debian's Stockfish at
+      # /usr/games/stockfish). To use your own, mount it. Mount it WRITABLE
+      # if relay_server_url is set and server_secret is empty: the server
+      # then generates server_secret and saves it to config.json. With a
+      # read-only mount, set server_secret (64 hex chars) yourself.
+      # - ./config.json:/app/config.json
+      # Extra/newer engine binaries (auto-discovered, must be executable):
+      # - ./engines:/app/engines:ro
+      # TLS certs (if using TLS; set tls_cert_path/tls_key_path to /app/certs/...):
       # - ./certs:/app/certs:ro
     environment:
       - PYTHONUNBUFFERED=1
@@ -25,8 +37,8 @@ services:
   # Deploy on a VPS with a public IP
   relay:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: deploy/linux/Dockerfile
     container_name: chess-relay
     restart: unless-stopped
     ports:

@@ -14,11 +14,11 @@ accept inbound connections -- both connect outward to the relay.
 
 **Key properties:**
 
-- Standalone single-file server (`relay_server.py`, ~263 lines)
+- Standalone single-file server (`relay_server.py`, ~420 lines)
 - No dependencies beyond Python 3.8+ standard library
 - Default port: 19000
 - Maximum concurrent sessions: 100 (configurable)
-- Stale session timeout: 1 hour
+- Stale timeout for unpaired registrations: 1 hour (active relays are never cut)
 - License: GPL-3.0
 
 **Source location:** `/chess-uci-server/deploy/linux/relay_server.py`
@@ -83,9 +83,19 @@ message from any connection within 10 seconds, or the connection is closed.
 | Message                          | Cause                                            |
 |----------------------------------|--------------------------------------------------|
 | `ERROR max sessions reached\n`   | Session limit exceeded (default 100)             |
-| `ERROR unknown session\n`        | Client requested a session ID with no registered server |
+| `ERROR session already registered\n` | Server registration refused: a live server already owns this session (see 7.2) |
+| `ERROR session busy\n`           | Client refused: the session is already paired with another client |
+| `ERROR unknown session\n`        | Client requested a session ID with no registered (live) server |
 | `ERROR invalid protocol\n`       | First line is not `SESSION <id> <role>`           |
 | `ERROR invalid role\n`           | Role is not `server` or `client`                 |
+
+The relay closes the connection after sending any `ERROR` line. The chess
+server treats every `ERROR` reply as a failed registration and retries after
+10 seconds; DroidFish treats it as a failed connection attempt.
+
+A server must not send anything between `REGISTERED` and `PAIRED`. The relay
+watches the waiting server connection: EOF, a socket error, or any unexpected
+byte there drops the registration at once (chess.py never sends early data).
 
 ### 3.3 Data Relay Phase
 
@@ -93,6 +103,8 @@ After the server receives `PAIRED` and the client receives `CONNECTED`, the
 relay enters a transparent bidirectional pipe. All bytes sent by the server are
 forwarded to the client and vice versa, using a 4096-byte read buffer. The pipe
 continues until either side disconnects (EOF, connection reset, or broken pipe).
+When either direction ends, the relay closes **both** connections, removes the
+session, and ends both handler tasks; the server then re-registers.
 
 ### 3.4 Full Exchange Example
 
@@ -108,7 +120,7 @@ Server                          Relay                          Client
   |<-- PAIRED\n ------------------|                              |
   |                               |                              |
   |== "uci\n" ===================>|== "uci\n" =================>|
-  |<= "id name Stockfish 18\n" ==|<= "id name Stockfish 18\n" =|
+  |<= "id name Stockfish 19\n" ==|<= "id name Stockfish 19\n" =|
   |<= "uciok\n" =================|<= "uciok\n" ================|
   |                               |                              |
   |          ... UCI protocol ... |                              |
@@ -315,7 +327,7 @@ information when the server has relay configured:
     },
     "engines": [
         {
-            "name": "Stockfish 18",
+            "name": "Stockfish 19",
             "relay_session": "a1b2c3d4e5f6a1b2c3d4e5f6"
         }
     ]
@@ -344,31 +356,53 @@ produce the same output, which means:
 For single-port mode, the engine name `_server_multiplex` is used to derive a
 single shared session ID for all engines.
 
-### 7.2 Server Reconnection
+### 7.2 Server Reconnection and Hijack Protection
 
-If a chess server reconnects with the same session ID (e.g., after a restart),
-the relay handles it gracefully:
+The session ID is in every QR code and connection file, so every paired client
+knows it. A server registration therefore must **not** be able to displace a
+live server: otherwise any client could register as `server`, take over the
+session, and collect other clients' `AUTH` tokens.
 
-1. The old server connection is closed.
-2. Any paired client connection is also closed.
-3. The old handler's `paired_event` is set so it exits cleanly.
-4. The new server takes over the session slot and receives `REGISTERED`.
-5. Reconnection bypasses the max-sessions limit (it replaces, not adds).
+When a `SESSION <id> server` arrives for an ID that already exists:
 
-This is critical for persistent/deterministic session IDs: the relay must not
-reject a legitimate server restart as a duplicate.
+- **Existing server still alive** (connection open, no EOF seen) -- the new
+  registration is refused with `ERROR session already registered` and logged
+  as a warning. The live server and any paired client are untouched. This
+  applies to waiting and paired sessions alike.
+- **Existing server dead** -- the old server connection and any paired client
+  are closed, the old handler is woken so it exits, and the new server takes
+  over the slot and receives `REGISTERED`. Reconnection bypasses the
+  max-sessions limit (it replaces, not adds).
+- **Unpaired registration older than 600 s** (`REPLACE_UNPAIRED_AFTER`) -- also
+  replaceable even if the socket still looks open. chess.py re-registers every
+  300 s (section 5.4), so a live, current server never holds an unpaired
+  registration that long; an older one is a connection whose close never
+  reached the relay (NAT drop, power loss).
+
+How a dead server is detected:
+
+1. While waiting for a client, the relay reads from the server connection. A
+   clean close (EOF) or reset removes the registration immediately. chess.py's
+   keepalive cycle (close, then re-register at once) and restarts therefore
+   get `REGISTERED` straight away.
+2. TCP keepalive is enabled on every relay socket (idle 60 s, probe every 15 s,
+   4 probes, on platforms that support tuning it). Peers that vanish silently
+   become socket errors after about 2 minutes, for waiting and paired sessions.
+3. The 600 s rule above, for anything the first two miss.
+
+A server that is refused gets `ERROR` and retries every 10 s. It is
+registered as soon as the old connection is found to be dead.
 
 ### 7.3 Stale Session Cleanup
 
-A background task runs every 5 minutes and removes sessions older than 3600
-seconds (1 hour). Stale cleanup:
+A background task runs every 5 minutes and removes **unpaired** registrations
+older than 3600 seconds (1 hour). Stale cleanup closes the server writer,
+wakes the waiting handler so its task ends, and logs the event.
 
-- Closes both server and client writers if they are still open.
-- Removes the session from the session store.
-- Logs the cleanup event.
-
-This prevents abandoned sessions from accumulating if a server disconnects
-without the relay detecting the TCP close (e.g., network outage).
+Paired sessions are never touched by cleanup, however long ago they were
+registered and however idle they are (a user may think for a long time
+without any UCI traffic). A paired relay ends only when one side disconnects
+or its socket fails (TCP keepalive catches dead peers).
 
 ### 7.4 Session Lifecycle
 
@@ -381,7 +415,7 @@ without the relay detecting the TCP close (e.g., network outage).
                   │  (keepalive timeout: 5min)    │
                   └──── reconnect ───────────────►│
                                                   │
-                  (stale timeout: 1 hour) ────────┘
+      (unpaired only: dead server / stale 1 hour) ┘
 ```
 
 
@@ -400,13 +434,25 @@ interact with the engine. Therefore:
 - Distribute session IDs only through trusted channels (QR code, `.chessuci`
   file, or direct configuration).
 
-### 8.2 No Encryption on the Relay Link
+### 8.2 Encryption on the Relay Link
 
-The relay itself operates over plain TCP. Data flowing through the relay
-(including UCI commands and engine output) is **not encrypted** at the relay
-transport layer. The relay can observe all traffic.
+The relay itself operates over plain TCP (`SESSION`, `REGISTERED`, `PAIRED`,
+`CONNECTED` are plaintext). When the chess server has TLS active, the paired
+stream is encrypted **end to end** between DroidFish and the chess server:
 
-Mitigations:
+1. The relay sends `PAIRED` to the server and `CONNECTED` to the client.
+2. The server sends one plaintext line, `TLS_READY`, then starts TLS as the
+   TLS server.
+3. The client sends nothing until it has read `TLS_READY`, then performs the
+   TLS handshake with the same certificate-fingerprint pinning used for direct
+   connections. Auth tokens and UCI traffic are then invisible to the relay.
+
+If the server does not have TLS active, traffic through the relay is **not
+encrypted** and the relay can observe it, including authentication tokens.
+A DroidFish client configured for TLS refuses to continue if `TLS_READY` does
+not arrive (server too old or TLS disabled).
+
+Mitigations without TLS:
 
 - Deploy the relay on a trusted VPS that you control.
 - UCI protocol data is not highly sensitive (chess positions and moves), but
@@ -414,13 +460,27 @@ Mitigations:
 - The chess server bypasses IP trust checks for relay connections
   (`enable_trusted_sources` is set to `False`) since the peer address is the
   relay, not the actual client. The session ID itself authenticates the link.
+- **End-to-end TLS through the relay** (being added separately): after
+  `PAIRED`/`CONNECTED`, both ends upgrade the piped stream to TLS. With the
+  client pinning the server's certificate fingerprint (from the QR code or
+  connection file), neither the relay operator nor a party impersonating the
+  server can read tokens or traffic. This is the real protection for `AUTH`
+  tokens. The relay-side hijack check (section 7.2) is defense in depth for
+  plain-TCP deployments: it stops a client that knows the session ID from
+  replacing a *live* server. It cannot help if the real server is offline,
+  because then an impostor can register first.
 
 ### 8.3 Denial of Service
 
 - The `--max-sessions` limit (default 100) prevents session exhaustion.
 - The 10-second protocol timeout on initial connection prevents slowloris
   attacks.
-- Stale session cleanup prevents abandoned sessions from accumulating.
+- Stale session cleanup prevents abandoned sessions from accumulating;
+  closed or dead connections are removed as soon as the relay notices them.
+- A session accepts one server and one client. Extra registrations
+  (`ERROR session already registered`) and extra clients
+  (`ERROR session busy`) are refused and closed, so they do not hold a
+  handler task open.
 
 ### 8.4 Relay Server Trust
 
@@ -446,6 +506,7 @@ Only use relay servers that you trust or operate yourself.
 | Firewall blocking port 19000   | Open port on VPS firewall (see section 4.4)            |
 | DNS resolution failure         | Use IP address instead of hostname, or fix DNS         |
 | `ERROR max sessions reached`   | Increase `--max-sessions` on the relay or wait for cleanup |
+| `ERROR session already registered` | Another live connection owns the session: either a second server instance with the same `server_secret`, or the previous connection has not been detected as dead yet (cleared within ~2 min by TCP keepalive). The server retries every 10s. A warning in the relay log when the real server is running may mean someone else is using your session ID. |
 
 ### 9.2 Client Cannot Connect
 
@@ -455,6 +516,7 @@ strategy log.
 | Cause                          | Solution                                               |
 |--------------------------------|--------------------------------------------------------|
 | `ERROR unknown session`        | Server has not registered yet; wait and retry          |
+| `ERROR session busy`           | Another client is using this session; the server takes one client at a time per session. Retry once that client disconnects. |
 | Wrong session ID in NETE file  | Re-import the `.chessuci` file or re-scan the QR code  |
 | Relay unreachable from client  | Check client network; try pinging the relay host       |
 | 10s timeout exceeded           | Relay or server may be overloaded; try again later     |
@@ -466,7 +528,6 @@ strategy log.
 | Cause                          | Solution                                               |
 |--------------------------------|--------------------------------------------------------|
 | NAT/firewall timeout on idle   | The server keepalive (5 min) should handle this. If drops occur sooner, check the NAT device settings. |
-| Relay stale cleanup (1 hour)   | Sessions active for more than 1 hour are cleaned up. This is by design -- reconnection is automatic. |
 | Network instability            | The chess server auto-reconnects after 10s on error    |
 
 ### 9.4 Session ID Mismatch After Server Restart
