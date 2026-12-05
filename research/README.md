@@ -25,8 +25,9 @@ python3 research/strength/match.py --pair rodent@1600 stockfish@1600 \
 
 Run on an otherwise idle machine; the engines play on a clock, so CPU
 contention biases results. Desktop speed is several times a phone's, so these
-numbers compare engines with each other, not with human ratings. Results so far
-are in `strength/results/`.
+numbers compare engines with each other, not with human ratings. No calibration
+results are recorded yet; runs go to `strength/results/` (JSON lines; PGN files
+stay local).
 
 ## 2. Lichess cloud evaluation
 

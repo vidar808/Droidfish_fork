@@ -2,7 +2,7 @@
 
 ## Contents
 
-[Accessible play board](#accessible-play-board)
+[Accessible play board](#accessible-play-board) · [Repertoire training](#repertoire-training) · [Engine analysis and device temperature](#engine-analysis-and-device-temperature)
 
 1. [Introduction](#1-introduction)
 2. [Using the user interface](#2-using-the-user-interface)
@@ -29,6 +29,7 @@
     - 10.4 [OI File Manager](#104-oi-file-manager)
     - 10.5 [Character encoding](#105-character-encoding)
     - 10.6 [Setting up a position](#106-setting-up-a-position)
+    - 10.7 [Importing and exporting files](#107-importing-and-exporting-files)
 11. [Opening books](#11-opening-books)
     - 11.1 [Pre-installed books](#111-pre-installed-books)
     - 11.2 [Installing additional opening books](#112-installing-additional-opening-books)
@@ -84,13 +85,13 @@ Additional engines *Rodent IV* and *Patricia* are also bundled, providing differ
 
 ## 3. Permissions
 
-*DroidFish* requests storage permission when it is first started. This permission is used to read/write data in the `DroidFish` directory on the external storage. *DroidFish* does not read/write any file outside of the `DroidFish` directory, except when explicitly requested to save/load a PGN (portable game notation) or FEN/EPD (Forsyth-Edwards notation / extended position description) file in a different directory.
+The `DroidFish` directory holds opening books, PGN files, FEN/EPD files, third party chess engines and tablebase files, and some settings such as UCI parameter values.
 
-On Android 11 and above, DroidFish requests the *Manage All Files* permission (MANAGE_EXTERNAL_STORAGE) for full file access. On older Android versions, the standard *Storage* permission is used.
+*DroidFish* works without any storage permission. On Android 11 and above the `DroidFish` directory is then kept in the app's own storage (`Android/data/org.petero.droidfish.custom/files/DroidFish`), and files get there through *Left drawer menu -> File -> Import files…* (see [10.7](#107-importing-and-exporting-files)). Games can be written anywhere with *Export game…*.
 
-The `DroidFish` directory is used to store opening books, PGN files, FEN/EPD files, third party chess engines and tablebase files. It is also used to store some settings, such as UCI parameter values.
+If you prefer the shared `/sdcard/DroidFish` folder used by earlier versions (for example, to manage files with a file manager or over USB), choose *Left drawer menu -> File -> Use shared DroidFish folder…* and allow *All files access*. This option is not offered in the Google Play build, which does not request that permission. On Android 10 and older, *DroidFish* asks for the standard *Storage* permission at first start; if you decline, it uses its own storage in the same way.
 
-It is possible to use *DroidFish* without granting the storage permission, but functionality will be rather limited.
+On Android 13 and above, *DroidFish* asks once for permission to show notifications. It uses this only for the warning shown when an engine keeps using the CPU while *DroidFish* is in the background.
 
 ---
 
@@ -406,6 +407,23 @@ To use the set up position, click the `OK` button or the device back button. Thi
 
 ---
 
+### 10.7 Importing and exporting files
+
+*Left drawer menu -> File -> Import files…* opens the system file picker. Select one or more files (from the device, an SD card, a cloud drive or the Downloads folder) and *DroidFish* copies each into the matching `DroidFish` folder:
+
+| File type | Copied to |
+|---|---|
+| `.pgn` | `DroidFish/pgn` (then *Load game*) |
+| `.fen`, `.epd` | `DroidFish/epd` |
+| `.bin`, `.abk`, `.ctg`/`.ctb`/`.cto` | `DroidFish/book` (select all three CTG files together) |
+| `.rtbw`, `.rtbz` | `DroidFish/rtb` (Syzygy) |
+| `.gtb.cp4` and other Gaviota files | `DroidFish/gtb` |
+| `.nnue` and files without an extension (engines) | `DroidFish/uci` |
+
+Other file types are skipped, and a message reports how many files were imported. A file with the same name is replaced.
+
+*Left drawer menu -> File -> Export game…* writes the current game, with its variations and comments, to a PGN file you name in the system file picker.
+
 ## 11. Opening books
 
 ### 11.1 Pre-installed books
@@ -688,10 +706,27 @@ You can change aspects of the opening book from *Left drawer menu -> Settings ->
 
 - *Book Filename*: This option is set automatically when *Left drawer menu -> Select Opening Book* is used. It is however possible to set this value manually in which case the full path to an opening book file should be specified (including the file extension). This can be useful if you have a very big opening book stored somewhere on the device but it would be impractical to copy it to the `DroidFish/book` directory.
 
+- *Gambit style*: How the computer chooses moves that the opening book marks as gambits (shown in color). *Normal* follows the book statistics, so popular quiet moves are played most. *Prefer gambits* gives the gambit moves three quarters of the choice whenever the book has a gambit for the side to move. *Gambits only, when available* always plays a gambit when there is one. *Avoid gambits* never plays one unless the book has nothing else. The book hint percentages show the same probabilities. Only books with gambit marks (the bundled book, and imported PGN files with `LineType` tags) are affected.
+
 **Note!** The move percentages calculated by *DroidFish* for *CTG* books are unlikely to agree with percentages calculated by other chess programs that can use *CTG* books.
 
 **Note!** The move percentages calculated by *DroidFish* for *ABK* books are not always equal to percentages shown in the Arena Chess GUI, because the algorithm used by Arena to compute the percentages is unknown.
 
+
+## Repertoire training
+
+*Left drawer menu -> Repertoire training* quizzes you on the opening repertoire you imported in the Opening Explorer (*Import*, see [11.2](#112-installing-additional-opening-books)). *DroidFish* plays your opponent's moves from the repertoire; when it is your turn, play your prepared move on the board.
+
+- A move that is not in your repertoire is refused: try again, or tap *Show* to see your prepared move (this counts as a miss).
+- Moves marked as mistakes in your PGN (`?`, `??`, `?!` or the matching NAGs) are never accepted as your answer, but the opponent may play them, so you also practise the refutations you prepared.
+- *Next line* starts a new line. Positions you missed come back within a few minutes; positions you know come back after a day, then three days, a week, three weeks and two months. The status line shows how many positions your repertoire has, how many you have learned and how many are due.
+- *Train White* / *Train Black* switches colour. Progress is kept separately for each colour and survives re-importing the repertoire.
+
+The board supports TalkBack and keyboard moves in the same way as the main board.
+
+## Engine analysis and device temperature
+
+Infinite analysis can make a phone hot. With *Left drawer menu -> Settings -> Pause analysis when hot* (on by default, Android 10 and above), *DroidFish* stops infinite analysis when the device reports severe overheating and resumes it once the device has cooled down. A message is shown in both cases. Games against the computer are not affected.
 
 ## Accessible play board
 

@@ -8,6 +8,45 @@ This document lists all modifications made in this fork relative to the upstream
 
 ---
 
+## Platform, storage and training (December 2026)
+
+- **Android 16 target:** compile/target SDK 36 (Google Play has required it since
+  31 August 2026), Android Gradle Plugin 8.13.2, Gradle 8.14.3, NDK r28.
+  Every 64-bit engine is linked with 16 KB page alignment (required for Play
+  updates from 1 February 2027); `qa/inspect_apk.py --require-16k` checks it.
+- **Edge-to-edge:** Android 15+ draws apps behind the system bars. Every screen
+  is padded by the system bar, cutout and keyboard insets (`SystemBarInsets`);
+  full-screen mode uses the insets controller.
+- **Predictive back:** the board editor, engine options and drawers handle back
+  through callbacks (Android 16 targets no longer receive the back key).
+- **No storage permission needed:** the `DroidFish` folder lives in app storage
+  unless all-files access is granted from *File > Use shared DroidFish folder*.
+  *File > Import files* copies picked PGN/EPD/book/tablebase/engine files into
+  place; *File > Export game* writes a PGN anywhere. The `play` build type
+  removes the all-files permission for Google Play.
+- **Notifications:** the background CPU-usage warning now requests Android 13's
+  notification permission (it was silently dropped before).
+- **Gambit style** book setting: Normal, Prefer gambits (75% of the choice),
+  Gambits only, Avoid gambits. Hint percentages show the same probabilities.
+- **Repertoire training:** quizzes the user on the imported repertoire with
+  Leitner-box spaced repetition; prepared mistakes are never accepted answers.
+- **Thermal-aware analysis:** infinite analysis pauses at severe overheating
+  and resumes when cool (Android 10+, setting *Pause analysis when hot*).
+- **Stockfish network read from the APK:** the 98.5 MB network is stored
+  uncompressed and Stockfish reads it in place (`EvalFile` = APK path, offset and
+  length; a small patch to its loader). The extracted copy, and the copy step at
+  first engine start, are gone: about 80 MB less on the device for an 18 MB
+  larger download. A copy made by an earlier version is deleted.
+- **Smaller DroidFish.java:** the CPU-usage notification (`CpuUsageWarning`) and
+  thermal listener (`ThermalMonitor`) moved to their own classes.
+- **Analysis display fix:** lines from a superseded search no longer replace the
+  current search's info, which could leave the screen on an older line.
+- **Release workflow:** signed (when secrets exist) universal and per-ABI APKs
+  plus a Play app bundle, verified by `qa/inspect_release.py`.
+- **QA:** emulator matrix tool (`qa/android/emulators.py`, API 21 to 36 and a
+  16 KB page-size image), CI emulator workflow, Syzygy fixture for the DTZ test,
+  lint gate for API-level crashes, and minSdk-safe instrumentation tests.
+
 ## Current follow-up
 
 The play board exposes 64 virtual square nodes, square/piece labels, selection and legal destinations. TalkBack and keyboard actions use the same controller path as taps, with move/capture/check/mate announcements. Regression tests cover both board orientations, legality, final animation frames and mate-analysis display. See [current verification](../docs/current-status.md) for executed scope and remaining device gates.

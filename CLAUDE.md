@@ -53,9 +53,9 @@ This workspace integrates two complementary open-source chess projects to create
 │   ├── pgn/eco/           # Source datasets (Lichess, SCID, original)
 │   └── analysis/          # Coverage analysis & build test scripts
 ├── droidfish/             # DroidFish source (cloned from GitHub)
-│   ├── DroidFishApp/      # Main Android app module (compileSdk 34, minSdk 21)
+│   ├── DroidFishApp/      # Main Android app module (compile/targetSdk 36, minSdk 21)
 │   ├── EngineServer/      # Built-in Java engine server
-│   └── build.gradle       # Gradle 8.4 / AGP 8.2.0
+│   └── build.gradle       # Gradle 8.14.3 / AGP 8.13.2 / NDK r28
 └── chess-uci-server/      # Chess-UCI-Server source (cloned)
     ├── deploy/
     │   ├── linux/
@@ -89,7 +89,7 @@ This workspace integrates two complementary open-source chess projects to create
 
 ### DroidFish Built-in Engines
 - Compiled with ndk-build (`DroidFishApp/src/main/cpp/Android.mk`) for arm64-v8a, armeabi-v7a, x86, x86_64
-- **Stockfish 19** (`cpp/stockfish/`, id `stockfish`): default engine and fallback when the selected engine is missing; NNUE `nn-1a298aa575a0.nnue` in assets; `stockfish_nosimd` variant for CPUs without SIMD
+- **Stockfish 19** (`cpp/stockfish/`, id `stockfish`): default engine and fallback when the selected engine is missing; NNUE `nn-1a298aa575a0.nnue` in assets, stored uncompressed and read in place as `EvalFile=<apk>@<offset>+<length>` (patched `network.cpp`; no extracted copy); `stockfish_nosimd` variant for CPUs without SIMD
 - **Patricia 5.1** (`cpp/patricia/`, id `patricia`): aggressive engine, NNUE nets embedded via INCBIN
 - **Rodent IV** (`cpp/rodent/`, id `rodent4`): personality-based engine with personality files and books
 - Engine selection: `UCIEngineBase.getEngine()`; wrappers `InternalStockFish`, `InternalPatricia`, `InternalRodent`
@@ -130,7 +130,14 @@ The Universal Chess Interface (UCI) protocol is text-based:
 ## Development Guidelines
 
 - DroidFish is GPL-3.0 licensed - all modifications must remain open source
-- DroidFish uses Java 1.8 with Android SDK 34 (min SDK 21) and Gradle 8.4 / AGP 8.2.0
+- DroidFish uses Java 1.8 with Android SDK 36 (min SDK 21), Gradle 8.14.3 / AGP 8.13.2 and
+  NDK 28.2.13676358 (64-bit engines 16 KB page-aligned; `qa/inspect_apk.py --require-16k`)
+- Code and instrumentation tests must run on API 21: no `java.nio.file`, streams,
+  `String.join`, `computeIfAbsent`; `qa/check_lint.py` gates NewApi/MissingSuperCall/MissingPermission
+- Storage: use `FileUtil.storageRoot()`, never `Environment.getExternalStorageDirectory()`
+  (app storage unless all-files access is granted; the `play` build type drops that permission)
+- Device tests: `qa/android/emulators.py` (API 21/26/30/34/36 + 16 KB image) runs
+  `qa/android/run_instrumentation.py` per device (`adb install -g` on API 23+); see `qa/README.md`
 - Chess-UCI-Server is Python 3.12+ with optional deps (qrcode, zeroconf)
 - The TCP protocol supports optional TLS encryption and token authentication
 - Both projects are cross-platform; DroidFish additionally targets Android
@@ -145,6 +152,15 @@ The Universal Chess Interface (UCI) protocol is text-based:
   ABK) is used on its own when it has a move; gaps fall back to the bundled book,
   then the engine. Rebuild: `book-library/analysis/build_local_explorer.py`.
   See `docs/enhanced-opening-book.md`.
+
+- **Platform (Dec 2026)**: targetSdk 36 with edge-to-edge insets (`SystemBarInsets`),
+  predictive-back callbacks, permission-free storage with SAF *Import files*/*Export game*,
+  Android 13 notification permission, thermal pause of analysis (`ThermalPolicy`).
+- **Gambit style** (`bookGambitStyle`: normal/prefer 75%/only/avoid) in `DroidBook`, and
+  **Repertoire training** (`RepertoireTrainer`, Leitner `RepertoireSchedule`,
+  `RepertoireTrainerActivity`) over the imported repertoire.
+- **Research**: `research/strength/` builds desktop copies of the bundled engines and runs
+  book-opening matches for Elo calibration (`match.py`).
 
 ## Current Improvement Focus
 
