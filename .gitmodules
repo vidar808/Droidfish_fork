@@ -1,0 +1,3 @@
+[submodule "book-library/pgn/eco/lichess-openings"]
+	path = book-library/pgn/eco/lichess-openings
+	url = https://github.com/lichess-org/chess-openings.git

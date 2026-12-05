@@ -1,0 +1,327 @@
+Parsing DroidFish eco.pgn...
+Parsing Lichess Chess Openings...
+Parsing SCID scid.eco...
+
+======================================================================
+  DROIDFISH eco.pgn (Current Internal Book)
+  Total entries: 2014
+======================================================================
+  Unique ECO codes: 500
+  Gambit lines: 319
+
+  Cat    Lines  Gambits  Avg Depth   Min   Max  ECO Codes
+  --------------------------------------------------
+  A        338       45        6.8     1    22        100
+  B        350       22        9.7     1    27        100
+  C        804      214       11.0     2    36        100
+  D        324       29       11.8     2    29        100
+  E        198        9       11.7     4    24        100
+
+
+  Gambit Lines in DroidFish (319 total):
+  ------------------------------------------------------------
+    A: 45 lines
+       - Amar gambit
+       - Benko gambit
+       - Benko gambit accepted
+       - Benko gambit half accepted
+       - Benko gambit, 7.e4
+       - Benko gambit, Nd2 variation
+       - Benko gambit, Ne2 variation
+       - Benko gambit, Nescafe Frappe attack
+       - Benko gambit, Zaitsev system
+       - Benko gambit, fianchetto variation
+       ... and 33 more
+    B: 22 lines
+       - Alekhine's defence, O'Sullivan gambit
+       - Caro-Kann, Alekhine gambit
+       - Caro-Kann, Rasa-Studier gambit
+       - KP, Nimzovich defence, Marshall gambit
+       - KP, Nimzovich defence, Wheeler gambit
+       - Scandinavian gambit
+       - Scandinavian, Icelandic gambit
+       - Scandinavian, Mieses-Kotrvc gambit
+       - Sicilian, Andreaschek gambit
+       - Sicilian, Canal-Sokolsky attack, Bronstein gambit
+       ... and 11 more
+    C: 214 lines
+       - Bishop's opening, Calabrese counter-gambit
+       - Bishop's opening, Calabrese counter-gambit, Jaenisch variation
+       - Bishop's opening, Four pawns' gambit
+       - Bishop's opening, Greco gambit
+       - Bishop's opening, Lewis counter-gambit
+       - Bishop's opening, Lewis gambit
+       - Bishop's opening, Lopez gambit
+       - Bishop's opening, MacDonnell double gambit
+       - Bishop's opening, Ponziani gambit
+       - Bishop's opening, Urusov gambit
+       ... and 186 more
+    D: 29 lines
+       - Blackmar gambit
+       - Blackmar-Diemer gambit
+       - Blackmar-Diemer, Lemberg counter-gambit
+       - Grünfeld, Grünfeld gambit
+       - Grünfeld, Grünfeld gambit accepted
+       - Grünfeld, Grünfeld gambit, Botvinnik variation
+       - Grünfeld, Grünfeld gambit, Capablanca variation
+       - Grünfeld, Spike gambit
+       - QGD Slav, Slav gambit
+       - QGD Slav, Tolush-Geller gambit
+       ... and 17 more
+    E: 9 lines
+       - Blumenfeld counter-gambit
+       - Blumenfeld counter-gambit accepted
+       - Blumenfeld counter-gambit, Dus-Chotimursky variation
+       - Blumenfeld counter-gambit, Spielmann variation
+       - Catalan, closed, Spassky gambit
+       - King's Indian, Danube gambit
+       - King's Indian, Four pawns attack, Florentine gambit
+       - Nimzo-Indian, Leningrad, ...b5 gambit
+       - Nimzo-Indian, classical, Adorjan gambit
+
+
+======================================================================
+  LICHESS Chess Openings
+  Total entries: 3687
+======================================================================
+  Unique ECO codes: 498
+  Gambit lines: 1242
+
+  Cat    Lines  Gambits  Avg Depth   Min   Max  ECO Codes
+  --------------------------------------------------
+  A        791      228        6.7     1    22        100
+  B        755      153        9.1     1    27        100
+  C       1238      527       10.4     2    36        100
+  D        550      311       11.2     2    29         98
+  E        353       23       12.3     4    27        100
+
+
+  Gambit Lines in Lichess (1242 total):
+  ------------------------------------------------------------
+    A: 228 lines
+       - Amar Opening: Paris Gambit
+       - Amar Opening: Paris Gambit, Gent Gambit
+       - Anderssen's Opening: Polish Gambit
+       - Barnes Opening: Gedult Gambit
+       - Benko Gambit
+       - Benko Gambit Accepted
+       - Benko Gambit Accepted: Central Storming Variation
+       - Benko Gambit Accepted: Dlugy Variation
+       - Benko Gambit Accepted: Fianchetto Variation
+       - Benko Gambit Accepted: Fully Accepted Variation
+       ... and 208 more
+    B: 153 lines
+       - Alekhine Defense: Four Pawns Attack, Cambridge Gambit
+       - Alekhine Defense: Hunt Variation, Lasker Simul Gambit
+       - Alekhine Defense: Hunt Variation, Matsukevich Gambit
+       - Alekhine Defense: Hunt Variation, Mikenas Gambit
+       - Alekhine Defense: Krejcik Variation, Krejcik Gambit
+       - Alekhine Defense: Modern Variation, Alekhine Gambit
+       - Alekhine Defense: O'Sullivan Gambit
+       - Alekhine Defense: Scandinavian Variation, Geschev Gambit
+       - Alekhine Defense: Scandinavian Variation, Myers Gambit
+       - Alekhine Defense: Spielmann Gambit
+       ... and 141 more
+    C: 527 lines
+       - Bishop's Opening: Anderssen Gambit
+       - Bishop's Opening: Berlin Defense, Greco Gambit
+       - Bishop's Opening: Boden-Kieseritzky Gambit
+       - Bishop's Opening: Boden-Kieseritzky Gambit, Lichtenhein Defense
+       - Bishop's Opening: Calabrese Countergambit
+       - Bishop's Opening: Calabrese Countergambit, Jaenisch Variation
+       - Bishop's Opening: Four Pawns Gambit
+       - Bishop's Opening: Horwitz Gambit
+       - Bishop's Opening: Khan Gambit
+       - Bishop's Opening: Krejcik Gambit
+       ... and 497 more
+    D: 311 lines
+       - Blackmar-Diemer Gambit
+       - Blackmar-Diemer Gambit Accepted
+       - Blackmar-Diemer Gambit Accepted: Bogoljubow Defense
+       - Blackmar-Diemer Gambit Accepted: Bogoljubow Defense, Kloss Attack
+       - Blackmar-Diemer Gambit Accepted: Bogoljubow Defense, Mad Dog Attack
+       - Blackmar-Diemer Gambit Accepted: Bogoljubow Defense, Nimzowitsch Attack
+       - Blackmar-Diemer Gambit Accepted: Bogoljubow Defense, Studier Attack
+       - Blackmar-Diemer Gambit Accepted: Euwe Defense
+       - Blackmar-Diemer Gambit Accepted: Euwe Defense, Zilbermints Gambit
+       - Blackmar-Diemer Gambit Accepted: Gunderam Defense
+       ... and 261 more
+    E: 23 lines
+       - Blumenfeld Countergambit
+       - Blumenfeld Countergambit Accepted
+       - Blumenfeld Countergambit: Duz-Khotimirsky Variation
+       - Blumenfeld Countergambit: Spielmann Variation
+       - Catalan Opening: Closed, Spassky Gambit
+       - Catalan Opening: Hungarian Gambit
+       - Indian Defense: Anti-Grünfeld, Adorjan Gambit
+       - Indian Defense: Anti-Grünfeld, Alekhine Variation, Leko Gambit
+       - Indian Defense: Devin Gambit
+       - King's Indian Defense: Four Pawns Attack, Florentine Gambit
+       ... and 13 more
+
+
+======================================================================
+  SCID scid.eco
+  Total entries: 2920
+======================================================================
+  Unique ECO codes: 242
+  Gambit lines: 284
+
+  Cat    Lines  Gambits  Avg Depth   Min   Max  ECO Codes
+  --------------------------------------------------
+  A       1113       95        5.4     0    11         65
+  B        547       29        5.8     1    11         43
+  C        577      131        6.5     2    10         59
+  D        527       25        7.1     2    12         48
+  E        156        4        7.4     4    10         27
+
+
+  Gambit Lines in SCID (284 total):
+  ------------------------------------------------------------
+    A: 95 lines
+       - Amar: Paris Gambit
+       - Benko Gambit
+       - Benko Gambit: 4.Nd2
+       - Benko Gambit: 4.Nf3
+       - Benko Gambit: 4.Nf3 Bb7
+       - Benko Gambit: 4.Nf3 Bb7 5.a4
+       - Benko Gambit: 4.Nf3 bxc4
+       - Benko Gambit: 4.Nf3 g6
+       - Benko Gambit: 4.a4
+       - Benko Gambit: 4.cxb5
+       ... and 84 more
+    B: 29 lines
+       - Alekhine: O'Sullivan Gambit
+       - Alekhine: Scandinavian, Geschev Gambit
+       - Alekhine: Spielmann Gambit
+       - Caro-Kann: Hector Gambit
+       - Caro-Kann: Mieses Gambit
+       - Caro-Kann: Rasa-Studier Gambit
+       - Caro-Kann: Ulysses Gambit
+       - Caro-Kann: von Hennig Gambit
+       - Modern: Mittenberger Gambit
+       - Nimzowitsch Defence: Aachen Gambit
+       ... and 18 more
+    C: 131 lines
+       - Bishop's Opening: Anderssen Gambit
+       - Bishop's Opening: Calabrese Countergambit
+       - Bishop's Opening: Greco Gambit
+       - Bishop's Opening: Lewis Countergambit
+       - Bishop's Opening: Lewis Gambit
+       - Bishop's Opening: MacDonnell Gambit
+       - Bishop's Opening: Urusov Gambit
+       - Centre Game: Halasz Gambit
+       - Danish Gambit
+       - Danish Gambit: Accepted
+       ... and 119 more
+    D: 25 lines
+       - Blackmar-Diemer Gambit (BDG)
+       - Blackmar-Diemer Gambit (BDG): 2.e4
+       - Blackmar-Diemer Gambit (BDG): 2.e4 dxe4
+       - Blackmar-Diemer: Beyer Countergambit
+       - Blackmar-Diemer: Gedult Gambit
+       - Blackmar-Diemer: Hubsch Gambit
+       - Blackmar-Diemer: Lemberger Countergambit
+       - Diemer-Duhm Gambit (DDG)
+       - Diemer-Duhm Gambit (DDG) Accepted
+       - Diemer-Duhm Gambit (DDG) vs. Slav/Caro-Kann
+       ... and 15 more
+    E: 4 lines
+       - Blumenfeld Countergambit
+       - Catalan: Hungarian Gambit
+       - King's Indian: 3.d5, Danube/Adorjan Gambit
+       - Queen's Pawn: Neo-Indian, Devin Gambit
+
+
+======================================================================
+  GAP ANALYSIS: ECO Codes Missing from DroidFish
+======================================================================
+  DroidFish ECO codes: 500
+  Lichess ECO codes:   498
+  SCID ECO codes:      242
+  Missing from DroidFish: 0
+
+
+  Gambit lines in Lichess but NOT in DroidFish (1160 unique names):
+    [B03] Alekhine Defense: Four Pawns Attack, Cambridge Gambit
+    [B02] Alekhine Defense: Hunt Variation, Lasker Simul Gambit
+    [B02] Alekhine Defense: Hunt Variation, Matsukevich Gambit
+    [B02] Alekhine Defense: Hunt Variation, Mikenas Gambit
+    [B02] Alekhine Defense: Krejcik Variation, Krejcik Gambit
+    [B03] Alekhine Defense: Modern Variation, Alekhine Gambit
+    [B03] Alekhine Defense: O'Sullivan Gambit
+    [B02] Alekhine Defense: Scandinavian Variation, Geschev Gambit
+    [B02] Alekhine Defense: Scandinavian Variation, Myers Gambit
+    [B02] Alekhine Defense: Spielmann Gambit
+    [A00] Amar Opening: Paris Gambit
+    [A00] Amar Opening: Paris Gambit, Gent Gambit
+    [A00] Anderssen's Opening: Polish Gambit
+    [A00] Barnes Opening: Gedult Gambit
+    [A58] Benko Gambit Accepted: Central Storming Variation
+    [A57] Benko Gambit Accepted: Dlugy Variation
+    [A58] Benko Gambit Accepted: Fianchetto Variation
+    [A58] Benko Gambit Accepted: Fully Accepted Variation
+    [A59] Benko Gambit Accepted: King Walk Variation
+    [A57] Benko Gambit Accepted: Modern Variation
+    [A57] Benko Gambit Accepted: Pawn Return Variation
+    [A59] Benko Gambit Accepted: Yugoslav
+    [A57] Benko Gambit Declined: Bishop Attack
+    [A57] Benko Gambit Declined: Hjørring Countergambit
+    [A57] Benko Gambit Declined: Main Line
+    [A57] Benko Gambit Declined: Pseudo-Sämisch
+    [A57] Benko Gambit Declined: Quiet Line
+    [A57] Benko Gambit Declined: Sosonko Variation
+    [A58] Benko Gambit: Fianchetto Variation
+    [A57] Benko Gambit: Mutkin Countergambit
+    ... and 1130 more
+
+
+======================================================================
+  DEPTH DISTRIBUTION COMPARISON
+======================================================================
+
+  DroidFish (n=2014, avg=10.3, max=36):
+      1-4 half-moves:   250 ( 12.4%) ######
+      5-8 half-moves:   573 ( 28.5%) ##############
+     9-12 half-moves:   578 ( 28.7%) ##############
+    13-16 half-moves:   348 ( 17.3%) ########
+    17-20 half-moves:   184 (  9.1%) ####
+      21+ half-moves:    81 (  4.0%) ##
+
+  Lichess (n=3687, avg=9.6, max=36):
+      1-4 half-moves:   494 ( 13.4%) ######
+      5-8 half-moves:  1246 ( 33.8%) ################
+     9-12 half-moves:  1010 ( 27.4%) #############
+    13-16 half-moves:   562 ( 15.2%) #######
+    17-20 half-moves:   270 (  7.3%) ###
+      21+ half-moves:   105 (  2.8%) #
+
+  SCID (n=2920, avg=6.1, max=12):
+      1-4 half-moves:   628 ( 21.5%) ##########
+      5-8 half-moves:  1981 ( 67.8%) #################################
+     9-12 half-moves:   311 ( 10.7%) #####
+    13-16 half-moves:     0 (  0.0%) 
+    17-20 half-moves:     0 (  0.0%) 
+      21+ half-moves:     0 (  0.0%) 
+
+======================================================================
+  SUMMARY & RECOMMENDATIONS
+======================================================================
+
+  Current DroidFish book: 2014 lines across 500 ECO codes
+  Lichess openings:       3687 lines across 498 ECO codes
+  SCID database:          2920 lines across 242 ECO codes
+
+  Key findings:
+  - DroidFish has strong C-category coverage but weak E-category
+  - Lichess dataset provides good modern opening names and lines
+  - SCID has the deepest sub-classification (extended ECO codes)
+  - Gambit lines need significant expansion (see gap analysis above)
+
+  Recommended merge strategy:
+  1. Use DroidFish eco.pgn as base (retains existing format)
+  2. Add missing ECO codes from Lichess openings
+  3. Deepen lines using SCID data (sub-codes → deeper variations)
+  4. Tag all gambit entries with [LineType] headers
+  5. Target ~3,000 entries with balanced category coverage
+
