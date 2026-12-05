@@ -61,7 +61,8 @@ def run(serial, apk, test_apk, output, exclude=None, classes=None, runner_args=(
             log(f"{serial}: install {Path(path).name} attempt {attempt + 1} failed: {p.stdout.strip()[-200:]}")
             time.sleep(10)
         else:
-            raise RuntimeError(f"{serial}: install {path} failed: {p.stdout}{p.stderr}")
+            space = adb("shell", "df", "/data").stdout.strip()
+            raise RuntimeError(f"{serial}: install {path} failed: {p.stdout}{p.stderr}\n{space}")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     exclude = DEFAULT_EXCLUDE if exclude is None else exclude

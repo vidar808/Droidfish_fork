@@ -97,6 +97,7 @@ jobs:
           profile: pixel_5
           sdcard-path-or-size: 1024M
           ram-size: 3072M
+          disk-size: 6000M   # the 133 MB APK is copied twice during install
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           script: >-

@@ -147,6 +147,14 @@ public class MateAnalysisDisplayTest {
             if (mateSeen && quietSince != 0 && System.currentTimeMillis() - quietSince > 3000) break;
         }
         assertTrue("engine never reported a mate; last line: " + latest, mateSeen);
+        if (latest != null && !latest.equals(shown)) {
+            // Throttle state: a stuck flushPending means a trailing flush was lost; false
+            // means the final update did not schedule one.
+            Object listener = field(ctrl, "listener");
+            timeline.append("\nthrottle: flushPending=").append(field(listener, "flushPending"))
+                    .append(" lastUIUpdateTime=").append(field(listener, "lastUIUpdateTime"))
+                    .append(" now=").append(org.petero.droidfish.gamelogic.GameClock.now());
+        }
         assertEquals("screen must show the engine's final line once it goes quiet; timeline:" + timeline,
                 latest, shown);
         Matcher m = MATE.matcher(shown);
