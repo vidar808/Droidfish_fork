@@ -39,12 +39,14 @@ public class LocalPipe {
     }
 
     public final synchronized void addLine(String line) {
-        while (lines.size() > 10000) {
+        while (lines.size() > 10000 && !closed) {
             try {
                 wait();
             } catch (InterruptedException ignore) {
             }
         }
+        if (closed)
+            return; // Reader is gone; do not block the writer forever
         lines.add(line);
         notifyAll();
     }
@@ -78,7 +80,7 @@ public class LocalPipe {
     /** Close pipe. Makes readLine() return null. */
     public final synchronized void close() {
         closed = true;
-        notify();
+        notifyAll(); // Wake both readers and writers blocked on a full pipe
     }
 
     /** Return true if writer side has closed the pipe. */

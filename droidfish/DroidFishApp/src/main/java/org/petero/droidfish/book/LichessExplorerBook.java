@@ -36,15 +36,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Opening book backed by the Lichess Opening Explorer API. */
-public class LichessExplorerBook implements IOpeningBook {
+public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
     private static final String TAG = "LichessExplorerBook";
-    private static final String BASE_URL = "https://explorer.lichess.ovh";
+    private static final String BASE_URL = "https://explorer.lichess.org"; // per official API spec
     private static final int CACHE_CAPACITY = 128;
     private static final long CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
     private static final long CACHE_FAIL_TTL_MS = 30 * 1000; // 30 seconds for failed fetches
@@ -55,9 +57,10 @@ public class LichessExplorerBook implements IOpeningBook {
     private static final int MAX_MOVES = 12;
 
     // Options
-    private boolean explorerEnabled = false;
-    private String database = "masters";
-    private String playerName = "";
+    private volatile boolean explorerEnabled = false;
+    private volatile String database = "masters";
+    private volatile String playerName = "";
+    private volatile String playerColor = "white";
     private String apiToken = "";
 
     // Cache: FEN (without move counters) -> ExplorerResult
@@ -69,58 +72,6 @@ public class LichessExplorerBook implements IOpeningBook {
     private volatile long lastRequestTimeMs = 0;
     private volatile long rateLimitUntilMs = 0;
     private volatile Runnable onDataReady;
-
-    /** A single move from the explorer response. */
-    public static class ExplorerMove {
-        public final String uci;
-        public final String san;
-        public final long white;
-        public final long draws;
-        public final long black;
-        public final int avgRating;
-
-        ExplorerMove(String uci, String san, long white, long draws, long black, int avgRating) {
-            this.uci = uci;
-            this.san = san;
-            this.white = white;
-            this.draws = draws;
-            this.black = black;
-            this.avgRating = avgRating;
-        }
-
-        public long totalGames() {
-            return white + draws + black;
-        }
-    }
-
-    /** Cached result for a position. */
-    public static class ExplorerResult {
-        public final String opening;
-        public final long totalWhite;
-        public final long totalDraws;
-        public final long totalBlack;
-        public final ArrayList<ExplorerMove> moves;
-        final long fetchTimestamp;
-
-        ExplorerResult(String opening, long totalWhite, long totalDraws, long totalBlack,
-                       ArrayList<ExplorerMove> moves) {
-            this.opening = opening;
-            this.totalWhite = totalWhite;
-            this.totalDraws = totalDraws;
-            this.totalBlack = totalBlack;
-            this.moves = moves;
-            this.fetchTimestamp = System.currentTimeMillis();
-        }
-
-        public long totalGames() {
-            return totalWhite + totalDraws + totalBlack;
-        }
-
-        boolean isExpired() {
-            long ttl = (totalGames() == 0 && moves.isEmpty()) ? CACHE_FAIL_TTL_MS : CACHE_TTL_MS;
-            return System.currentTimeMillis() - fetchTimestamp > ttl;
-        }
-    }
 
     @SuppressWarnings("serial")
     public LichessExplorerBook() {
@@ -150,6 +101,7 @@ public class LichessExplorerBook implements IOpeningBook {
                                && !options.lichessApiToken.isEmpty();
         this.database = options.lichessExplorerDb;
         this.playerName = options.lichessPlayerName;
+        this.playerColor = "black".equals(options.lichessPlayerColor) ? "black" : "white";
         this.apiToken = options.lichessApiToken;
     }
 
@@ -176,8 +128,15 @@ public class LichessExplorerBook implements IOpeningBook {
         return null;
     }
 
+    /** Return true if non-expired explorer data for the position is cached. */
+    public boolean isCached(BookPosInput posInput) {
+        String cacheKey = makeCacheKey(TextIO.toFEN(posInput.getCurrPos()));
+        ExplorerResult result = cache.get(cacheKey);
+        return result != null && !result.isExpired();
+    }
+
     /**
-     * Return book entries with blocking fetch (for computer search thread).
+     * Return book entries with blocking fetch (background threads only).
      * Checks cache first, then does synchronous HTTP with timeout.
      */
     public ArrayList<BookEntry> getBookEntriesBlocking(BookPosInput posInput, int timeoutMs) {
@@ -327,6 +286,10 @@ public class LichessExplorerBook implements IOpeningBook {
     }
 
     private ExplorerResult doFetch(String fen, int timeoutMs) {
+        // Whole-operation deadline: rate-limit wait, connect and the complete
+        // (possibly streamed) body must fit in timeoutMs, plus at most one
+        // final socket read timeout.
+        final long deadline = System.nanoTime() + timeoutMs * 1000000L;
         // Rate limiting
         long now = System.currentTimeMillis();
         if (now < rateLimitUntilMs)
@@ -334,6 +297,8 @@ public class LichessExplorerBook implements IOpeningBook {
 
         long elapsed = now - lastRequestTimeMs;
         if (elapsed < MIN_REQUEST_INTERVAL_MS) {
+            if (MIN_REQUEST_INTERVAL_MS - elapsed >= remainingMs(deadline))
+                return null; // Would not finish in time anyway
             try {
                 Thread.sleep(MIN_REQUEST_INTERVAL_MS - elapsed);
             } catch (InterruptedException e) {
@@ -347,8 +312,9 @@ public class LichessExplorerBook implements IOpeningBook {
             String urlStr = buildUrl(fen);
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(Math.min(timeoutMs, CONNECT_TIMEOUT_MS));
-            conn.setReadTimeout(Math.min(timeoutMs, READ_TIMEOUT_MS));
+            int left = (int)Math.max(1, remainingMs(deadline));
+            conn.setConnectTimeout(Math.min(left, CONNECT_TIMEOUT_MS));
+            conn.setReadTimeout(Math.min(left, READ_TIMEOUT_MS));
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("User-Agent", "DroidFish/1.90");
             if (!apiToken.isEmpty()) {
@@ -368,15 +334,26 @@ public class LichessExplorerBook implements IOpeningBook {
                 return null;
             }
 
-            BufferedReader reader = new BufferedReader(
-                new InputStreamReader(conn.getInputStream(), "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null)
-                sb.append(line);
-            reader.close();
-
-            return parseResponse(sb.toString());
+            // Masters/Lichess return one JSON object. The Player endpoint streams
+            // NDJSON: one complete, progressively updated JSON object per line
+            // while the player's games are being indexed. Keep the last complete
+            // object; if the stream is still running at the read timeout, use what
+            // has arrived so far.
+            ArrayList<String> lines = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.trim().isEmpty())
+                        lines.add(line);
+                    if (remainingMs(deadline) <= 0 && !lines.isEmpty())
+                        break; // Stream still running: use the newest complete line
+                }
+            } catch (java.net.SocketTimeoutException e) {
+                if (lines.isEmpty())
+                    throw e;
+            }
+            return parseResponseLines(lines);
         } catch (Exception e) {
             Log.w(TAG, "Explorer fetch error: " + e.getMessage());
             return null;
@@ -384,6 +361,10 @@ public class LichessExplorerBook implements IOpeningBook {
             if (conn != null)
                 conn.disconnect();
         }
+    }
+
+    private static long remainingMs(long deadlineNanos) {
+        return (deadlineNanos - System.nanoTime()) / 1000000L;
     }
 
     /** Build the API URL for the configured database. */
@@ -399,6 +380,7 @@ public class LichessExplorerBook implements IOpeningBook {
                 case "player":
                     String encodedPlayer = URLEncoder.encode(playerName, "UTF-8");
                     return BASE_URL + "/player?player=" + encodedPlayer
+                            + "&color=" + playerColor   // required by the API
                             + "&fen=" + encodedFen
                             + "&moves=" + MAX_MOVES;
                 case "masters":
@@ -409,6 +391,23 @@ public class LichessExplorerBook implements IOpeningBook {
         } catch (Exception e) {
             return BASE_URL + "/masters?fen=" + fen + "&moves=" + MAX_MOVES;
         }
+    }
+
+    /** Parse a response that may be a single JSON object (possibly spread over
+     *  several lines) or NDJSON (one complete object per line, last is newest). */
+    static ExplorerResult parseResponseLines(List<String> lines) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String l = lines.get(i).trim();
+            if (l.startsWith("{") && l.endsWith("}")) {
+                ExplorerResult r = parseResponse(l);
+                if (r != null)
+                    return r;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines)
+            sb.append(l);
+        return parseResponse(sb.toString());
     }
 
     /** Parse the JSON response from the Lichess explorer API. */
@@ -477,7 +476,10 @@ public class LichessExplorerBook implements IOpeningBook {
 
     /** Build cache key including database name and FEN (without move counters). */
     private String makeCacheKey(String fen) {
-        return database + ":" + stripMoveCounters(fen);
+        String db = database;
+        if ("player".equals(db)) // Results depend on the player and color
+            db = db + ":" + playerName.toLowerCase(Locale.US) + ":" + playerColor;
+        return db + ":" + stripMoveCounters(fen);
     }
 
     /** Strip halfmove clock and fullmove counter from FEN for cache key. */

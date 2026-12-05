@@ -97,6 +97,23 @@ public class EcoDb {
 
             if (idx != null) {
                 Node ecoNode = readNode(idx);
+                // The first occurrence can be an unnamed prefix of a different
+                // opening. A later transposition may carry the actual ECO name.
+                // This matters especially for a game loaded directly from FEN,
+                // where there is no earlier history to walk backwards through.
+                if (ecoNode.ecoIdx == -1) {
+                    ArrayList<Short> namedDuplicates = posHashToNodeIdx2.get(gt.currentPos.zobristHash());
+                    if (namedDuplicates != null) {
+                        for (Short duplicate : namedDuplicates) {
+                            Node candidate = readNode(duplicate);
+                            if (candidate.ecoIdx != -1) {
+                                idx = duplicate;
+                                ecoNode = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
                 if (ecoNode.ecoIdx != -1) {
                     nodeIdx = idx;
                     break;

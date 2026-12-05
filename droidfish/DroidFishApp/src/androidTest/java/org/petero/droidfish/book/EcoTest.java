@@ -76,11 +76,12 @@ public class EcoTest {
 
             game.processString("Nxe5");
             eco = ecoDb.getEco(game.tree).getName();
-            assertEquals("C42: Petrov's defence", eco);
+            // These positions now have their own labels in the expanded corpus.
+            assertEquals("C42: Petrov's Defense", eco);
 
             game.processString("d6");
             eco = ecoDb.getEco(game.tree).getName();
-            assertEquals("C42: Petrov's defence", eco);
+            assertEquals("C42: Petrov's Defense", eco);
 
             game.processString("Nxf7");
             eco = ecoDb.getEco(game.tree).getName();
@@ -88,7 +89,7 @@ public class EcoTest {
 
             game.undoMove();
             eco = ecoDb.getEco(game.tree).getName();
-            assertEquals("C42: Petrov's defence", eco);
+            assertEquals("C42: Petrov's Defense", eco);
 
             game.processString("Nf3");
             game.processString("Nxe4");

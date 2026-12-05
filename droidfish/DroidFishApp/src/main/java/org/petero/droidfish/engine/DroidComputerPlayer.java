@@ -49,6 +49,9 @@ public class DroidComputerPlayer {
     /** Pending UCI options to send when engine becomes idle. */
     private Map<String,String> pendingOptions = new TreeMap<>();
 
+    /** Search request waiting for a background opening book lookup, or null. */
+    private SearchRequest pendingBookRequest = null;
+
     /** Set when "ucinewgame" needs to be sent. */
     private boolean newGame = false;
 
@@ -100,6 +103,7 @@ public class DroidComputerPlayer {
         ArrayList<Move> mList;  // Moves after prevPos, including ponderMove
         Position currPos;       // currPos = prevPos + mList - ponderMove
         boolean drawOffer;      // True if other side made draw offer
+        boolean bookLookupChecked; // True after the selected local/online book was consulted
 
         boolean isSearch;       // True if regular search or ponder search
         boolean isAnalyze;      // True if analysis search
@@ -331,6 +335,14 @@ public class DroidComputerPlayer {
         }
     }
 
+    /** Return true if an engine is running and has reported its UCI options,
+     *  so getEloData() reflects the engine's real capabilities. */
+    public final synchronized boolean engineInitialized() {
+        return uciEngine != null &&
+               engineState.state != MainState.READ_OPTIONS &&
+               engineState.state != MainState.DEAD;
+    }
+
     /** Return engine Elo strength data. */
     public synchronized EloData getEloData() {
         EloData ret = new EloData();
@@ -457,6 +469,25 @@ public class DroidComputerPlayer {
         if (sr.ponderMove == null) {
             // If we have a book move, play it.
             BookPosInput posInput = new BookPosInput(sr.currPos, sr.prevPos, sr.mList);
+            if (!sr.bookLookupChecked && book.needsBookLookup(posInput)) {
+                // A cold local database or online book must load off the UI
+                // thread. Resume this request when ready, unless cancelled.
+                final SearchRequest fsr = sr;
+                pendingBookRequest = sr;
+                Thread t = new Thread(() -> {
+                    book.fetchBook(posInput, 5000);
+                    synchronized (DroidComputerPlayer.this) {
+                        if (pendingBookRequest != fsr)
+                            return;
+                        pendingBookRequest = null;
+                        fsr.bookLookupChecked = true;
+                        queueSearchRequest(fsr);
+                    }
+                }, "OpeningBookLookup");
+                t.setDaemon(true);
+                t.start();
+                return;
+            }
             Move bookMove = book.getBookMove(posInput);
             if (bookMove != null) {
                 if (canClaimDraw(sr.currPos, posHashList, posHashListSize, bookMove).isEmpty()) {
@@ -527,6 +558,7 @@ public class DroidComputerPlayer {
     /** Tell engine to stop searching. */
     public final synchronized boolean stopSearch() {
         searchRequest = null;
+        pendingBookRequest = null;
         switch (engineState.state) {
         case SEARCH:
         case PONDER:
@@ -741,8 +773,14 @@ public class DroidComputerPlayer {
                 if (t1 - t0 >= 1000)
                     break;
             }
-            if ((s == null) || Thread.currentThread().isInterrupted())
+            if (Thread.currentThread().isInterrupted())
                 return;
+            if (s == null) {
+                // Pipe closed without shutdownEngine(): the engine process died
+                // or the network connection dropped.
+                engineLost(uci);
+                return;
+            }
             processEngineOutput(uci, s);
             if (Thread.currentThread().isInterrupted())
                 return;
@@ -750,6 +788,33 @@ public class DroidComputerPlayer {
             if (Thread.currentThread().isInterrupted())
                 return;
         }
+    }
+
+    /** Handle unexpected engine termination. If a search was active, shut the
+     *  dead engine down and tell the listener so it can restart the search. */
+    private void engineLost(UCIEngine uci) {
+        int lostId = -1;
+        synchronized (this) {
+            if (uci != uciEngine)
+                return; // Already shut down or replaced on purpose
+            if (searchRequest != null) {
+                lostId = searchRequest.searchId;
+            } else {
+                switch (engineState.state) {
+                case SEARCH: case PONDER: case ANALYZE:
+                    lostId = engineState.searchId;
+                    break;
+                default:
+                    break;
+                }
+            }
+            searchRequest = null;
+            pendingBookRequest = null;
+            shutdownEngine();
+        }
+        // Outside the lock: the listener may post work that takes the controller lock.
+        if (lostId >= 0)
+            listener.notifyEngineLost(lostId);
     }
 
     /** Process one line of data from the engine. */

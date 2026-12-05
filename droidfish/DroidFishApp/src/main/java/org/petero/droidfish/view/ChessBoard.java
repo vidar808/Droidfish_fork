@@ -188,17 +188,20 @@ public abstract class ChessBoard extends View {
         int piece1, from1, to1, hide1;
         int piece2, from2, to2, hide2;
 
-        /** Check if animation is still running. Thread-safe: compares against
-         *  the hash captured at animation start, not the live position. */
+        /** Check if animation is still running. Called on the UI thread only.
+         *  The animation only applies while the board shows the position it
+         *  was created for (e.g. not after undo/navigation during animation). */
         public final boolean isRunning() {
-            return !paused && startTime >= 0 && System.currentTimeMillis() < stopTime;
+            return !paused && startTime >= 0 && System.currentTimeMillis() < stopTime &&
+                   posHash == pos.zobristHash();
         }
         public final boolean updateState() {
             now = System.currentTimeMillis();
             return animActive();
         }
         private boolean animActive() {
-            return !paused && startTime >= 0 && now < stopTime;
+            return !paused && startTime >= 0 && now < stopTime &&
+                   posHash == pos.zobristHash();
         }
         public final boolean squareHidden(int sq) {
             if (!animActive())

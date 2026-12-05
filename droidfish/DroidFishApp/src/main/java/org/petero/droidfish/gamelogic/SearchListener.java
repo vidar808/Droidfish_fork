@@ -89,4 +89,9 @@ public interface SearchListener {
 
     /** Report that engine has been initialized. */
     void notifyEngineInitialized();
+
+    /** Report that the engine process or connection ended unexpectedly while
+     *  search request id was active. The engine has been shut down; queueing
+     *  a new request starts (or reconnects) it again. Called on the engine thread. */
+    void notifyEngineLost(int id);
 }

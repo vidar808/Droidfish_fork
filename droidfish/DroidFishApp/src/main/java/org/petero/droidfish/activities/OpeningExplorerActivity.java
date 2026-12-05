@@ -19,8 +19,16 @@
 package org.petero.droidfish.activities;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.preference.PreferenceManager;
+import org.petero.droidfish.ColorTheme;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
+import android.net.Uri;
+import android.widget.Toast;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
@@ -32,8 +40,13 @@ import org.petero.droidfish.activities.util.ChessBoardExplorer;
 import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.LichessExplorerBook;
-import org.petero.droidfish.book.LichessExplorerBook.ExplorerMove;
-import org.petero.droidfish.book.LichessExplorerBook.ExplorerResult;
+import org.petero.droidfish.book.OpeningExplorer;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerMove;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import org.petero.droidfish.book.LocalExplorerBook;
+import org.petero.droidfish.book.LocalBookDatabase;
+import org.petero.droidfish.book.LocalBookImporter;
+import org.petero.droidfish.book.UserBookFiles;
 import org.petero.droidfish.gamelogic.ChessParseError;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
@@ -44,11 +57,13 @@ import org.petero.droidfish.gamelogic.UndoInfo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Dedicated Lichess-style Opening Explorer activity. */
+/** Offline opening study with explicitly selected optional online sources. */
 public class OpeningExplorerActivity extends Activity {
     private ChessBoardExplorer board;
-    private TextView tabMasters, tabLichess, tabPlayer;
+    private TextView tabLocal, tabImported, tabMasters, tabLichess, tabPlayer, sourceText;
     private TextView openingNameView;
     private TextView movePathView;
     private ListView moveListView;
@@ -56,6 +71,13 @@ public class OpeningExplorerActivity extends Activity {
     private Button btnBack, btnForward;
 
     private LichessExplorerBook explorerBook;
+    private LocalExplorerBook localBook, importedBook;
+    private Button importButton, useBookButton;
+    private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
+    private static final int IMPORT_BOOK = 1701;
+    /** Intent extra: open the file picker immediately (from Select opening book). */
+    public static final String EXTRA_START_IMPORT = "startBookImport";
+    private boolean importing;
     private ExplorerMoveAdapter adapter;
 
     private ArrayList<Position> posHistory;
@@ -63,6 +85,7 @@ public class OpeningExplorerActivity extends Activity {
     private int currentIndex;
 
     private String playerName = "";
+    private String playerColor = "white";
     private String apiToken = "";
     private boolean boardFlipped = false;
     private int selectedDbIndex = 0;
@@ -73,16 +96,24 @@ public class OpeningExplorerActivity extends Activity {
     private boolean isDrag;
     private static final float SWIPE_THRESHOLD_DP = 40;
 
-    private static final String[] DB_VALUES = {"masters", "lichess", "player"};
+    private static final String[] DB_VALUES = {"local", "imported", "masters", "lichess", "player"};
     private static final int COLOR_TAB_ACTIVE   = 0xFFE8E6E3;
     private static final int COLOR_TAB_INACTIVE = 0xFF7B7769;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ColorTheme.instance().readColors(PreferenceManager.getDefaultSharedPreferences(this));
         setContentView(R.layout.activity_opening_explorer);
 
         board = findViewById(R.id.explorerBoard);
+        tabLocal = findViewById(R.id.tabLocal);
+        tabImported = findViewById(R.id.tabImported);
+        sourceText = findViewById(R.id.explorerSource);
+        sourceText.setOnClickListener(v -> showSourceInfo());
+        importButton = findViewById(R.id.btnImportBook);
+        useBookButton = findViewById(R.id.btnUseBook);
+        useBookButton.setOnClickListener(v -> useSelectedBookForPlay());
         tabMasters = findViewById(R.id.tabMasters);
         tabLichess = findViewById(R.id.tabLichess);
         tabPlayer = findViewById(R.id.tabPlayer);
@@ -96,12 +127,14 @@ public class OpeningExplorerActivity extends Activity {
         board.highlightLastMove = true;
 
         // Parse intent extras
-        String lichessDb = getIntent().getStringExtra("lichessDb");
-        if (lichessDb == null)
-            lichessDb = "masters";
+        String initialSource = getIntent().getStringExtra("explorerSource");
+        if (initialSource == null) initialSource = "local";
         playerName = getIntent().getStringExtra("playerName");
         if (playerName == null)
             playerName = "";
+        playerColor = getIntent().getStringExtra("playerColor");
+        if (playerColor == null)
+            playerColor = "white";
         apiToken = getIntent().getStringExtra("lichessApiToken");
         if (apiToken == null)
             apiToken = "";
@@ -110,7 +143,7 @@ public class OpeningExplorerActivity extends Activity {
 
         // Determine initial db index
         for (int i = 0; i < DB_VALUES.length; i++) {
-            if (DB_VALUES[i].equals(lichessDb)) { selectedDbIndex = i; break; }
+            if (DB_VALUES[i].equals(initialSource)) { selectedDbIndex = i; break; }
         }
 
         // Always start from standard starting position
@@ -126,13 +159,24 @@ public class OpeningExplorerActivity extends Activity {
         currentIndex = 0;
 
         // Database tab buttons
-        tabMasters.setOnClickListener(v -> selectDb(0));
-        tabLichess.setOnClickListener(v -> selectDb(1));
-        tabPlayer.setOnClickListener(v -> selectDb(2));
+        tabLocal.setOnClickListener(v -> selectDb(0));
+        tabImported.setOnClickListener(v -> selectDb(1));
+        tabMasters.setOnClickListener(v -> selectDb(2));
+        tabLichess.setOnClickListener(v -> selectDb(3));
+        tabPlayer.setOnClickListener(v -> selectDb(4));
+        importButton.setOnClickListener(v -> chooseImport());
         updateTabAppearance();
 
         // Explorer book
         explorerBook = new LichessExplorerBook();
+        localBook = new LocalExplorerBook();
+        importedBook = new LocalExplorerBook(true);
+        Runnable ready = () -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) refreshExplorer();
+        });
+        explorerBook.setOnDataReady(ready);
+        localBook.setOnDataReady(ready);
+        importedBook.setOnDataReady(ready);
         setupExplorerOptions(DB_VALUES[selectedDbIndex]);
 
         // Move list adapter
@@ -202,6 +246,8 @@ public class OpeningExplorerActivity extends Activity {
         // Initial state
         updateBoard();
         refreshExplorer();
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_START_IMPORT, false))
+            chooseImport();
     }
 
     @Override
@@ -209,6 +255,9 @@ public class OpeningExplorerActivity extends Activity {
         super.onDestroy();
         if (explorerBook != null)
             explorerBook.shutdown();
+        if (localBook != null) localBook.shutdown();
+        if (importedBook != null) importedBook.shutdown();
+        importExecutor.shutdownNow();
     }
 
     @Override
@@ -218,6 +267,7 @@ public class OpeningExplorerActivity extends Activity {
         outState.putBoolean("flipped", boardFlipped);
         outState.putInt("dbIndex", selectedDbIndex);
         outState.putString("playerName", playerName);
+        outState.putString("playerColor", playerColor);
         outState.putString("apiToken", apiToken);
         ArrayList<String> fens = new ArrayList<>();
         for (Position p : posHistory)
@@ -238,8 +288,10 @@ public class OpeningExplorerActivity extends Activity {
         boardFlipped = savedInstanceState.getBoolean("flipped", false);
         board.setFlipped(boardFlipped);
         playerName = savedInstanceState.getString("playerName", "");
+        playerColor = savedInstanceState.getString("playerColor", "white");
         apiToken = savedInstanceState.getString("apiToken", "");
         selectedDbIndex = savedInstanceState.getInt("dbIndex", 0);
+        if (selectedDbIndex < 0 || selectedDbIndex >= DB_VALUES.length) selectedDbIndex = 0;
         updateTabAppearance();
 
         ArrayList<String> fens = savedInstanceState.getStringArrayList("posHistory");
@@ -264,6 +316,7 @@ public class OpeningExplorerActivity extends Activity {
 
         setupExplorerOptions(DB_VALUES[selectedDbIndex]);
         updateBoard();
+        updateMovePath();
         refreshExplorer();
     }
 
@@ -277,7 +330,7 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void updateTabAppearance() {
-        TextView[] tabs = {tabMasters, tabLichess, tabPlayer};
+        TextView[] tabs = {tabLocal, tabImported, tabMasters, tabLichess, tabPlayer};
         for (int i = 0; i < tabs.length; i++) {
             if (i == selectedDbIndex) {
                 tabs[i].setTextColor(COLOR_TAB_ACTIVE);
@@ -291,9 +344,10 @@ public class OpeningExplorerActivity extends Activity {
 
     private void setupExplorerOptions(String db) {
         BookOptions opts = new BookOptions();
-        opts.lichessExplorerEnabled = true;
+        opts.lichessExplorerEnabled = !db.equals("local") && !db.equals("imported");
         opts.lichessExplorerDb = db;
         opts.lichessPlayerName = playerName;
+        opts.lichessPlayerColor = playerColor;
         opts.lichessApiToken = apiToken;
         explorerBook.setOptions(opts);
     }
@@ -340,19 +394,55 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void refreshExplorer() {
+        updatePlayButton();
+        if (selectedDbIndex >= 2 && apiToken.isEmpty()) {
+            statusText.setText(R.string.explorer_api_token_required);
+            statusText.setVisibility(View.VISIBLE);
+            moveListView.setVisibility(View.GONE);
+            board.setMoveHints(null);
+            adapter.updateMoves(null);
+            sourceText.setText(R.string.explorer_online_description);
+            updateNavButtons();
+            return;
+        }
+        if (selectedDbIndex == 1 && !LocalBookDatabase.importedFile(this).isFile()) {
+            statusText.setText(R.string.explorer_import_help);
+            statusText.setVisibility(View.VISIBLE);
+            moveListView.setVisibility(View.GONE);
+            board.setMoveHints(null);
+            adapter.updateMoves(null);
+            sourceText.setText(R.string.explorer_import_help);
+            updateNavButtons();
+            return;
+        }
         if (DB_VALUES[selectedDbIndex].equals("player") && playerName.isEmpty()) {
             showPlayerNameRequired();
             updateNavButtons();
             return;
         }
         Position pos = currentPos();
-        ExplorerResult result = explorerBook.getExplorerResult(pos);
+        OpeningExplorer provider = selectedDbIndex == 0 ? localBook : selectedDbIndex == 1 ? importedBook : explorerBook;
+        ExplorerResult result = provider.getExplorerResult(pos);
+        if (selectedDbIndex < 2) {
+            LocalExplorerBook selected = selectedDbIndex == 0 ? localBook : importedBook;
+            String detail = getString(selectedDbIndex == 0 ? R.string.explorer_local_description
+                    : R.string.explorer_imported_description);
+            sourceText.setText(selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail);
+            if (!selected.getError().isEmpty()) {
+                statusText.setText(getString(R.string.explorer_book_error, selected.getError()));
+                statusText.setVisibility(View.VISIBLE);
+                moveListView.setVisibility(View.GONE);
+                board.setMoveHints(null);
+                adapter.updateMoves(null);
+                updateNavButtons();
+                return;
+            }
+        } else sourceText.setText(R.string.explorer_online_description);
 
         if (result != null) {
             showResult(result);
         } else {
             showLoading();
-            explorerBook.setOnDataReady(() -> runOnUiThread(this::refreshExplorer));
         }
         updateNavButtons();
     }
@@ -377,7 +467,7 @@ public class OpeningExplorerActivity extends Activity {
         }
 
         if (result.moves.isEmpty()) {
-            statusText.setText(R.string.explorer_no_data);
+            statusText.setText(selectedDbIndex < 2 ? R.string.explorer_local_no_data : R.string.explorer_no_data);
             statusText.setVisibility(View.VISIBLE);
             moveListView.setVisibility(View.GONE);
             board.setMoveHints(null);
@@ -390,6 +480,7 @@ public class OpeningExplorerActivity extends Activity {
         Position pos = currentPos();
         ArrayList<Move> legalMoves = new MoveGen().legalMoves(pos);
         List<Move> hints = new ArrayList<>();
+        ArrayList<Integer> types = new ArrayList<>();
         int maxArrows = Math.min(result.moves.size(), 8);
         for (int i = 0; i < maxArrows; i++) {
             Move uciMove = TextIO.UCIstringToMove(result.moves.get(i).uci);
@@ -398,11 +489,16 @@ public class OpeningExplorerActivity extends Activity {
                 if (lm.from == uciMove.from && lm.to == uciMove.to &&
                     lm.promoteTo == uciMove.promoteTo) {
                     hints.add(lm);
+                    int type = result.moves.get(i).lineType;
+                    if (type == 1 && !pos.whiteMove || type == 2 && pos.whiteMove) type = 0;
+                    types.add(type);
                     break;
                 }
             }
         }
-        board.setMoveHints(hints.isEmpty() ? null : hints);
+        int[] hintTypes = new int[types.size()];
+        for (int i = 0; i < types.size(); i++) hintTypes[i] = types.get(i);
+        board.setMoveHints(hints.isEmpty() ? null : hints, hintTypes);
     }
 
     private void showLoading() {
@@ -490,5 +586,124 @@ public class OpeningExplorerActivity extends Activity {
     private void updateNavButtons() {
         btnBack.setEnabled(currentIndex > 0);
         btnForward.setEnabled(currentIndex < posHistory.size() - 1);
+    }
+
+    private void chooseImport() {
+        if (importing) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, IMPORT_BOOK);
+    }
+
+    private void updatePlayButton() {
+        boolean available = selectedDbIndex == 0 || selectedDbIndex == 1 &&
+                LocalBookDatabase.importedFile(this).isFile();
+        useBookButton.setVisibility(available ? View.VISIBLE : View.GONE);
+        String selected = selectedDbIndex == 1 ? "imported:" : BookOptions.DEFAULT_FILENAME;
+        String active = BookOptions.normalizeFilename(PreferenceManager.getDefaultSharedPreferences(this)
+                .getString("bookFile", BookOptions.DEFAULT_FILENAME));
+        boolean using = selected.equals(active);
+        useBookButton.setText(using ? R.string.explorer_book_active : R.string.explorer_use_for_play);
+        useBookButton.setEnabled(available && !using);
+    }
+
+    private void useSelectedBookForPlay() {
+        if (selectedDbIndex > 1 || selectedDbIndex == 1 && !LocalBookDatabase.importedFile(this).isFile()) return;
+        PreferenceManager.getDefaultSharedPreferences(this).edit().putString("bookFile",
+                selectedDbIndex == 1 ? "imported:" : BookOptions.DEFAULT_FILENAME).apply();
+        updatePlayButton();
+        Toast.makeText(this, R.string.explorer_play_selected, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showSourceInfo() {
+        String message = sourceText.getText().toString();
+        if (selectedDbIndex == 0) {
+            try (java.io.InputStream in = getAssets().open("opening-explorer-NOTICE.txt")) {
+                java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
+                byte[] bytes = new byte[1024];
+                int count;
+                while ((count = in.read(bytes)) != -1) text.write(bytes, 0, count);
+                message = new String(text.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException ignored) { }
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.opening_explorer_title)
+                .setMessage(message).setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** Polyglot/ABK: copy into private storage and select it for play. */
+    private void installBookFile(android.content.Context context, Uri uri, String name) {
+        importing = true;
+        importButton.setEnabled(false);
+        importButton.setText(R.string.explorer_importing);
+        importExecutor.submit(() -> {
+            String failure = null;
+            java.io.File installed = null;
+            try { installed = UserBookFiles.install(context, uri, name); }
+            catch (Exception e) { failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+            if (installed != null)
+                PreferenceManager.getDefaultSharedPreferences(context).edit()
+                        .putString("bookFile", installed.getAbsolutePath()).apply();
+            final String message = failure;
+            final String bookName = installed == null ? "" : installed.getName();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                importing = false;
+                importButton.setEnabled(true);
+                importButton.setText(R.string.explorer_import);
+                if (message != null) {
+                    Toast.makeText(this, getString(R.string.explorer_import_failed, message), Toast.LENGTH_LONG).show();
+                } else {
+                    updatePlayButton();
+                    Toast.makeText(this, getString(R.string.explorer_book_file_installed, bookName),
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != IMPORT_BOOK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        String displayName = "Imported PGN";
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) displayName = c.getString(0);
+        } catch (Exception ignored) { }
+        final String name = displayName;
+        final android.content.Context context = getApplicationContext();
+        if (UserBookFiles.isCtgFileName(name)) {
+            Toast.makeText(this, R.string.explorer_import_ctg, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (UserBookFiles.isBookFileName(name)) {
+            installBookFile(context, uri, name);
+            return;
+        }
+        importing = true;
+        importButton.setEnabled(false);
+        importButton.setText(R.string.explorer_importing);
+        importExecutor.submit(() -> {
+            String failure = null;
+            try { LocalBookImporter.importBook(context, uri, name); }
+            catch (Exception e) { failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+            final String message = failure;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                importing = false;
+                importButton.setEnabled(true);
+                importButton.setText(R.string.explorer_import);
+                if (message != null) {
+                    Toast.makeText(this, getString(R.string.explorer_import_failed, message), Toast.LENGTH_LONG).show();
+                } else {
+                    importedBook.reload();
+                    selectedDbIndex = 1;
+                    setupExplorerOptions("imported");
+                    updateTabAppearance();
+                    refreshExplorer();
+                    Toast.makeText(this, R.string.explorer_import_success, Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 }

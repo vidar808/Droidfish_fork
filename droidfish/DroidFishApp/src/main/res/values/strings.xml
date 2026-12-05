@@ -178,11 +178,13 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_lichessApiToken_title">Lichess API Token</string>
     <string name="prefs_lichessApiToken_summary">Personal access token from lichess.org/account/oauth/token (required for explorer)</string>
     <string name="prefs_lichessExplorer_title">Lichess Opening Explorer</string>
-    <string name="prefs_lichessExplorer_summary">Use online Lichess database for opening moves. Requires API token above.</string>
+    <string name="prefs_lichessExplorer_summary">Enable the optional online book in Select opening book. Internet and the API token above are required.</string>
     <string name="prefs_lichessExplorerDb_title">Explorer Database</string>
     <string name="prefs_lichessExplorerDb_summary">Select which game database to query</string>
     <string name="prefs_lichessPlayerName_title">Lichess Username</string>
     <string name="prefs_lichessPlayerName_summary">Your Lichess username (for Player database)</string>
+    <string name="prefs_lichessPlayerColor_title">Player Color</string>
+    <string name="prefs_lichessPlayerColor_summary">Show the player\'s games with this color (for Player database)</string>
     <string name="invalid_move">Invalid move</string>
     <string name="piece_can_not_be_moved">Piece can not be moved</string>
     <string name="preferences">Preferences</string>
@@ -225,9 +227,9 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="engine_name_in_use">Engine name in use</string>
     <string name="slash_not_allowed">Character &#47; not allowed</string>
     <string name="engine_error">Engine error</string>
-    <string name="stockfish_engine">Stockfish 18</string>
+    <string name="stockfish_engine">Stockfish 19</string>
     <string name="rodent_engine">Rodent IV</string>
-    <string name="patricia_engine">Patricia</string>
+    <string name="patricia_engine">Patricia 5.1</string>
     <string name="select_engine">Select Engine</string>
     <string name="engine_options">Engine Options</string>
     <string name="set_engine_options">Set options</string>
@@ -271,6 +273,17 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="play_as">Play as</string>
     <string name="engine_strength">Engine Strength</string>
     <string name="time_control_label">Time Control</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">This engine has no strength setting and plays at full strength.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 min (Bullet)</item>
+        <item>3 min (Blitz)</item>
+        <item>5 min (Blitz)</item>
+        <item>10 min (Rapid)</item>
+        <item>15+10 (Rapid)</item>
+        <item>30 min (Classical)</item>
+        <item>Time control from Settings</item>
+    </string-array>
     <string name="start_game">Start Game</string>
     <string name="start_new_game">Start New Game?</string>
     <!-- Network engine config activity -->
@@ -298,6 +311,17 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="net_config_auth_token">TLS + Token</string>
     <string name="net_config_auth_psk">PSK</string>
     <string name="net_config_fingerprint_mismatch">Certificate fingerprint mismatch</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">e.g. myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">Optional. The server\'s Tailscale name or 100.x address, used when you are away from home with Tailscale running on this device.</string>
+    <string name="net_engine_tls_not_pinned">TLS server certificate is not trusted yet. Open the network engine settings and use Test connection to review and trust the certificate, or pair using the server\'s QR code or connection file.</string>
+    <string name="net_config_trust_cert_title">Trust server certificate?</string>
+    <string name="net_config_trust_cert_msg">This server presented a certificate that is not trusted yet.\n\nSHA-256 fingerprint:\n%1$s\n\nOnly trust it if it matches the fingerprint shown by the server (startup log, QR code or connection file).</string>
+    <string name="net_config_cert_changed_title">Server certificate changed!</string>
+    <string name="net_config_cert_changed_msg">The server presented a different certificate than the trusted one. This happens if the server certificate was regenerated, but it can also mean someone is intercepting the connection.\n\nTrusted:\n%1$s\n\nPresented:\n%2$s\n\nOnly trust the new certificate if you regenerated it yourself.</string>
+    <string name="net_config_trust_cert_button">Trust</string>
+    <string name="net_config_cert_not_trusted">Certificate not trusted</string>
+    <string name="net_config_test_first">Use Test connection first to review and trust the server certificate</string>
     <string name="net_config_title">Network Server Config</string>
     <string name="net_config_import_file">Import Connection File</string>
     <string name="net_config_not_chessuci">Not a .chessuci file</string>
@@ -449,12 +473,14 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_bookMaxLength_title">Book Length</string>
     <string name="prefs_bookMaxLength_summary">Maximum book line length</string>
     <string name="prefs_bookPreferMainLines_title">Prefer main lines</string>
-    <string name="prefs_bookPreferMainLines_summary">Prefer book moves marked as main moves</string>
+    <string name="prefs_bookPreferMainLines_summary">Prefer book moves marked as main moves (CTG books only)</string>
     <string name="prefs_bookTournamentMode_title">Tournament mode</string>
-    <string name="prefs_bookTournamentMode_summary">Ignore moves marked as not for tournament play</string>
+    <string name="prefs_bookTournamentMode_summary">Ignore moves marked as not for tournament play (CTG books only)</string>
     <string name="prefs_bookRandom_title">Book Randomization</string>
     <string name="prefs_bookFile_title">Book Filename</string>
-    <string name="prefs_bookFile_summary">Polyglot, ABK or CTG book file in DroidFish directory on SD Card</string>
+    <string name="prefs_bookFile_summary">Bundled book by default. A selected user book takes priority, with bundled moves as fallback.</string>
+    <string name="prefs_bookUserOnly_title">Use only the selected book</string>
+    <string name="prefs_bookUserOnly_summary">When your selected book has no move, let the engine think instead of using the bundled book</string>
     <string name="prefs_pgnSettings_title">PGN Settings</string>
     <string name="prefs_pgnSettings_summary">Settings for import and export of portable game notation (PGN) data</string>
     <string name="prefs_pgn_viewer">PGN viewer</string>
@@ -865,6 +891,28 @@ If you are running on battery power, it is recommended that you change settings 
     </string-array>
     <string name="option_opening_explorer">Opening Explorer</string>
     <string name="opening_explorer_title">Opening Explorer</string>
+    <string name="explorer_db_local">Local</string>
+    <string name="explorer_db_imported">Imported</string>
+    <string name="explorer_local_book">Bundled Opening Book (offline)</string>
+    <string name="explorer_imported_book">My Imported Book</string>
+    <string name="explorer_online_book">Online Lichess Book</string>
+    <string name="explorer_use_for_play">Use for play</string>
+    <string name="explorer_book_active">Used for play</string>
+    <string name="explorer_play_selected">Opening book selected for computer play</string>
+    <string name="explorer_local_description">Offline starter + curated openings. “Line” indicates a curated move without game statistics.</string>
+    <string name="explorer_imported_description">Your book supplies moves first when selected for play; the bundled book fills gaps.</string>
+    <string name="explorer_curated_move">Line</string>
+    <string name="explorer_import">Import</string>
+    <string name="explorer_importing">Importing opening book…</string>
+    <string name="explorer_import_help">Import a PGN (games or a repertoire with variations), a prepared DroidFish explorer .db, or a Polyglot .bin / Arena .abk book from your device.</string>
+    <string name="explorer_import_ctg">CTG books need their .ctg, .ctb and .cto files together; copy all three into the DroidFish/book folder.</string>
+    <string name="explorer_book_file_installed">Installed %1$s and selected it for play</string>
+    <string name="import_book_file">Import book file…</string>
+    <string name="explorer_import_success">Opening book imported</string>
+    <string name="explorer_import_failed">Could not import book: %1$s</string>
+    <string name="explorer_book_error">Could not read book: %1$s</string>
+    <string name="explorer_local_no_data">No continuation in this book. You can import a larger PGN collection or explorer book.</string>
+    <string name="explorer_online_description">Online source · internet connection and Lichess API token required</string>
     <string name="explorer_loading">Loading\u2026</string>
     <string name="explorer_no_data">No games found for this position</string>
     <string name="explorer_api_token_required">Lichess API token required. Set it in Settings → Opening Book Settings.</string>
@@ -887,6 +935,14 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="select_server_engine">Select Server Engine</string>
     <string name="server_engine_selected">Server engine: %s</string>
     <string name="no_engine_selection">Server does not support engine selection</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>White</item>
+        <item>Black</item>
+    </string-array>
     <string-array name="lichess_explorer_db_values">
         <item>masters</item>
         <item>lichess</item>

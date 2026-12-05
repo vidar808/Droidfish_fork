@@ -21,6 +21,7 @@ package org.petero.droidfish.activities;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.RadioGroup;
@@ -36,27 +37,40 @@ import org.petero.droidfish.R;
  *
  * Shows:
  * - Color selection (White/Black radio buttons)
- * - ELO strength slider (1320-3190 for Stockfish UCI_Elo range)
+ * - Elo strength slider, using the selected engine's UCI_Elo range
+ *   (hidden when the engine cannot limit its strength)
  * - Time control dropdown (Bullet/Blitz/Rapid/Classical presets)
  *
- * On "Start Game", calls the listener with the selected parameters.
+ * The last choices are remembered. On "Start Game", calls the listener with
+ * the selected parameters.
  */
 public class QuickPlayDialog {
 
-    /** ELO range matching Stockfish UCI_Elo option. */
-    private static final int MIN_ELO = 1320;
-    private static final int MAX_ELO = 3190;
+    /** Strength range of the engine that will play. */
+    public static final class EloRange {
+        final boolean supported;
+        final int min, max;
+        private EloRange(boolean supported, int min, int max) {
+            this.supported = supported;
+            this.min = min;
+            this.max = max;
+        }
+        /** Engine supports UCI_Elo in [min, max]. */
+        public static EloRange of(int min, int max) {
+            return new EloRange(min < max, min, max);
+        }
+        /** Engine cannot limit its strength. */
+        public static EloRange unsupported() {
+            return new EloRange(false, 0, 0);
+        }
+    }
 
-    /** Time control presets: name, time(ms), increment(ms). */
-    private static final String[] TIME_LABELS = {
-        "1 min (Bullet)",
-        "3 min (Blitz)",
-        "5 min (Blitz)",
-        "10 min (Rapid)",
-        "15+10 (Rapid)",
-        "30 min (Classical)",
-        "No time limit",
-    };
+    private static final int ELO_STEP = 10;
+    private static final String PREF_ELO = "quickPlayElo";
+    private static final String PREF_TIME = "quickPlayTimeIdx";
+    private static final String PREF_BLACK = "quickPlayBlack";
+
+    /** Time control presets: time(ms), increment(ms). Labels: R.array.quick_play_time_labels. */
     private static final int[][] TIME_VALUES = {
         {60000, 0},
         {180000, 0},
@@ -64,16 +78,18 @@ public class QuickPlayDialog {
         {600000, 0},
         {900000, 10000},
         {1800000, 0},
-        {0, 0},  // 0 = no limit
+        {0, 0},  // 0 = use the time control from Settings
     };
+    private static final int DEFAULT_TIME_IDX = 2; // 5 min
 
-    /** Callback when user starts a game. */
+    /** Callback when user starts a game. elo is Integer.MAX_VALUE for full strength. */
     public interface QuickPlayListener {
         void onQuickPlay(int gameMode, int elo, int timeMs, int incrementMs);
     }
 
     /** Show the Quick Play dialog. */
-    public static Dialog create(Context context, QuickPlayListener listener) {
+    public static Dialog create(Context context, SharedPreferences prefs, EloRange range,
+                                QuickPlayListener listener) {
         View content = View.inflate(context, R.layout.quick_play_dialog, null);
 
         RadioGroup colorGroup = content.findViewById(R.id.quick_play_color);
@@ -81,57 +97,80 @@ public class QuickPlayDialog {
         TextView eloLabel = content.findViewById(R.id.quick_play_elo_label);
         Spinner timeSpinner = content.findViewById(R.id.quick_play_time);
 
-        // ELO slider (0-100 maps to MIN_ELO-MAX_ELO)
-        eloSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int elo = progressToElo(progress);
-                eloLabel.setText("ELO: " + elo);
-            }
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) { }
-        });
-        eloSeekBar.setProgress(50);
+        colorGroup.check(prefs.getBoolean(PREF_BLACK, false) ? R.id.quick_play_black
+                                                             : R.id.quick_play_white);
+
+        if (range.supported) {
+            eloSeekBar.setMax(stepsFor(range));
+            eloSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    eloLabel.setText(context.getString(R.string.quick_play_elo,
+                                                       progressToElo(range, progress)));
+                }
+                @Override
+                public void onStartTrackingTouch(SeekBar seekBar) { }
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) { }
+            });
+            int lastElo = prefs.getInt(PREF_ELO, (range.min + range.max) / 2);
+            int progress = eloToProgress(range, lastElo);
+            eloSeekBar.setProgress(progress);
+            eloLabel.setText(context.getString(R.string.quick_play_elo,
+                                               progressToElo(range, progress)));
+        } else {
+            eloSeekBar.setVisibility(View.GONE);
+            eloLabel.setText(R.string.quick_play_full_strength);
+        }
 
         // Time control dropdown
+        String[] timeLabels = context.getResources().getStringArray(R.array.quick_play_time_labels);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
-            context, android.R.layout.simple_spinner_item, TIME_LABELS);
+            context, android.R.layout.simple_spinner_item, timeLabels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         timeSpinner.setAdapter(adapter);
-        timeSpinner.setSelection(2); // Default: 5 min
+        int timeIdx = prefs.getInt(PREF_TIME, DEFAULT_TIME_IDX);
+        if (timeIdx < 0 || timeIdx >= TIME_VALUES.length || timeIdx >= timeLabels.length)
+            timeIdx = DEFAULT_TIME_IDX;
+        timeSpinner.setSelection(timeIdx);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setView(content);
         builder.setPositiveButton(R.string.start_game, (dialog, which) -> {
-            // Determine game mode based on color selection
-            int gameMode;
-            if (colorGroup.getCheckedRadioButtonId() == R.id.quick_play_white) {
-                gameMode = GameMode.PLAYER_WHITE;
-            } else {
-                gameMode = GameMode.PLAYER_BLACK;
-            }
+            boolean black = colorGroup.getCheckedRadioButtonId() == R.id.quick_play_black;
+            int gameMode = black ? GameMode.PLAYER_BLACK : GameMode.PLAYER_WHITE;
+            int elo = range.supported ? progressToElo(range, eloSeekBar.getProgress())
+                                      : Integer.MAX_VALUE;
+            int idx = timeSpinner.getSelectedItemPosition();
+            if (idx < 0 || idx >= TIME_VALUES.length)
+                idx = DEFAULT_TIME_IDX;
 
-            int elo = progressToElo(eloSeekBar.getProgress());
-            int timeIdx = timeSpinner.getSelectedItemPosition();
-            int timeMs = TIME_VALUES[timeIdx][0];
-            int incrementMs = TIME_VALUES[timeIdx][1];
+            SharedPreferences.Editor ed = prefs.edit();
+            ed.putBoolean(PREF_BLACK, black);
+            ed.putInt(PREF_TIME, idx);
+            if (range.supported)
+                ed.putInt(PREF_ELO, elo);
+            ed.apply();
 
-            listener.onQuickPlay(gameMode, elo, timeMs, incrementMs);
+            listener.onQuickPlay(gameMode, elo, TIME_VALUES[idx][0], TIME_VALUES[idx][1]);
         });
         builder.setNegativeButton(R.string.cancel, null);
 
         return builder.create();
     }
 
-    /** Convert seekbar progress (0-100) to ELO rating. */
-    static int progressToElo(int progress) {
-        return MIN_ELO + (progress * (MAX_ELO - MIN_ELO)) / 100;
+    static int stepsFor(EloRange range) {
+        return Math.max(1, (range.max - range.min + ELO_STEP - 1) / ELO_STEP);
     }
 
-    /** Convert ELO rating to seekbar progress (0-100). */
-    static int eloToProgress(int elo) {
-        return ((elo - MIN_ELO) * 100) / (MAX_ELO - MIN_ELO);
+    /** Convert seekbar progress to an Elo rating within the range. */
+    static int progressToElo(EloRange range, int progress) {
+        return Math.min(range.max, range.min + progress * ELO_STEP);
+    }
+
+    /** Convert an Elo rating to seekbar progress, clamped to the range. */
+    static int eloToProgress(EloRange range, int elo) {
+        int e = Math.max(range.min, Math.min(range.max, elo));
+        return Math.min(stepsFor(range), (e - range.min + ELO_STEP / 2) / ELO_STEP);
     }
 }

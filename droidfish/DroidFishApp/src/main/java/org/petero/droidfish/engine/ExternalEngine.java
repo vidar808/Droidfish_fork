@@ -84,6 +84,9 @@ public class ExternalEngine extends UCIEngineBase {
         // Default: no-op
     }
 
+    /** Maximum size of an engine stderr log file before it is rotated/truncated. */
+    private static final long MAX_LOG_BYTES = 1024 * 1024;
+
     /** Return log file for engine stderr output. Tries external storage first,
      *  falls back to app-internal storage. Returns null if neither works. */
     private File getEngineLogFile() {
@@ -214,6 +217,13 @@ public class ExternalEngine extends UCIEngineBase {
                 try {
                     File logFile = getEngineLogFile();
                     if (logFile != null) {
+                        // Keep the log bounded: rotate to <name>.log.1 when too large.
+                        if (logFile.length() > MAX_LOG_BYTES) {
+                            File old = new File(logFile.getPath() + ".1");
+                            if (old.exists())
+                                old.delete();
+                            logFile.renameTo(old);
+                        }
                         logWriter = new BufferedWriter(new FileWriter(logFile, true));
                         SimpleDateFormat sdf = new SimpleDateFormat(
                                 "yyyy-MM-dd HH:mm:ss", Locale.US);
@@ -226,15 +236,23 @@ public class ExternalEngine extends UCIEngineBase {
                 try (BufferedReader br = new BufferedReader(
                         new InputStreamReader(ep.getErrorStream()), 4096)) {
                     String line;
+                    long written = 0;
                     while ((line = br.readLine()) != null) {
                         if (Thread.currentThread().isInterrupted())
                             break;
                         Log.w(TAG, "Engine stderr: " + line);
                         if (logWriter != null) {
                             try {
+                                if (written > MAX_LOG_BYTES) {
+                                    logWriter.write("--- Log truncated (size limit) ---\n");
+                                    logWriter.close();
+                                    logWriter = null;
+                                    continue;
+                                }
                                 logWriter.write(line);
                                 logWriter.newLine();
                                 logWriter.flush();
+                                written += line.length() + 1;
                             } catch (IOException ignore) {
                             }
                         }

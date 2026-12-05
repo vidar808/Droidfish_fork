@@ -21,13 +21,19 @@ package org.petero.droidfish.engine;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import java.net.InetAddress;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -46,6 +52,15 @@ public class NetworkDiscovery {
     private DiscoveryListener listener;
     private NsdManager.DiscoveryListener nsdListener;
     private boolean discovering = false;
+
+    /** Service names found and queued/resolved, to avoid resolving duplicates
+     *  (onServiceFound can fire several times for one service, e.g. per interface). */
+    private final Set<String> knownNames = Collections.newSetFromMap(
+            new ConcurrentHashMap<String, Boolean>());
+    /** Before API 34 only one resolve may be active at a time (FAILURE_ALREADY_ACTIVE),
+     *  so resolves are queued. Guarded by resolveQueue. */
+    private final ArrayDeque<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
+    private boolean resolveActive = false;
 
     /** Represents a discovered engine on the network. */
     public static class DiscoveredEngine {
@@ -91,6 +106,10 @@ public class NetworkDiscovery {
         }
         this.listener = listener;
         engines.clear();
+        knownNames.clear();
+        synchronized (resolveQueue) {
+            resolveQueue.clear();
+        }
 
         nsdListener = new NsdManager.DiscoveryListener() {
             @Override
@@ -101,42 +120,23 @@ public class NetworkDiscovery {
             @Override
             public void onServiceFound(NsdServiceInfo serviceInfo) {
                 Log.d(TAG, "Service found: " + serviceInfo.getServiceName());
+                if (!knownNames.add(serviceInfo.getServiceName()))
+                    return;
                 // Resolve to get host/port
-                nsdManager.resolveService(serviceInfo, new NsdManager.ResolveListener() {
-                    @Override
-                    public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
-                        Log.w(TAG, "Resolve failed for " + serviceInfo.getServiceName()
-                                + " error=" + errorCode);
-                    }
-
-                    @Override
-                    public void onServiceResolved(NsdServiceInfo info) {
-                        String name = info.getServiceName();
-                        String host = info.getHost().getHostAddress();
-                        int port = info.getPort();
-
-                        // Read TXT record attributes
-                        Map<String, byte[]> attrs = info.getAttributes();
-                        boolean tls = "true".equals(getAttr(attrs, "tls"));
-                        boolean auth = "true".equals(getAttr(attrs, "auth"));
-
-                        DiscoveredEngine engine = new DiscoveredEngine(
-                                name, host, port, tls, auth);
-                        engines.add(engine);
-
-                        mainHandler.post(() -> {
-                            if (NetworkDiscovery.this.listener != null)
-                                NetworkDiscovery.this.listener.onEngineFound(engine);
-                        });
-                    }
-                });
+                enqueueResolve(serviceInfo);
             }
 
             @Override
             public void onServiceLost(NsdServiceInfo serviceInfo) {
                 String name = serviceInfo.getServiceName();
                 Log.d(TAG, "Service lost: " + name);
-                engines.removeIf(e -> e.name.equals(name));
+                knownNames.remove(name);
+                synchronized (engines) {
+                    // Not removeIf(): CopyOnWriteArrayList.removeIf requires API 24
+                    for (DiscoveredEngine e : engines)
+                        if (e.name.equals(name))
+                            engines.remove(e);
+                }
                 mainHandler.post(() -> {
                     if (NetworkDiscovery.this.listener != null)
                         NetworkDiscovery.this.listener.onEngineRemoved(name);
@@ -169,8 +169,102 @@ public class NetworkDiscovery {
         discovering = true;
     }
 
+    private static boolean serializeResolves() {
+        return Build.VERSION.SDK_INT < 34;
+    }
+
+    /** Resolve a service, queueing it if another resolve is active (pre API 34). */
+    private void enqueueResolve(NsdServiceInfo serviceInfo) {
+        if (serializeResolves()) {
+            synchronized (resolveQueue) {
+                if (resolveActive) {
+                    resolveQueue.add(serviceInfo);
+                    return;
+                }
+                resolveActive = true;
+            }
+        }
+        startResolve(serviceInfo);
+    }
+
+    /** Called when a resolve finishes; starts the next queued resolve, if any. */
+    private void resolveFinished() {
+        if (!serializeResolves())
+            return;
+        NsdServiceInfo next;
+        synchronized (resolveQueue) {
+            next = resolveQueue.poll();
+            if (next == null) {
+                resolveActive = false;
+                return;
+            }
+        }
+        startResolve(next);
+    }
+
+    /** Start resolving a service. A new ResolveListener is used for each call,
+     *  since a listener can't be reused while a resolve is in progress. */
+    private void startResolve(NsdServiceInfo serviceInfo) {
+        try {
+            nsdManager.resolveService(serviceInfo, new NsdManager.ResolveListener() {
+                @Override
+                public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                    Log.w(TAG, "Resolve failed for " + serviceInfo.getServiceName()
+                            + " error=" + errorCode);
+                    // Allow a retry if the service is reported again
+                    knownNames.remove(serviceInfo.getServiceName());
+                    resolveFinished();
+                }
+
+                @Override
+                public void onServiceResolved(NsdServiceInfo info) {
+                    try {
+                        addResolved(info);
+                    } finally {
+                        resolveFinished();
+                    }
+                }
+            });
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "resolveService: " + e.getMessage());
+            knownNames.remove(serviceInfo.getServiceName());
+            resolveFinished();
+        }
+    }
+
+    private void addResolved(NsdServiceInfo info) {
+        String name = info.getServiceName();
+        InetAddress addr = info.getHost();
+        if (addr == null)
+            return;
+        String host = addr.getHostAddress();
+        int port = info.getPort();
+
+        // Read TXT record attributes
+        Map<String, byte[]> attrs = info.getAttributes();
+        boolean tls = "true".equals(getAttr(attrs, "tls"));
+        boolean auth = "true".equals(getAttr(attrs, "auth"));
+
+        DiscoveredEngine engine = new DiscoveredEngine(name, host, port, tls, auth);
+        synchronized (engines) {
+            for (DiscoveredEngine e : engines) {
+                if (e.name.equals(name) || (e.host.equals(host) && e.port == port))
+                    return; // Duplicate
+            }
+            engines.add(engine);
+        }
+
+        mainHandler.post(() -> {
+            if (listener != null)
+                listener.onEngineFound(engine);
+        });
+    }
+
     /** Stop discovering services. */
     public void stopDiscovery() {
+        synchronized (resolveQueue) {
+            resolveQueue.clear();
+        }
         if (discovering && nsdListener != null) {
             try {
                 nsdManager.stopServiceDiscovery(nsdListener);

@@ -51,6 +51,7 @@ import org.petero.droidfish.engine.NetworkDiscovery;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.os.Build;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -95,6 +96,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
     // UI references
     private EditText hostView;
+    private EditText tailscaleHostView;
     private EditText portView;
     private CheckBox tlsView;
     private EditText authTokenView;
@@ -126,6 +128,11 @@ public class NetworkEngineConfig extends AppCompatActivity {
     // Discovered engines from QR/mDNS (for multi-engine)
     private List<EngineInfo> discoveredEngines = new ArrayList<>();
 
+    // mDNS "Find Servers" state, cancelled in onDestroy()
+    private final Handler discoveryHandler = new Handler(Looper.getMainLooper());
+    private NetworkDiscovery discovery;
+    private Runnable discoveryTimeout;
+
     private static class EngineInfo {
         String name;
         int port;
@@ -141,6 +148,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
         String externalHost = "";
         String mdnsServiceName = "";
         String selectedEngine = "";
+        String tailscaleHost = "";
 
         @Override
         public String toString() {
@@ -159,6 +167,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         // Bind views
         hostView = findViewById(R.id.net_config_host);
+        tailscaleHostView = findViewById(R.id.net_config_tailscale_host);
         portView = findViewById(R.id.net_config_port);
         tlsView = findViewById(R.id.net_config_tls);
         authTokenView = findViewById(R.id.net_config_auth_token);
@@ -253,15 +262,20 @@ public class NetworkEngineConfig extends AppCompatActivity {
             Log.e(TAG, "Failed to read config", e);
         }
 
-        // Read selected engine (line 13)
+        // Read selected engine (line 13) and Tailscale host (line 14)
+        String tailscaleHost = "";
         try {
             if (EngineUtil.isNetEngine(configPath)) {
                 String[] lines2 = FileUtil.readFile(configPath);
                 if (lines2.length > 13) {
                     selectedEngineName = lines2[13].trim();
                 }
+                if (lines2.length > 14) {
+                    tailscaleHost = lines2[14].trim();
+                }
             }
         } catch (IOException ignore) {}
+        tailscaleHostView.setText(tailscaleHost);
 
         hostView.setText(hostName);
         portView.setText(port);
@@ -398,6 +412,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             fw.write(externalHost + "\n");
             fw.write(mdnsServiceName + "\n");
             fw.write(selectedEngineName + "\n");
+            fw.write(tailscaleHostView.getText().toString().trim() + "\n");
         } catch (IOException e) {
             DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
         }
@@ -558,6 +573,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             String authMethod = payload.optString("auth_method", "token");
             String fingerprint = payload.optString("fingerprint", "");
             String externalHost = payload.optString("external_host", "");
+            String tailscaleHost = payload.optString("tailscale_host", "");
             JSONArray engines = payload.getJSONArray("engines");
 
             // Prefer external_host (WAN IP) as primary host when available;
@@ -577,6 +593,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             qrRelayHost = relayHost;
             qrRelayPort = String.valueOf(relayPort);
             qrExternalHost = externalHost;
+            tailscaleHostView.setText(tailscaleHost);
             if (engines.length() > 0) {
                 JSONObject firstEngine = engines.getJSONObject(0);
                 qrRelaySession = firstEngine.optString("relay_session", "");
@@ -636,6 +653,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
                     info.authMethod = authMethod;
                     info.fingerprint = fingerprint;
                     info.externalHost = externalHost;
+                    info.tailscaleHost = tailscaleHost;
                     info.relayHost = relayHost;
                     info.relayPort = relayPort;
                     info.relaySessionId = e.optString("relay_session", "");
@@ -678,7 +696,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
         discoverButton.setEnabled(false);
         discoverButton.setText(R.string.discovering_servers);
 
-        NetworkDiscovery discovery = new NetworkDiscovery(this);
+        final NetworkDiscovery discovery = new NetworkDiscovery(this);
+        this.discovery = discovery;
         discovery.startDiscovery(new NetworkDiscovery.DiscoveryListener() {
             @Override
             public void onEngineFound(NetworkDiscovery.DiscoveredEngine engine) {}
@@ -686,14 +705,19 @@ public class NetworkEngineConfig extends AppCompatActivity {
             public void onEngineRemoved(String serviceName) {}
             @Override
             public void onDiscoveryError(String message) {
+                if (isFinishing() || isDestroyed())
+                    return;
                 discoverButton.setEnabled(true);
                 discoverButton.setText(R.string.discover_servers);
                 DroidFishApp.toast(message, Toast.LENGTH_SHORT);
             }
         });
 
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        discoveryTimeout = () -> {
+            discoveryTimeout = null;
             discovery.stopDiscovery();
+            if (isFinishing() || isDestroyed())
+                return;
             discoverButton.setEnabled(true);
             discoverButton.setText(R.string.discover_servers);
 
@@ -708,7 +732,21 @@ public class NetworkEngineConfig extends AppCompatActivity {
             } else {
                 showDiscoveredEngineDialog(found);
             }
-        }, 3000);
+        };
+        discoveryHandler.postDelayed(discoveryTimeout, 3000);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (discoveryTimeout != null) {
+            discoveryHandler.removeCallbacks(discoveryTimeout);
+            discoveryTimeout = null;
+        }
+        if (discovery != null) {
+            discovery.stopDiscovery();
+            discovery = null;
+        }
+        super.onDestroy();
     }
 
     private void showDiscoveredEngineDialog(List<NetworkDiscovery.DiscoveredEngine> engines) {
@@ -781,6 +819,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
                 fw.write(info.externalHost + "\n");
                 fw.write(info.mdnsServiceName + "\n");
                 fw.write(info.selectedEngine + "\n");
+                fw.write(info.tailscaleHost + "\n");
                 count++;
             } catch (IOException e) {
                 Log.e(TAG, "Failed to write config for " + info.name, e);
@@ -842,13 +881,20 @@ public class NetworkEngineConfig extends AppCompatActivity {
             return;
         }
 
+        final String pinnedFp = fingerprintValue.getText().toString().trim();
+        if (useTLS && pinnedFp.isEmpty()) {
+            // This request sends credentials: require a trusted certificate first.
+            DroidFishApp.toast(getString(R.string.net_config_test_first), Toast.LENGTH_LONG);
+            return;
+        }
+
         fetchEnginesButton.setEnabled(false);
 
         new Thread(() -> {
             try {
                 Socket socket;
                 if (useTLS) {
-                    socket = createTestTLSSocket(host, port);
+                    socket = createTestTLSSocket(host, port, pinnedFp, new CertCapture());
                 } else {
                     socket = new Socket();
                     socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
@@ -984,16 +1030,36 @@ public class NetworkEngineConfig extends AppCompatActivity {
         testButton.setEnabled(false);
         testProgress.setVisibility(View.VISIBLE);
         testResult.setVisibility(View.GONE);
+        final String pinnedFp = fingerprintValue.getText().toString().trim();
 
         new Thread(() -> {
             long startTime = System.currentTimeMillis();
             String resultMsg;
             boolean success = false;
 
+            if (useTLS && pinnedFp.isEmpty()) {
+                // No trusted certificate yet: handshake only (no credentials are
+                // sent), then let the user decide whether to trust it.
+                CertCapture cap = new CertCapture();
+                try {
+                    createTestTLSSocket(host, port, "", cap).close();
+                } catch (Exception e) {
+                    if (cap.fingerprint.isEmpty()) {
+                        showTestResultOnUi(getString(R.string.net_config_test_tls_failed)
+                                + ": " + e.getMessage(), false);
+                        return;
+                    }
+                }
+                final String presented = cap.fingerprint;
+                runOnUiThread(() -> askTrustCertificate("", presented, this::testConnection,
+                        () -> showTestResult(getString(R.string.net_config_cert_not_trusted), false)));
+                return;
+            }
+
             try {
                 Socket socket;
                 if (useTLS) {
-                    socket = createTestTLSSocket(host, port);
+                    socket = createTestTLSSocket(host, port, pinnedFp, new CertCapture());
                 } else {
                     socket = new Socket();
                     socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
@@ -1077,6 +1143,11 @@ public class NetworkEngineConfig extends AppCompatActivity {
             } catch (SocketTimeoutException e) {
                 resultMsg = getString(R.string.net_config_test_timeout) + "\n"
                     + String.format(getString(R.string.net_config_test_timeout_hint), portStr);
+            } catch (CertChangedException e) {
+                final String presented = e.presented;
+                runOnUiThread(() -> askTrustCertificate(pinnedFp, presented, this::testConnection,
+                        () -> showTestResult(getString(R.string.net_config_fingerprint_mismatch), false)));
+                return;
             } catch (SSLHandshakeException e) {
                 resultMsg = getString(R.string.net_config_test_tls_failed);
             } catch (Exception e) {
@@ -1090,15 +1161,52 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }).start();
     }
 
-    private Socket createTestTLSSocket(String host, int port) throws Exception {
+    /** Receives the fingerprint of the certificate presented by the server. */
+    private static final class CertCapture {
+        volatile String fingerprint = "";
+    }
+
+    /** Thrown when the presented certificate does not match the pinned one. */
+    private static final class CertChangedException extends Exception {
+        final String presented;
+        CertChangedException(String presented) {
+            super("Certificate fingerprint mismatch");
+            this.presented = presented;
+        }
+    }
+
+    private static String sha256Fingerprint(X509Certificate cert) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
+        StringBuilder fp = new StringBuilder();
+        for (int i = 0; i < digest.length; i++) {
+            if (i > 0) fp.append(":");
+            fp.append(String.format("%02x", digest[i]));
+        }
+        return fp.toString();
+    }
+
+    /** Open a TLS connection. If expectedFp is non-empty the server certificate
+     *  must match it (else CertChangedException). If it is empty, the handshake
+     *  is accepted ONLY so the fingerprint can be shown to the user: callers
+     *  must not send credentials over such a socket. */
+    private Socket createTestTLSSocket(String host, int port, String expectedFp,
+                                       CertCapture capture) throws Exception {
         SSLContext sslCtx = SSLContext.getInstance("TLS");
-        final X509Certificate[] serverCerts = new X509Certificate[1];
         TrustManager[] tm = new TrustManager[]{
             new X509TrustManager() {
                 public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
                 public void checkClientTrusted(X509Certificate[] c, String t) {}
-                public void checkServerTrusted(X509Certificate[] c, String t) {
-                    if (c != null && c.length > 0) serverCerts[0] = c[0];
+                public void checkServerTrusted(X509Certificate[] c, String t)
+                        throws java.security.cert.CertificateException {
+                    if (c == null || c.length == 0)
+                        throw new java.security.cert.CertificateException("no certificate");
+                    try {
+                        capture.fingerprint = sha256Fingerprint(c[0]);
+                    } catch (Exception e) {
+                        throw new java.security.cert.CertificateException(e);
+                    }
+                    if (!expectedFp.isEmpty() && !expectedFp.equalsIgnoreCase(capture.fingerprint))
+                        throw new java.security.cert.CertificateException("Certificate fingerprint mismatch");
                 }
             }
         };
@@ -1107,32 +1215,46 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         Socket plain = new Socket();
         plain.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
-        SSLSocket ssl = (SSLSocket) factory.createSocket(plain, host, port, true);
-        ssl.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
-        ssl.startHandshake();
-
-        // Extract fingerprint
-        if (serverCerts[0] != null) {
-            try {
-                byte[] der = serverCerts[0].getEncoded();
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                byte[] digest = md.digest(der);
-                StringBuilder fp = new StringBuilder();
-                for (int i = 0; i < digest.length; i++) {
-                    if (i > 0) fp.append(":");
-                    fp.append(String.format("%02x", digest[i]));
-                }
-                final String fingerprint = fp.toString();
-                runOnUiThread(() -> {
-                    fingerprintValue.setText(fingerprint);
-                    fingerprintRow.setVisibility(View.VISIBLE);
-                });
-            } catch (Exception e) {
-                Log.w(TAG, "Could not extract cert fingerprint", e);
-            }
+        plain.setSoTimeout(CONNECT_TIMEOUT_MS);
+        try {
+            SSLSocket ssl = (SSLSocket) factory.createSocket(plain, host, port, true);
+            ssl.startHandshake();
+            ssl.setSoTimeout(0);
+            return ssl;
+        } catch (SSLHandshakeException e) {
+            try { plain.close(); } catch (IOException ignore) {}
+            if (!expectedFp.isEmpty() && !capture.fingerprint.isEmpty() &&
+                !expectedFp.equalsIgnoreCase(capture.fingerprint))
+                throw new CertChangedException(capture.fingerprint);
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            try { plain.close(); } catch (IOException ignore) {}
+            throw e;
         }
+    }
 
-        return ssl;
+    /** Ask the user whether to trust a certificate fingerprint. On "Trust" the
+     *  fingerprint is pinned in the form (saved with the config) and onTrusted runs. */
+    private void askTrustCertificate(String pinned, String presented, Runnable onTrusted,
+                                     Runnable onRejected) {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed()))
+            return;
+        boolean changed = !pinned.isEmpty();
+        String msg = changed
+                ? getString(R.string.net_config_cert_changed_msg, pinned, presented)
+                : getString(R.string.net_config_trust_cert_msg, presented);
+        new AlertDialog.Builder(this)
+            .setTitle(changed ? R.string.net_config_cert_changed_title
+                              : R.string.net_config_trust_cert_title)
+            .setMessage(msg)
+            .setPositiveButton(R.string.net_config_trust_cert_button, (d, w) -> {
+                fingerprintValue.setText(presented);
+                fingerprintRow.setVisibility(View.VISIBLE);
+                onTrusted.run();
+            })
+            .setNegativeButton(R.string.cancel, (d, w) -> onRejected.run())
+            .setOnCancelListener(d -> onRejected.run())
+            .show();
     }
 
     private void showTestResultOnUi(String msg, boolean success) {

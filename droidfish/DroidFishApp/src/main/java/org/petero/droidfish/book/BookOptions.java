@@ -20,16 +20,26 @@ package org.petero.droidfish.book;
 
 /** Settings controlling opening book usage */
 public final class BookOptions {
-    public String filename = "";
+    public static final String DEFAULT_FILENAME = "local:";
+    public String filename = DEFAULT_FILENAME;
+
+    /** Upgrade the old bundled-book preference without replacing user choices. */
+    public static String normalizeFilename(String filename) {
+        return filename == null || filename.isEmpty() || "internal:".equals(filename)
+                ? DEFAULT_FILENAME : filename;
+    }
 
     public int maxLength = 1000000;
     public boolean preferMainLines = false;
     public boolean tournamentMode = false;
     public double random = 0; // Scale probabilities according to p^(exp(-random))
+    /** A selected user book is the only book: no bundled fallback when it has no move. */
+    public boolean userBookOnly = false;
 
     public boolean lichessExplorerEnabled = false;
     public String lichessExplorerDb = "masters";  // "masters", "lichess", "player"
     public String lichessPlayerName = "";
+    public String lichessPlayerColor = "white"; // "white" or "black" (Player database)
     public String lichessApiToken = "";  // Personal API token from lichess.org/account/oauth/token
 
     public BookOptions() { }
@@ -40,9 +50,11 @@ public final class BookOptions {
         preferMainLines = other.preferMainLines;
         tournamentMode = other.tournamentMode;
         random = other.random;
+        userBookOnly = other.userBookOnly;
         lichessExplorerEnabled = other.lichessExplorerEnabled;
         lichessExplorerDb = other.lichessExplorerDb;
         lichessPlayerName = other.lichessPlayerName;
+        lichessPlayerColor = other.lichessPlayerColor;
         lichessApiToken = other.lichessApiToken;
     }
 
@@ -57,9 +69,11 @@ public final class BookOptions {
                 (preferMainLines == other.preferMainLines) &&
                 (tournamentMode == other.tournamentMode) &&
                 (random == other.random) &&
+                (userBookOnly == other.userBookOnly) &&
                 (lichessExplorerEnabled == other.lichessExplorerEnabled) &&
                 (lichessExplorerDb.equals(other.lichessExplorerDb)) &&
                 (lichessPlayerName.equals(other.lichessPlayerName)) &&
+                (lichessPlayerColor.equals(other.lichessPlayerColor)) &&
                 (lichessApiToken.equals(other.lichessApiToken)));
     }
 

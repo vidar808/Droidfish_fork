@@ -1,0 +1,563 @@
+package org.petero.droidfish.book;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.widget.ListView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.petero.droidfish.R;
+import org.petero.droidfish.activities.OpeningExplorerActivity;
+import org.petero.droidfish.gamelogic.Move;
+import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.gamelogic.Position;
+import org.petero.droidfish.gamelogic.MoveGen;
+import org.petero.droidfish.gamelogic.UndoInfo;
+import org.petero.droidfish.gamelogic.SearchListener;
+import org.petero.droidfish.engine.DroidComputerPlayer;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class LocalExplorerTest {
+    private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    private static final String GAMES = "[Event \"A\"]\n[Result \"1-0\"]\n\n1. Nf3 Nf6 2. Nc3 Nc6 1-0\n\n" +
+            "[Event \"B\"]\n[Result \"0-1\"]\n\n1. Nc3 Nc6 2. Nf3 Nf6 0-1\n";
+
+    private File pgn(String text) throws Exception {
+        File file = File.createTempFile("opening-test-", ".pgn", context.getCacheDir());
+        try (FileOutputStream out = new FileOutputStream(file)) { out.write(text.getBytes(StandardCharsets.UTF_8)); }
+        return file;
+    }
+
+    @Test public void bundledDatabaseHasRealResultsAndLegalCuratedMoves() throws Exception {
+        File file = LocalBookDatabase.bundledFile(context);
+        LocalBookDatabase.validateImport(file);
+        try (LocalBookDatabase db = new LocalBookDatabase(file)) {
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            ExplorerResult root = db.query(pos);
+            assertEquals(Long.parseLong(db.metadata("games")), root.totalGames());
+            assertTrue(root.totalGames() > 0);
+            assertTrue(root.moves.size() > 3);
+            for (OpeningExplorer.ExplorerMove move : root.moves)
+                assertTrue(MoveGen.instance.legalMoves(pos).contains(TextIO.UCIstringToMove(move.uci)));
+            for (String san : new String[]{"e4", "e5"}) {
+                pos.makeMove(TextIO.stringToMove(pos, san, null), new UndoInfo());
+                TextIO.fixupEPSquare(pos);
+            }
+            boolean gambit = false;
+            for (OpeningExplorer.ExplorerMove move : db.query(pos).moves)
+                if (move.uci.equals("f2f4")) { assertTrue(move.lineCount > 0); assertEquals(1, move.lineType); gambit = true; }
+            assertTrue(gambit);
+        }
+    }
+
+    @Test public void importedTranspositionsKeepEachMoveResultIndependent() throws Exception {
+        File source = pgn(GAMES);
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "Synthetic transpositions");
+            try (LocalBookDatabase db = new LocalBookDatabase(LocalBookDatabase.importedFile(context))) {
+                ExplorerResult root = db.query(TextIO.readFEN(TextIO.startPosFEN));
+                assertEquals(2, root.totalGames());
+                assertEquals(2, root.moves.size());
+                assertEquals(1, root.moves.get(0).totalGames());
+            }
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(LocalBookDatabase.importedFile(context).getPath(), null, SQLiteDatabase.OPEN_READONLY);
+                 Cursor c = db.rawQuery("SELECT m.white,m.black FROM moves m JOIN positions p ON m.next_id=p.id " +
+                         "WHERE p.games=2 AND m.games=1 ORDER BY m.white", null)) {
+                assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)); assertEquals(1, c.getInt(1));
+                assertTrue(c.moveToNext()); assertEquals(1, c.getInt(0)); assertEquals(0, c.getInt(1));
+                assertFalse(c.moveToNext());
+            }
+        } finally { source.delete(); }
+    }
+
+    @Test public void failedAndCancelledImportsPreservePreviousBook() throws Exception {
+        File source = pgn(GAMES), bad = pgn("[Variant \"Chess960\"]\n[Result \"1-0\"]\n1. e4 e5 1-0\n\n[Result \"1-0\"]\n1. e5 1-0");
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "Valid");
+            File target = LocalBookDatabase.importedFile(context);
+            byte[] before = Files.readAllBytes(target.toPath());
+            try { LocalBookImporter.importBook(context, Uri.fromFile(bad), "Invalid"); fail("must reject a file with no legal standard games or lines"); }
+            catch (java.io.IOException expected) { }
+            assertArrayEquals(before, Files.readAllBytes(target.toPath()));
+            Thread.currentThread().interrupt();
+            try { LocalBookImporter.importBook(context, Uri.fromFile(source), "Cancelled"); fail("must cancel"); }
+            catch (java.io.IOException expected) { }
+            finally { Thread.interrupted(); }
+            assertArrayEquals(before, Files.readAllBytes(target.toPath()));
+        } finally { source.delete(); bad.delete(); }
+    }
+
+    @Test public void cacheOnlyProviderLoadsWithoutAnyApiToken() throws Exception {
+        LocalExplorerBook provider = new LocalExplorerBook();
+        CountDownLatch ready = new CountDownLatch(1);
+        provider.setOnDataReady(ready::countDown);
+        try {
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            assertNull(provider.getExplorerResult(pos));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            assertTrue(provider.getError(), provider.getError().isEmpty());
+            assertTrue(provider.getExplorerResult(pos).totalGames() > 0);
+        } finally { provider.shutdown(); }
+    }
+
+    @Test public void preparedBookCanBeImportedFromDeviceStorage() throws Exception {
+        File starter = LocalBookDatabase.bundledFile(context);
+        LocalBookImporter.importBook(context, Uri.fromFile(starter), "Prepared book");
+        assertArrayEquals(Files.readAllBytes(starter.toPath()),
+                Files.readAllBytes(LocalBookDatabase.importedFile(context).toPath()));
+        File broken = File.createTempFile("broken-opening-", ".db", context.getCacheDir());
+        try {
+            Files.write(broken.toPath(), Files.readAllBytes(starter.toPath()));
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(broken.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+                db.execSQL("UPDATE moves SET next_id=position_id");
+            }
+            try { LocalBookImporter.importBook(context, Uri.fromFile(broken), "Broken graph"); fail("must reject wrong move destinations"); }
+            catch (java.io.IOException expected) { }
+            assertArrayEquals(Files.readAllBytes(starter.toPath()),
+                    Files.readAllBytes(LocalBookDatabase.importedFile(context).toPath()));
+        } finally { broken.delete(); }
+    }
+
+    @Test public void offlinePlayBookOverridesAnEnabledOnlinePreference() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        BookOptions options = new BookOptions();
+        options.filename = "local:";
+        options.lichessExplorerEnabled = true;
+        options.lichessApiToken = "synthetic-not-a-token";
+        try {
+            book.setOptions(options);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(
+                    TextIO.readFEN(TextIO.startPosFEN), null, null);
+            assertFalse(book.needsNetworkLookup(input));
+            assertTrue(options.lichessExplorerEnabled); // caller preferences remain untouched
+        } finally {
+            options.filename = "internal:";
+            options.lichessExplorerEnabled = false;
+            book.setOptions(options);
+            book.shutdownExplorer();
+        }
+    }
+
+    @Test public void computerWaitsForColdLocalBookWithoutBlockingUi() throws Exception {
+        exerciseColdGameplay(false);
+    }
+
+    @Test public void cancelledColdBookLookupDoesNotPlayAStaleMove() throws Exception {
+        exerciseColdGameplay(true);
+    }
+
+    @Test public void computerUsesColdImportedBookBeforeBundledMoves() throws Exception {
+        File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "User repertoire");
+            exerciseColdGameplay(false, true);
+        } finally { source.delete(); }
+    }
+
+    private void exerciseColdGameplay(boolean cancel) throws Exception {
+        exerciseColdGameplay(cancel, false);
+    }
+
+    private void exerciseColdGameplay(boolean cancel, boolean imported) throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        book.shutdownExplorer();
+        BookOptions options = new BookOptions();
+        options.filename = imported ? "imported:" : BookOptions.DEFAULT_FILENAME;
+        book.setOptions(options);
+        // Deterministically hold the database worker to expose the first-visit
+        // race. Verify observable gameplay timing, cancellation and UI progress.
+        java.lang.reflect.Field providerField = DroidBook.class.getDeclaredField(imported ? "importedExplorerBook" : "localExplorerBook");
+        providerField.setAccessible(true);
+        LocalExplorerBook provider = (LocalExplorerBook)providerField.get(book);
+        java.lang.reflect.Field executorField = LocalExplorerBook.class.getDeclaredField("executor");
+        executorField.setAccessible(true);
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        executorField.set(provider, executor);
+        CountDownLatch gate = new CountDownLatch(1), moveReady = new CountDownLatch(1);
+        executor.submit(() -> { try { gate.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+        java.util.concurrent.atomic.AtomicReference<String> command = new java.util.concurrent.atomic.AtomicReference<>();
+        SearchListener listener = (SearchListener)java.lang.reflect.Proxy.newProxyInstance(
+                SearchListener.class.getClassLoader(), new Class[]{SearchListener.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("notifySearchResult")) {
+                        command.set((String)args[1]);
+                        moveReady.countDown();
+                    }
+                    return null;
+                });
+        DroidComputerPlayer player = new DroidComputerPlayer(listener);
+        Position position = TextIO.readFEN(TextIO.startPosFEN);
+        IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(position, position, new java.util.ArrayList<>());
+        try {
+            assertTrue(book.needsBookLookup(input));
+            DroidComputerPlayer.SearchRequest request = DroidComputerPlayer.SearchRequest.searchRequest(
+                    701, System.currentTimeMillis(), new Position(position), new java.util.ArrayList<>(),
+                    new Position(position), false, 60000, 60000, 0, 0, 0, false, null, "stockfish", Integer.MAX_VALUE);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> player.queueSearchRequest(request));
+            assertFalse("Played the internal fallback before the selected database was ready", moveReady.await(150, TimeUnit.MILLISECONDS));
+            // This round trip would deadlock if the UI were waiting for SQLite.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> { });
+            if (cancel) player.stopSearch();
+            gate.countDown();
+            provider.awaitResult(position, 5000);
+            assertFalse(book.needsBookLookup(input));
+            if (cancel) {
+                assertFalse("Cancelled lookup played a stale move", moveReady.await(300, TimeUnit.MILLISECONDS));
+            } else {
+                assertTrue("Computer did not resume after loading its book", moveReady.await(5, TimeUnit.SECONDS));
+                Move played = TextIO.stringToMove(position, command.get(), null);
+                assertNotNull(played);
+                assertTrue(MoveGen.instance.legalMoves(position).contains(played));
+                if (imported) assertEquals(TextIO.UCIstringToMove("a2a3"), played);
+            }
+        } finally {
+            gate.countDown();
+            player.stopSearch();
+            player.shutdownEngine();
+            options.filename = "internal:";
+            book.setOptions(options);
+            book.shutdownExplorer();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test public void defaultAndLegacySelectionUseOneBundledBook() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        Position root = TextIO.readFEN(TextIO.startPosFEN);
+        IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+        try {
+            for (String selection : new String[]{"local:", "internal:", ""}) {
+                BookOptions options = new BookOptions();
+                options.filename = selection;
+                options.lichessExplorerEnabled = true;
+                options.lichessApiToken = "synthetic-not-a-token";
+                book.setOptions(options);
+                assertFalse(book.needsNetworkLookup(input));
+                book.fetchBook(input, 5000);
+                assertNotNull(book.getBookMove(input));
+                assertTrue(book.getAllBookMoves(input, false).second.size() > 3);
+            }
+            try (java.io.InputStream old = context.getAssets().open("book.bin")) {
+                fail("Legacy book is still packaged");
+            } catch (java.io.IOException expected) { }
+        } finally { book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void importedBookOverridesAndBundledBookFillsItsGaps() throws Exception {
+        File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        DroidBook book = DroidBook.getInstance();
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "User repertoire");
+            BookOptions options = new BookOptions();
+            options.filename = "imported:";
+            options.lichessExplorerEnabled = true;
+            options.lichessApiToken = "synthetic-not-a-token";
+            book.setOptions(options);
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            assertFalse(book.needsNetworkLookup(input));
+            book.fetchBook(input, 5000);
+            assertEquals(1, book.getAllBookMoves(input, false).second.size());
+            assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+            root.makeMove(TextIO.UCIstringToMove("e2e4"), new UndoInfo());
+            book.fetchBook(input, 5000);
+            assertTrue(book.getAllBookMoves(input, false).second.contains(TextIO.UCIstringToMove("c7c5")));
+            assertNotNull(book.getBookMove(input));
+            root.setCastleMask(0);
+            book.fetchBook(input, 5000);
+            assertNull(book.getBookMove(input)); // No source has a move: normal engine search follows.
+        } finally { source.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void replacingAnImportedBookInvalidatesItsGameplayCache() throws Exception {
+        File first = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        File second = pgn("[Result \"1-0\"]\n1. h3 h6 1-0");
+        DroidBook book = DroidBook.getInstance();
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(first), "First repertoire");
+            BookOptions options = new BookOptions(); options.filename = "imported:";
+            book.setOptions(options);
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            book.fetchBook(input, 5000);
+            assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+            LocalBookImporter.importBook(context, Uri.fromFile(second), "Replacement repertoire");
+            assertTrue(book.needsBookLookup(input));
+            book.fetchBook(input, 5000);
+            assertEquals(TextIO.UCIstringToMove("h2h3"), book.getBookMove(input));
+        } finally { first.delete(); second.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void polyglotBookOverridesAndZeroWeightFallsBack() throws Exception {
+        File file = File.createTempFile("user-opening-", ".bin", context.getCacheDir());
+        DroidBook book = DroidBook.getInstance();
+        try {
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            for (int weight : new int[]{100, 0}) {
+                try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(file))) {
+                    out.writeLong(0x463b96181691fc9cL);
+                    out.writeShort((8 << 6) | 16); // a2-a3 in Polyglot encoding
+                    out.writeShort(weight);
+                    out.writeInt(0);
+                }
+                BookOptions options = new BookOptions(); options.filename = file.getAbsolutePath();
+                options.lichessExplorerEnabled = true; options.lichessApiToken = "synthetic-not-a-token";
+                book.setOptions(options);
+                assertFalse(book.needsNetworkLookup(input));
+                book.fetchBook(input, 5000);
+                if (weight > 0) {
+                    assertEquals(1, book.getAllBookMoves(input, false).second.size());
+                    assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+                } else assertTrue(book.getAllBookMoves(input, false).second.size() > 3);
+            }
+        } finally { file.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void repertoirePgnImportsLinesVariationsAndHidesMistakes() throws Exception {
+        File source = pgn("[Event \"Ch1\"]\n[Result \"*\"]\n\n1. a3 (1. h3 h6) a6 (1... h5?) 2. b3 *\n\n" +
+                "[Event \"Ch2\"]\n[Result \"*\"]\n\n1. a3 a6 *\n");
+        DroidBook book = DroidBook.getInstance();
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "Repertoire");
+            try (LocalBookDatabase db = new LocalBookDatabase(LocalBookDatabase.importedFile(context))) {
+                assertEquals("0", db.metadata("games"));
+                assertEquals("2", db.metadata("lines"));
+                OpeningExplorer.ExplorerResult root = db.query(TextIO.readFEN(TextIO.startPosFEN));
+                assertEquals("a2a3", root.moves.get(0).uci);
+                assertEquals(2, root.moves.get(0).lineCount);  // both chapters play 1. a3
+                assertEquals(1, root.moves.get(1).lineCount);  // 1. h3 only in a variation
+            }
+            BookOptions options = new BookOptions(); options.filename = "imported:";
+            book.setOptions(options);
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(pos, null, null);
+            book.fetchBook(input, 5000);
+            ArrayList<Move> rootMoves = book.getAllBookMoves(input, false).second;
+            assertEquals(2, rootMoves.size());
+            assertEquals(TextIO.UCIstringToMove("a2a3"), rootMoves.get(0)); // weight 2 sorts first
+            pos.makeMove(TextIO.UCIstringToMove("a2a3"), new UndoInfo());
+            book.fetchBook(input, 5000);
+            // 1... h5? is navigable in the explorer but never chosen for play.
+            assertEquals(java.util.Collections.singletonList(TextIO.UCIstringToMove("a7a6")),
+                    book.getAllBookMoves(input, false).second);
+            for (int i = 0; i < 20; i++) assertEquals(TextIO.UCIstringToMove("a7a6"), book.getBookMove(input));
+        } finally { source.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void onlySelectedBookDisablesBundledFallback() throws Exception {
+        File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        DroidBook book = DroidBook.getInstance();
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "Narrow repertoire");
+            BookOptions options = new BookOptions(); options.filename = "imported:";
+            options.userBookOnly = true;
+            book.setOptions(options);
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(pos, null, null);
+            book.fetchBook(input, 5000);
+            assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+            pos.makeMove(TextIO.UCIstringToMove("e2e4"), new UndoInfo());
+            book.fetchBook(input, 5000);
+            assertFalse(book.needsBookLookup(input));
+            assertNull(book.getBookMove(input));  // engine thinks; bundled 1... c5 is not used
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            options.userBookOnly = false;
+            book.setOptions(options);
+            book.fetchBook(input, 5000);
+            assertTrue(book.getAllBookMoves(input, false).second.contains(TextIO.UCIstringToMove("c7c5")));
+        } finally { source.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void polyglotFileInstallsIntoPrivateStorageAndPlays() throws Exception {
+        File source = File.createTempFile("picked-", ".bin", context.getCacheDir());
+        File tiny = File.createTempFile("picked-", ".abk", context.getCacheDir());
+        DroidBook book = DroidBook.getInstance();
+        File installed = null;
+        try {
+            try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(source))) {
+                out.writeLong(0x463b96181691fc9cL);
+                out.writeShort((8 << 6) | 16); // a2-a3
+                out.writeShort(10);
+                out.writeInt(0);
+            }
+            installed = UserBookFiles.install(context, Uri.fromFile(source), "../My Book?.BIN");
+            assertEquals(UserBookFiles.directory(context), installed.getParentFile());
+            assertEquals("My Book_.bin", installed.getName());
+            assertTrue(java.util.Arrays.asList(UserBookFiles.list(context)).contains(installed));
+            BookOptions options = new BookOptions(); options.filename = installed.getAbsolutePath();
+            book.setOptions(options);
+            Position pos = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(pos, null, null);
+            assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+            try (FileOutputStream out = new FileOutputStream(tiny)) { out.write(new byte[100]); }
+            try {
+                UserBookFiles.install(context, Uri.fromFile(tiny), "tiny.abk");
+                fail("A truncated Arena book must be rejected");
+            } catch (java.io.IOException expected) { }
+            assertFalse(new File(UserBookFiles.directory(context), "tiny.abk").exists());
+        } finally {
+            source.delete(); tiny.delete();
+            if (installed != null) installed.delete();
+            book.setOptions(new BookOptions()); book.shutdownExplorer();
+        }
+    }
+
+    @Test public void noBookSuppressesEveryFallback() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        try {
+            BookOptions options = new BookOptions(); options.filename = "nobook:";
+            options.lichessExplorerEnabled = true; options.lichessApiToken = "synthetic-not-a-token";
+            book.setOptions(options);
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            assertFalse(book.needsBookLookup(input));
+            assertFalse(book.needsNetworkLookup(input));
+            assertNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            assertEquals("", book.getExplorerInfo(root));
+        } finally { book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void explorerCanSelectAnImportedBookForPlayAndReturnToBundled() throws Exception {
+        File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        android.content.SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        String previous = preferences.getString("bookFile", null);
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "User repertoire");
+            preferences.edit().putString("bookFile", "nobook:").commit();
+            Intent intent = new Intent(context, OpeningExplorerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+                awaitRows(scenario);
+                scenario.onActivity(activity -> activity.findViewById(R.id.tabImported).performClick());
+                awaitRows(scenario);
+                scenario.onActivity(activity -> activity.findViewById(R.id.btnUseBook).performClick());
+                assertEquals("imported:", preferences.getString("bookFile", ""));
+                scenario.recreate();
+                awaitRows(scenario);
+                scenario.onActivity(activity -> {
+                    assertFalse(activity.findViewById(R.id.btnUseBook).isEnabled());
+                    activity.findViewById(R.id.tabLocal).performClick();
+                });
+                awaitRows(scenario);
+                scenario.onActivity(activity -> activity.findViewById(R.id.btnUseBook).performClick());
+                assertEquals("local:", preferences.getString("bookFile", ""));
+            }
+        } finally {
+            source.delete();
+            android.content.SharedPreferences.Editor editor = preferences.edit();
+            if (previous == null) editor.remove("bookFile"); else editor.putString("bookFile", previous);
+            editor.commit();
+        }
+    }
+
+    @Test public void mainActivityMigratesLegacyDefaultAndAppliesBookOnResume() throws Exception {
+        File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
+        android.content.SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        java.util.Map<String,?> before = preferences.getAll();
+        try {
+            LocalBookImporter.importBook(context, Uri.fromFile(source), "User repertoire");
+            preferences.edit().putString("bookFile", "internal:")
+                    .putString("gameMode", Integer.toString(org.petero.droidfish.GameMode.TWO_PLAYERS))
+                    .putString("engine", "stockfish").putBoolean("guideShowOnStart", false)
+                    .putBoolean("ponderMode", false).remove("gameState").commit();
+            // Without all-files access DroidFish opens the system permission screen on
+            // launch and never resumes; grant it like a configured device would have.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try (android.os.ParcelFileDescriptor pfd = InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                        .executeShellCommand("appops set " + context.getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
+                     java.io.InputStream done = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+                    while (done.read() != -1) { }
+                }
+            }
+            Intent intent = new Intent(context, org.petero.droidfish.DroidFish.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try (ActivityScenario<org.petero.droidfish.DroidFish> scenario = ActivityScenario.launch(intent)) {
+                assertEquals("local:", preferences.getString("bookFile", ""));
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+                preferences.edit().putString("bookFile", "imported:").commit();
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+                scenario.onActivity(activity -> {
+                    try {
+                        java.lang.reflect.Field field = org.petero.droidfish.DroidFish.class.getDeclaredField("bookOptions");
+                        field.setAccessible(true);
+                        assertEquals("imported:", ((BookOptions)field.get(activity)).filename);
+                    } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+                });
+                DroidBook book = DroidBook.getInstance();
+                Position root = TextIO.readFEN(TextIO.startPosFEN);
+                IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+                book.fetchBook(input, 5000);
+                assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+            }
+        } finally {
+            source.delete();
+            android.content.SharedPreferences.Editor editor = preferences.edit().clear();
+            for (java.util.Map.Entry<String,?> entry : before.entrySet()) {
+                String key = entry.getKey(); Object value = entry.getValue();
+                if (value instanceof String) editor.putString(key, (String)value);
+                else if (value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
+                else if (value instanceof Integer) editor.putInt(key, (Integer)value);
+                else if (value instanceof Long) editor.putLong(key, (Long)value);
+                else if (value instanceof Float) editor.putFloat(key, (Float)value);
+                else if (value instanceof java.util.Set) editor.putStringSet(key,
+                        new java.util.HashSet<>((java.util.Set<String>)value));
+            }
+            editor.commit();
+        }
+    }
+
+    @Test public void explorerOpensLocalWithoutTokenAndSurvivesRecreation() throws Exception {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            awaitRows(scenario);
+            final String[] path = {""};
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                list.performItemClick(list.getChildAt(0), 0, list.getAdapter().getItemId(0));
+                path[0] = ((android.widget.TextView)activity.findViewById(R.id.movePath)).getText().toString();
+            });
+            awaitRows(scenario);
+            scenario.recreate();
+            awaitRows(scenario);
+            scenario.onActivity(activity -> {
+                assertTrue(activity.findViewById(R.id.tabLocal).isShown());
+                assertFalse(path[0].isEmpty());
+                assertEquals(path[0], ((android.widget.TextView)activity.findViewById(R.id.movePath)).getText().toString());
+                activity.findViewById(R.id.btnBack).performClick();
+            });
+            awaitRows(scenario);
+            android.graphics.Bitmap screenshot = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+            try (FileOutputStream out = new FileOutputStream(new File(context.getCacheDir(), "offline-explorer.png"))) {
+                screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            } finally { screenshot.recycle(); }
+        }
+    }
+
+    private void awaitRows(ActivityScenario<OpeningExplorerActivity> scenario) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        java.util.concurrent.atomic.AtomicBoolean loaded = new java.util.concurrent.atomic.AtomicBoolean();
+        while (!loaded.get() && System.nanoTime() < until) {
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                loaded.set(list.isShown() && list.getAdapter() != null && list.getAdapter().getCount() > 0);
+            });
+            if (!loaded.get()) Thread.sleep(50);
+        }
+        assertTrue("Local opening rows did not load", loaded.get());
+    }
+}

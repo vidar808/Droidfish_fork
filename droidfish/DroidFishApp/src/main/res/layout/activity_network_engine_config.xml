@@ -121,6 +121,38 @@
             android:layout_marginBottom="8dp"
             android:paddingStart="4dp" />
 
+        <!-- Optional Tailscale (tailnet) address, tried after the LAN host -->
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/net_config_tailscale_host"
+                android:layout_marginEnd="10dp" />
+
+            <EditText
+                android:id="@+id/net_config_tailscale_host"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:inputType="textUri"
+                android:hint="@string/net_config_tailscale_host_hint"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/net_config_tailscale_help"
+            android:textSize="11sp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:layout_marginBottom="8dp"
+            android:paddingStart="4dp" />
+
         <!-- Engine selection (single-port mode) -->
         <LinearLayout
             android:orientation="horizontal"

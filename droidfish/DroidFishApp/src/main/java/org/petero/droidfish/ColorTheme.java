@@ -122,7 +122,7 @@ public class ColorTheme {
     }
     };
 
-    final void readColors(SharedPreferences settings) {
+    public final void readColors(SharedPreferences settings) {
         for (int i = 0; i < numColors; i++) {
             String prefName = prefPrefix + prefNames[i];
             String defaultColor = themeColors[defaultTheme][i];

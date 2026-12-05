@@ -72,6 +72,9 @@ public interface GUIInterface {
     /** Run code on the GUI thread. */
     void runOnUIThread(Runnable runnable);
 
+    /** Run code on the GUI thread after a delay in milliseconds. */
+    void runOnUIThreadDelayed(Runnable runnable, long delayMs);
+
     /** Report that user attempted to make an invalid move. */
     void reportInvalidMove(Move m);
 

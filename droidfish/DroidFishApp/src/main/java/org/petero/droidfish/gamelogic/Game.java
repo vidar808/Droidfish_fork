@@ -236,7 +236,7 @@ public class Game {
             newPos = varNo;
         tree.reorderVariation(varNo, newPos);
         tree.goForward(newPos);
-        int remaining = timeController.moveMade(System.currentTimeMillis(), !gamePaused);
+        int remaining = timeController.moveMade(GameClock.now(), !gamePaused);
         tree.setRemainingTime(remaining);
         updateTimeControl(true);
         pendingDrawOffer = false;
@@ -261,7 +261,7 @@ public class Game {
             int blackBaseTime = tree.getRemainingTime(false, timeController.getInitialTime(false));
             timeController.setCurrentMove(move, wtm, whiteBaseTime, blackBaseTime);
         }
-        long now = System.currentTimeMillis();
+        long now = GameClock.now();
         boolean stopTimer = gamePaused || (getGameState() != GameState.ALIVE);
         if (!stopTimer) {
             try {

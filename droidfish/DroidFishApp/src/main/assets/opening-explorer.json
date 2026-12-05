@@ -1,0 +1,18 @@
+{
+  "bytes": 2453504,
+  "counting": "Each PGN game once per position and directed move; mainlines only",
+  "curated_lines": 4107,
+  "curated_sha256": "65a261fc669a908fcf6f83ad99e7a5a233ca68a8c18ee39913c42fc00e36f177",
+  "games": 5506,
+  "inputs": "[{\"file\": \"lichess_db_broadcast_2025-01.pgn.zst\", \"sha256\": \"301bb574c3aca71d51a070ef7c43954434c10601e90869a262adf21c38801423\"}]",
+  "license": "CC BY-SA 4.0",
+  "min_rating": 2000,
+  "moves": 12523,
+  "plies": 40,
+  "positions": 11546,
+  "schema": 1,
+  "sha256": "86cfd2975d8b9c16d111268e22d6d387b2f497602d58a782f9cb8881c50ded60",
+  "skipped": 17345,
+  "source": "Lichess broadcasts, January 2025",
+  "source_url": "https://database.lichess.org/#broadcasts"
+}

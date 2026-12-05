@@ -580,6 +580,7 @@ public class DroidFish extends AppCompatActivity
         gameViewModel = new androidx.lifecycle.ViewModelProvider(this).get(GameViewModel.class);
         if (gameViewModel.isInitialized() && gameViewModel.getCtrl() != null) {
             ctrl = gameViewModel.getCtrl();
+            ctrl.attachGui(this, gameTextListener, pgnOptions);
         } else {
             if (ctrl != null)
                 ctrl.shutdownEngine();
@@ -909,6 +910,7 @@ public class DroidFish extends AppCompatActivity
 
                 String lanHost = "";
                 String externalHost = "";
+                String tailscaleHost = "";
                 String relayHost = "";
                 int relayPort = 0;
                 String relaySession = "";
@@ -933,6 +935,10 @@ public class DroidFish extends AppCompatActivity
                     if (upnp != null) {
                         externalHost = upnp.optString("host", "");
                     }
+                    JSONObject tailscale = endpoints.optJSONObject("tailscale");
+                    if (tailscale != null) {
+                        tailscaleHost = tailscale.optString("host", "");
+                    }
                     JSONObject relay = endpoints.optJSONObject("relay");
                     if (relay != null) {
                         relayHost = relay.optString("host", "");
@@ -949,7 +955,7 @@ public class DroidFish extends AppCompatActivity
                 // mDNS discovery handles the local-network case regardless.
                 String primaryHost = !externalHost.isEmpty() ? externalHost : lanHost;
 
-                // Write extended NETE file (14 lines)
+                // Write extended NETE file (15 lines)
                 String configPath = engineDir + name;
                 try (FileWriter fw = new FileWriter(configPath)) {
                     fw.write("NETE\n");
@@ -966,6 +972,7 @@ public class DroidFish extends AppCompatActivity
                     fw.write(externalHost + "\n");
                     fw.write(mdnsName + "\n");
                     fw.write(selectedEngine + "\n");
+                    fw.write(tailscaleHost + "\n");
                     count++;
                     lastConfigPath = configPath;
                 }
@@ -1201,8 +1208,15 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onResume() {
         lastVisibleMillis = 0;
-        if (ctrl != null)
+        if (ctrl != null) {
+            // The explorer can change the gameplay source without opening Settings.
+            String selectedBook = BookOptions.normalizeFilename(settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
+            if (!selectedBook.equals(bookOptions.filename)) {
+                bookOptions.filename = selectedBook;
+                setBookOptions();
+            }
             ctrl.setGuiPaused(false);
+        }
         notificationActive = true;
         updateNotification();
         // Re-check MANAGE_EXTERNAL_STORAGE after returning from Settings
@@ -1330,16 +1344,21 @@ public class DroidFish extends AppCompatActivity
 
         guideShowOnStart = settings.getBoolean("guideShowOnStart", true);
 
-        bookOptions.filename = settings.getString("bookFile", "internal:");
+        String previousBook = settings.getString("bookFile", BookOptions.DEFAULT_FILENAME);
+        bookOptions.filename = BookOptions.normalizeFilename(previousBook);
+        if (!bookOptions.filename.equals(previousBook))
+            settings.edit().putString("bookFile", bookOptions.filename).apply();
         bookOptions.maxLength = getIntSetting("bookMaxLength", 1000000);
         bookOptions.preferMainLines = settings.getBoolean("bookPreferMainLines", false);
         bookOptions.tournamentMode = settings.getBoolean("bookTournamentMode", false);
         bookOptions.random = (settings.getInt("bookRandom", 500) - 500) * (3.0 / 500);
+        bookOptions.userBookOnly = settings.getBoolean("bookUserOnly", false);
         bookOptions.lichessApiToken = settings.getString("lichessApiToken", "");
         bookOptions.lichessExplorerEnabled = settings.getBoolean("lichessExplorer", false)
                                              && !bookOptions.lichessApiToken.isEmpty();
         bookOptions.lichessExplorerDb = settings.getString("lichessExplorerDb", "masters");
         bookOptions.lichessPlayerName = settings.getString("lichessPlayerName", "");
+        bookOptions.lichessPlayerColor = settings.getString("lichessPlayerColor", "white");
         setBookOptions();
 
         File extDir = Environment.getExternalStorageDirectory();
@@ -1573,8 +1592,7 @@ public class DroidFish extends AppCompatActivity
 
     private void setBookOptions() {
         BookOptions options = new BookOptions(bookOptions);
-        if (options.filename.isEmpty())
-            options.filename = "internal:";
+        options.filename = BookOptions.normalizeFilename(options.filename);
         if (!options.filename.endsWith(":")) {
             String sep = File.separator;
             if (!options.filename.startsWith(sep)) {
@@ -1749,18 +1767,13 @@ public class DroidFish extends AppCompatActivity
             }
             break;
         case SELECT_BOOK:
-            if (storageAvailable())
-                reShowDialog(SELECT_BOOK_DIALOG);
+            reShowDialog(SELECT_BOOK_DIALOG);
             break;
         case OPENING_EXPLORER: {
-            if (bookOptions.lichessApiToken.isEmpty()) {
-                DroidFishApp.toast(R.string.explorer_api_token_required,
-                                   android.widget.Toast.LENGTH_LONG);
-                break;
-            }
             Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
             i.putExtra("lichessDb", bookOptions.lichessExplorerDb);
             i.putExtra("playerName", bookOptions.lichessPlayerName);
+            i.putExtra("playerColor", bookOptions.lichessPlayerColor);
             i.putExtra("lichessApiToken", bookOptions.lichessApiToken);
             i.putExtra("flipped", boardFlipped);
             startActivity(i);
@@ -2181,7 +2194,9 @@ public class DroidFish extends AppCompatActivity
 
     /** Build styled text from a string that may contain simple HTML tags.
      *  Supports: &lt;b&gt; (bold), &lt;br&gt; (newline), &lt;gw&gt; (gambit-white color),
-     *  &lt;gb&gt; (gambit-black color), &lt;gm&gt; (gambit-mutual color).
+     *  &lt;gb&gt; (gambit-black color), &lt;gm&gt; (gambit-mutual color),
+     *  &lt;font color="#RRGGBB"&gt;, and the entities &amp;amp; &amp;lt; &amp;gt;
+     *  &amp;quot; &amp;#NNN; in text.
      *  Much faster than Html.fromHtml() since it avoids the full HTML parser. */
     private static CharSequence styledText(String s) {
         // Strip <br> → newline
@@ -2191,10 +2206,10 @@ public class DroidFish extends AppCompatActivity
         while (idx < s.length()) {
             int tagStart = s.indexOf('<', idx);
             if (tagStart < 0) {
-                ssb.append(s, idx, s.length());
+                appendDecoded(ssb, s, idx, s.length());
                 break;
             }
-            ssb.append(s, idx, tagStart);
+            appendDecoded(ssb, s, idx, tagStart);
 
             if (s.startsWith("<b>", tagStart)) {
                 int bEnd = s.indexOf("</b>", tagStart + 3);
@@ -2234,6 +2249,20 @@ public class DroidFish extends AppCompatActivity
                             ColorTheme.instance().getColor(ColorTheme.GAMBIT_MUTUAL)),
                             spanStart, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 idx = end + 5;
+            } else if (s.startsWith("<font color=\"#", tagStart)) {
+                int colStart = tagStart + 14;
+                int tagEnd = s.indexOf("\">", colStart);
+                int end = tagEnd < 0 ? -1 : s.indexOf("</font>", tagEnd + 2);
+                if (end < 0) { ssb.append('<'); idx = tagStart + 1; continue; }
+                int spanStart = ssb.length();
+                ssb.append(styledText(s.substring(tagEnd + 2, end)));
+                try {
+                    int color = 0xff000000 | Integer.parseInt(s.substring(colStart, tagEnd), 16);
+                    ssb.setSpan(new ForegroundColorSpan(color),
+                                spanStart, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } catch (NumberFormatException ignore) {
+                }
+                idx = end + 7;
             } else {
                 // Unknown tag — output the '<' literally and continue
                 ssb.append('<');
@@ -2241,6 +2270,44 @@ public class DroidFish extends AppCompatActivity
             }
         }
         return ssb;
+    }
+
+    /** Append s[start,end) to ssb, decoding a few HTML entities. */
+    private static void appendDecoded(SpannableStringBuilder ssb, String s, int start, int end) {
+        int idx = start;
+        while (idx < end) {
+            int amp = s.indexOf('&', idx);
+            if (amp < 0 || amp >= end) {
+                ssb.append(s, idx, end);
+                return;
+            }
+            ssb.append(s, idx, amp);
+            int semi = s.indexOf(';', amp);
+            String ent = (semi > amp && semi < end && semi - amp <= 8) ? s.substring(amp + 1, semi) : null;
+            String rep = null;
+            if (ent != null) {
+                switch (ent) {
+                case "amp":  rep = "&";  break;
+                case "lt":   rep = "<";  break;
+                case "gt":   rep = ">";  break;
+                case "quot": rep = "\""; break;
+                default:
+                    if (ent.length() > 1 && ent.charAt(0) == '#') {
+                        try {
+                            rep = new String(Character.toChars(Integer.parseInt(ent.substring(1))));
+                        } catch (IllegalArgumentException ignore) {
+                        }
+                    }
+                }
+            }
+            if (rep != null) {
+                ssb.append(rep);
+                idx = semi + 1;
+            } else {
+                ssb.append('&');
+                idx = amp + 1;
+            }
+        }
     }
 
     private void updateThinkingInfo() {
@@ -2834,27 +2901,44 @@ public class DroidFish extends AppCompatActivity
             String ext = filename.substring(dotIdx+1);
             return ("ctg".equals(ext) || "bin".equals(ext) || "abk".equals(ext));
         });
-        final int numFiles = fileNames.length;
-        final String[] items = new String[numFiles + 3];
-        for (int i = 0; i < numFiles; i++)
-            items[i] = fileNames[i];
-        items[numFiles] = getString(R.string.internal_book);
-        items[numFiles + 1] = getString(R.string.eco_book);
-        items[numFiles + 2] = getString(R.string.no_book);
+        final ArrayList<String> labels = new ArrayList<>();
+        final ArrayList<String> choices = new ArrayList<>();
+        labels.add(getString(R.string.explorer_local_book));
+        choices.add(BookOptions.DEFAULT_FILENAME);
+        if (org.petero.droidfish.book.LocalBookDatabase.importedFile(this).isFile()) {
+            labels.add(getString(R.string.explorer_imported_book));
+            choices.add("imported:");
+        }
+        for (String name : fileNames) {
+            labels.add(name);
+            choices.add(name);
+        }
+        // Books imported through the file picker live in app-private storage.
+        for (File f : org.petero.droidfish.book.UserBookFiles.list(this)) {
+            labels.add(f.getName());
+            choices.add(f.getAbsolutePath());
+        }
+        labels.add(getString(R.string.eco_book));
+        choices.add("eco:");
+        labels.add(getString(R.string.no_book));
+        choices.add("nobook:");
+        if (bookOptions.lichessExplorerEnabled && !bookOptions.lichessApiToken.isEmpty()) {
+            labels.add(getString(R.string.explorer_online_book));
+            choices.add("lichess:");
+        }
+        final String importChoice = "import-book-file:";
+        labels.add(getString(R.string.import_book_file));
+        choices.add(importChoice);
 
-        int defaultItem = numFiles;
-        if ("eco:".equals(bookOptions.filename))
-            defaultItem = numFiles + 1;
-        else if ("nobook:".equals(bookOptions.filename))
-            defaultItem = numFiles + 2;
-        String oldName = bookOptions.filename;
+        int defaultItem = 0;
+        String oldName = BookOptions.normalizeFilename(bookOptions.filename);
         File extDir = Environment.getExternalStorageDirectory();
         String sep = File.separator;
         String defDir = extDir.getAbsolutePath() + sep + bookDir + sep;
         if (oldName.startsWith(defDir))
             oldName = oldName.substring(defDir.length());
-        for (int i = 0; i < numFiles; i++) {
-            if (oldName.equals(items[i])) {
+        for (int i = 0; i < choices.size(); i++) {
+            if (oldName.equals(choices.get(i))) {
                 defaultItem = i;
                 break;
             }
@@ -2862,17 +2946,17 @@ public class DroidFish extends AppCompatActivity
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle(R.string.select_opening_book_file);
-        builder.setSingleChoiceItems(items, defaultItem, (dialog, item) -> {
+        builder.setSingleChoiceItems(labels.toArray(new String[0]), defaultItem, (dialog, item) -> {
             Editor editor = settings.edit();
-            final String bookFile;
-            if (item == numFiles)
-                bookFile = "internal:";
-            else if (item == numFiles + 1)
-                bookFile = "eco:";
-            else if (item == numFiles + 2)
-                bookFile = "nobook:";
-            else
-                bookFile = items[item];
+            final String bookFile = choices.get(item);
+            if (importChoice.equals(bookFile)) {
+                dialog.dismiss();
+                Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
+                i.putExtra(OpeningExplorerActivity.EXTRA_START_IMPORT, true);
+                i.putExtra("flipped", boardFlipped);
+                startActivity(i);
+                return;
+            }
             editor.putString("bookFile", bookFile);
             editor.apply();
             bookOptions.filename = bookFile;
@@ -3135,25 +3219,51 @@ public class DroidFish extends AppCompatActivity
         return builder.create();
     }
 
+    /** Strength range for Quick Play, from the running engine if it has
+     *  reported its options, else from what is known about built-in engines. */
+    private QuickPlayDialog.EloRange quickPlayEloRange() {
+        EloData d = ctrl.eloData();
+        if (d.canChangeStrength())
+            return QuickPlayDialog.EloRange.of(d.minElo, d.maxElo);
+        if (ctrl.engineInitialized())
+            return QuickPlayDialog.EloRange.unsupported();
+        // Engine not started yet (e.g. two-player mode). The request is clamped
+        // to the real range, or ignored, once the engine reports its options.
+        String engine = settings.getString("engine", "stockfish");
+        switch (engine) {
+        case "stockfish": return QuickPlayDialog.EloRange.of(1320, 3190);
+        case "rodent4":   return QuickPlayDialog.EloRange.of(800, 2800);
+        case "patricia":  return QuickPlayDialog.EloRange.unsupported();
+        default:          return QuickPlayDialog.EloRange.of(1320, 3190);
+        }
+    }
+
     private void showQuickPlayDialog() {
-        Dialog d = QuickPlayDialog.create(this, (gameModePicked, elo, timeMs, incrementMs) -> {
-            // Set engine strength
-            Map<String, String> uciOpts = new HashMap<>();
-            uciOpts.put("UCI_LimitStrength", "true");
-            uciOpts.put("UCI_Elo", String.valueOf(elo));
-            ctrl.setEngineUCIOptions(uciOpts);
+        Dialog d = QuickPlayDialog.create(this, settings, quickPlayEloRange(),
+                                          (gameModePicked, elo, timeMs, incrementMs) -> {
+            // Persist the game mode like startNewGame() does, so board flip,
+            // auto-swap and app restarts use the Quick Play mode.
+            Editor editor = settings.edit();
+            editor.putString("gameMode", String.format(Locale.US, "%d", gameModePicked));
+            editor.apply();
+            gameMode = new GameMode(gameModePicked);
+            maybeAutoModeOff(gameMode);
 
-            // Set time control
+            TimeControlData tcData = new TimeControlData();
             if (timeMs > 0) {
-                TimeControlData tcData = new TimeControlData();
-                tcData.setTimeControl(timeMs, 60, incrementMs);
-                ctrl.newGame(new GameMode(gameModePicked), tcData);
+                tcData.setTimeControl(timeMs, 0, incrementMs); // sudden death
             } else {
-                newGameMode(gameModePicked);
+                // DroidFish has no untimed mode; use the time control from Settings.
+                tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
             }
-
-            // Flip board if playing black
+            speech.flushQueue();
+            ctrl.newGame(gameMode, tcData);
+            // Set strength through the controller (persisted in the engine's
+            // options, and deferred until the engine is initialized if needed).
+            ctrl.setStrength(elo != Integer.MAX_VALUE, elo);
+            ctrl.startGame();
             setBoardFlip(true);
+            updateEngineTitle(ctrl.eloData().getEloToUse());
         });
         d.show();
     }
@@ -4255,6 +4365,13 @@ public class DroidFish extends AppCompatActivity
     @Override
     public void runOnUIThread(Runnable runnable) {
         runOnUiThread(runnable);
+    }
+
+    private final Handler uiDelayHandler = new Handler(Looper.getMainLooper());
+
+    @Override
+    public void runOnUIThreadDelayed(Runnable runnable, long delayMs) {
+        uiDelayHandler.postDelayed(runnable, delayMs);
     }
 
     /** Decide if user should be warned about heavy CPU usage. */

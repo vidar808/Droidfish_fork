@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.ConnectException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -56,6 +57,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Engine running on a different computer. */
 public class NetworkEngine extends UCIEngineBase {
@@ -66,7 +68,10 @@ public class NetworkEngine extends UCIEngineBase {
 
     private String fileName;
     private String networkID;
-    private Socket socket;
+    private volatile Socket socket;
+    /** Underlying TCP socket of the current (or pending) connection. Closed by
+     *  shutDown() to abort a connect/TLS handshake/auth that is in progress. */
+    private volatile Socket rawSocket;
     private Thread startupThread;
     private Thread stdInThread;
     private Thread stdOutThread;
@@ -76,6 +81,7 @@ public class NetworkEngine extends UCIEngineBase {
     private volatile boolean isRunning;
     private volatile boolean isError;
     private volatile boolean authNegotiationDone;  // true after auth + engine negotiation complete
+    private final AtomicBoolean errorReported = new AtomicBoolean(false);
 
     // Config read from file
     private String host;
@@ -101,13 +107,14 @@ public class NetworkEngine extends UCIEngineBase {
     private int relayPort = 0;
     private String relaySessionId = "";
     private String externalHost = "";
+    private String tailscaleHost = ""; // Tailnet address or MagicDNS name (NETE line 15)
     private String mdnsServiceName = "";
     private String selectedEngine = "";
 
     // File logger for connection debugging (writes to DroidFish/logs/network.log)
     private final NetworkFileLogger fileLog = NetworkFileLogger.getInstance();
 
-    // Reconnection support
+    // Initial connection retry support (there is no reconnect after a mid-session drop)
     private static final int MAX_RECONNECT_ATTEMPTS = 5;
     private static final long INITIAL_BACKOFF_MS = 1000;
     private static final long MAX_BACKOFF_MS = 30000;
@@ -115,10 +122,16 @@ public class NetworkEngine extends UCIEngineBase {
     private static final int STARTUP_TIMEOUT_MS = 10000;
     private static final int LAN_TIMEOUT_MS = 2000;
     private static final int UPNP_TIMEOUT_MS = 5000;
+    private static final int TAILSCALE_TIMEOUT_MS = 4000;
     private static final int RELAY_TIMEOUT_MS = 10000;
     private static final long MDNS_TIMEOUT_MS = 1500;
-    private String lastPosition;
-    private String lastGo;
+    /** Read timeout for the TLS handshake, relay, auth and engine negotiation phase.
+     *  Reset to 0 (no timeout) once connected, since an engine may be silent for
+     *  a long time, e.g. during "go infinite". */
+    private static final int HANDSHAKE_TIMEOUT_MS = 15000;
+    /** How long to wait for an AUTH_REQUIRED greeting when credentials are configured.
+     *  A server without auth sends nothing until the client sends a command. */
+    private static final int AUTH_GREETING_TIMEOUT_MS = 3000;
     private volatile boolean shutdownRequested;
 
     public NetworkEngine(String engine, EngineOptions engineOptions, Report report) {
@@ -135,8 +148,6 @@ public class NetworkEngine extends UCIEngineBase {
         isError = false;
         shutdownRequested = false;
         authNegotiationDone = false;
-        lastPosition = null;
-        lastGo = null;
 
         // Parse config file
         parseConfig();
@@ -170,6 +181,7 @@ public class NetworkEngine extends UCIEngineBase {
         relayPort = 0;
         relaySessionId = "";
         externalHost = "";
+        tailscaleHost = "";
         selectedEngine = "";
 
         if (!EngineUtil.isNetEngine(fileName))
@@ -217,6 +229,9 @@ public class NetworkEngine extends UCIEngineBase {
             if (lines.length >= 14) {
                 selectedEngine = lines[13].trim();
             }
+            if (lines.length >= 15) {
+                tailscaleHost = lines[14].trim();
+            }
         } catch (IOException | NumberFormatException e) {
             Log.e(TAG, "Failed to parse network engine config", e);
             fileLog.e(TAG, "Failed to parse network engine config", e);
@@ -243,27 +258,55 @@ public class NetworkEngine extends UCIEngineBase {
             throw new IOException(context.getString(R.string.network_engine_config_error));
         }
 
-        Socket sock;
-        if (useTLS) {
-            sock = createTLSSocketTo(targetHost, targetPort, timeout);
-        } else {
-            sock = new Socket();
-            sock.connect(new InetSocketAddress(targetHost, targetPort), timeout);
-        }
-        sock.setTcpNoDelay(true);
+        Socket sock = openTcpSocket(targetHost, targetPort, timeout);
+        if (useTLS)
+            sock = wrapTLS(sock, targetHost, targetPort);
         return sock;
     }
 
-    /** Create a TLS-wrapped socket with optional certificate pinning.
-     *  When certFingerprint is non-empty, validates the server cert's SHA-256
-     *  fingerprint matches the configured value.
-     */
-    private Socket createTLSSocket() throws IOException {
-        return createTLSSocketTo(host, portNr, CONNECT_TIMEOUT_MS);
+    /** Open a plain TCP connection with the handshake-phase read timeout set.
+     *  The socket is registered as rawSocket so shutDown() can abort it. */
+    private Socket openTcpSocket(String targetHost, int targetPort, int timeout) throws IOException {
+        checkShutdown();
+        // Try every address the name resolves to (IPv4 first). A dual-stack
+        // name, e.g. a Tailscale MagicDNS name, also has an IPv6 address the
+        // server may not listen on; connecting to only the first one would fail.
+        InetAddress[] resolved = InetAddress.getAllByName(targetHost);
+        List<InetAddress> addrs = new ArrayList<>();
+        for (InetAddress a : resolved)
+            if (a instanceof java.net.Inet4Address) addrs.add(a);
+        for (InetAddress a : resolved)
+            if (!(a instanceof java.net.Inet4Address)) addrs.add(a);
+        IOException last = null;
+        for (InetAddress addr : addrs) {
+            Socket sock = new Socket();
+            rawSocket = sock;
+            try {
+                checkShutdown();
+                sock.connect(new InetSocketAddress(addr, targetPort), timeout);
+                checkShutdown();
+                sock.setTcpNoDelay(true);
+                sock.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
+                return sock;
+            } catch (IOException e) {
+                closeQuietly(sock);
+                last = e;
+                checkShutdown(); // Do not try further addresses after shutDown()
+            } catch (RuntimeException e) {
+                closeQuietly(sock);
+                throw e;
+            }
+        }
+        throw last != null ? last : new UnknownHostException(targetHost);
     }
 
-    /** Create a TLS-wrapped socket to a specific host:port. */
-    private Socket createTLSSocketTo(String targetHost, int targetPort, int timeout) throws IOException {
+    /** Wrap a connected TCP socket in TLS and complete the handshake.
+     *  Validates that the server cert's SHA-256 fingerprint matches the
+     *  configured certFingerprint; an empty fingerprint is refused. Used both for direct
+     *  connections and for end-to-end TLS through the relay.
+     *  Closes the plain socket if the handshake fails.
+     */
+    private Socket wrapTLS(Socket plainSocket, String targetHost, int targetPort) throws IOException {
         try {
             SSLContext sslCtx = SSLContext.getInstance("TLS");
             final String expectedFp = certFingerprint;
@@ -273,33 +316,65 @@ public class NetworkEngine extends UCIEngineBase {
                     public void checkClientTrusted(X509Certificate[] certs, String authType) {}
                     public void checkServerTrusted(X509Certificate[] certs, String authType)
                             throws CertificateException {
-                        if (expectedFp != null && !expectedFp.isEmpty() && certs != null && certs.length > 0) {
-                            String actualFp = getCertFingerprint(certs[0]);
-                            if (!expectedFp.equalsIgnoreCase(actualFp)) {
-                                throw new CertificateException("Certificate fingerprint mismatch");
-                            }
-                            Log.i(TAG, "Certificate fingerprint verified");
+                        if (expectedFp == null || expectedFp.isEmpty()) {
+                            // Without a pinned fingerprint the server identity is not
+                            // verified at all, so encryption alone would not protect the
+                            // auth token against an interceptor. Require an explicit
+                            // trust decision (Test connection, QR code or connection file).
+                            throw new CertificateException("TLS certificate not pinned");
                         }
+                        if (certs == null || certs.length == 0)
+                            throw new CertificateException("Certificate fingerprint mismatch: no certificate");
+                        String actualFp = getCertFingerprint(certs[0]);
+                        if (!expectedFp.equalsIgnoreCase(actualFp)) {
+                            throw new CertificateException("Certificate fingerprint mismatch");
+                        }
+                        Log.i(TAG, "Certificate fingerprint verified");
                     }
                 }
             };
             sslCtx.init(null, trustManagers, new java.security.SecureRandom());
             SSLSocketFactory factory = sslCtx.getSocketFactory();
 
-            Socket plainSocket = new Socket();
-            plainSocket.connect(new InetSocketAddress(targetHost, targetPort), timeout);
-
             SSLSocket sslSocket = (SSLSocket) factory.createSocket(
                 plainSocket, targetHost, targetPort, true
             );
-            sslSocket.setEnabledProtocols(new String[]{"TLSv1.2", "TLSv1.3"});
+            // TLSv1.3 is not supported before Android 10; enabling it there throws
+            List<String> protocols = new ArrayList<>();
+            for (String p : sslSocket.getSupportedProtocols())
+                if ("TLSv1.2".equals(p) || "TLSv1.3".equals(p))
+                    protocols.add(p);
+            sslSocket.setEnabledProtocols(protocols.toArray(new String[0]));
             sslSocket.startHandshake();
+            checkShutdown();
             Log.i(TAG, "TLS handshake completed with " + targetHost + ":" + targetPort);
             fileLog.i(TAG, "TLS handshake completed with " + targetHost + ":" + targetPort);
             return sslSocket;
         } catch (NoSuchAlgorithmException | KeyManagementException e) {
+            closeQuietly(plainSocket);
             throw new IOException("TLS initialization failed: " + e.getMessage(), e);
+        } catch (IOException | RuntimeException e) {
+            closeQuietly(plainSocket);
+            throw e;
         }
+    }
+
+    private void checkShutdown() throws IOException {
+        if (shutdownRequested)
+            throw new IOException("Shutdown requested");
+    }
+
+    private static void closeQuietly(Socket s) {
+        if (s != null) {
+            try { s.close(); } catch (IOException ignore) {}
+        }
+    }
+
+    /** Set error state and report the error, at most once per engine instance. */
+    private void reportError(String msg) {
+        isError = true;
+        if (errorReported.compareAndSet(false, true))
+            report.reportError(msg);
     }
 
     /** Compute SHA-256 fingerprint of an X509 certificate. */
@@ -322,8 +397,11 @@ public class NetworkEngine extends UCIEngineBase {
     /** Perform authentication handshake supporting token and PSK methods.
      *  Protocol: server sends AUTH_REQUIRED [methods], client responds
      *  AUTH token or PSK_AUTH key, server sends AUTH_OK or AUTH_FAIL.
+     *  A server without auth sends no greeting (single-port mode) or starts
+     *  with engine output (per-engine mode), so if no AUTH_REQUIRED arrives
+     *  within AUTH_GREETING_TIMEOUT_MS, continue without auth.
      */
-    private boolean authenticate(BufferedReader in, OutputStream out) throws IOException {
+    private boolean authenticate(Socket sock, BufferedReader in, OutputStream out) throws IOException {
         // Determine if we have credentials
         boolean hasToken = !authToken.isEmpty();
         boolean hasPsk = pskKey != null && !pskKey.isEmpty();
@@ -338,7 +416,18 @@ public class NetworkEngine extends UCIEngineBase {
                 + " hasToken=" + hasToken + " hasPsk=" + hasPsk + ")");
 
         // Read server greeting (AUTH_REQUIRED or first UCI response)
-        String line = in.readLine();
+        String line;
+        sock.setSoTimeout(AUTH_GREETING_TIMEOUT_MS);
+        try {
+            line = in.readLine();
+        } catch (SocketTimeoutException e) {
+            Log.i(TAG, "Auth: no AUTH_REQUIRED greeting, server does not require auth");
+            fileLog.w(TAG, "Auth: no greeting within " + AUTH_GREETING_TIMEOUT_MS
+                    + "ms, assuming server has auth disabled; continuing without auth");
+            return true;
+        } finally {
+            sock.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
+        }
         if (line == null)
             return false;
 
@@ -402,6 +491,13 @@ public class NetworkEngine extends UCIEngineBase {
             if ("ENGINES_END".equals(trimmed)) {
                 break;
             }
+            if (trimmed.startsWith("AUTH_REQUIRED")) {
+                // Server requires auth, but authenticate() skipped it
+                fileLog.e(TAG, "Engine negotiation: server requires auth but client has authMethod="
+                        + authMethod);
+                reportError(context.getString(R.string.auth_required_mismatch));
+                return false;
+            }
             if (trimmed.startsWith("ENGINE ")) {
                 available.add(trimmed.substring(7));
             }
@@ -411,7 +507,7 @@ public class NetworkEngine extends UCIEngineBase {
             // Server may not support engine listing (old server)
             Log.w(TAG, "Server did not return any engines - may not support ENGINE_LIST");
             fileLog.w(TAG, "Engine negotiation: server returned no engines");
-            report.reportError(context.getString(R.string.engine_not_available, selectedEngine));
+            reportError(context.getString(R.string.engine_not_available, selectedEngine));
             return false;
         }
 
@@ -419,7 +515,7 @@ public class NetworkEngine extends UCIEngineBase {
         if (!available.contains(selectedEngine)) {
             Log.w(TAG, "Engine '" + selectedEngine + "' not in server list: " + available);
             fileLog.w(TAG, "Engine '" + selectedEngine + "' not in server list: " + available);
-            report.reportError(context.getString(R.string.engine_not_available, selectedEngine));
+            reportError(context.getString(R.string.engine_not_available, selectedEngine));
             return false;
         }
 
@@ -439,7 +535,7 @@ public class NetworkEngine extends UCIEngineBase {
         } else {
             Log.w(TAG, "Engine selection failed: " + trimmedResp);
             fileLog.w(TAG, "Engine selection failed: " + trimmedResp);
-            report.reportError(context.getString(R.string.engine_not_available, selectedEngine));
+            reportError(context.getString(R.string.engine_not_available, selectedEngine));
             return false;
         }
     }
@@ -488,16 +584,22 @@ public class NetworkEngine extends UCIEngineBase {
                 && relaySessionId != null && !relaySessionId.isEmpty()
                 && relayPort > 0;
         boolean hasMdns = mdnsServiceName != null && !mdnsServiceName.isEmpty();
+        boolean hasTailscale = tailscaleHost != null && !tailscaleHost.isEmpty()
+                && !tailscaleHost.equals(host);
 
         fileLog.i(TAG, "Strategy config: host=" + host + ":" + portNr
+                + " tailscale=" + tailscaleHost
                 + " external=" + externalHost
-                + " relay=" + relayHost + ":" + relayPort + " session=" + relaySessionId
+                + " relay=" + relayHost + ":" + relayPort
+                // The relay session ID grants access to the relay route: never log it.
+                + " session=" + (relaySessionId == null || relaySessionId.isEmpty() ? "none" : "<set>")
                 + " mdns=" + mdnsServiceName + " engine=" + selectedEngine);
         fileLog.i(TAG, "Strategy flags: hasExternal=" + hasExternal
-                + " hasRelay=" + hasRelay + " hasMdns=" + hasMdns);
+                + " hasRelay=" + hasRelay + " hasMdns=" + hasMdns
+                + " hasTailscale=" + hasTailscale);
 
         // If no alternate endpoints, use standard retry logic
-        if (!hasExternal && !hasRelay && !hasMdns) {
+        if (!hasExternal && !hasRelay && !hasMdns && !hasTailscale) {
             fileLog.w(TAG, "No alternate endpoints — falling back to connectWithRetry()");
             return connectWithRetry();
         }
@@ -507,6 +609,7 @@ public class NetworkEngine extends UCIEngineBase {
 
         // 0. Try mDNS resolution first (discovers current server IP and port)
         if (hasMdns) {
+            checkShutdown();
             try {
                 MdnsResult mdns = resolveMdns(MDNS_TIMEOUT_MS);
                 if (mdns != null) {
@@ -534,6 +637,7 @@ public class NetworkEngine extends UCIEngineBase {
         }
 
         // 1. Try LAN direct (fast timeout, hardcoded IP)
+        checkShutdown();
         try {
             Log.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
             fileLog.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
@@ -544,8 +648,24 @@ public class NetworkEngine extends UCIEngineBase {
             failures.add("LAN(" + host + ":" + portNr + "): " + e.getMessage());
         }
 
+        // 1b. Try the Tailscale address. Reachable from anywhere when the phone's
+        //     Tailscale VPN is on; WireGuard encrypts it end to end.
+        if (hasTailscale) {
+            checkShutdown();
+            try {
+                Log.i(TAG, "Strategy: trying Tailscale " + tailscaleHost + ":" + portNr);
+                fileLog.i(TAG, "Strategy: trying Tailscale " + tailscaleHost + ":" + portNr);
+                return createSocketTo(tailscaleHost, portNr, TAILSCALE_TIMEOUT_MS);
+            } catch (IOException e) {
+                Log.i(TAG, "Strategy: Tailscale failed: " + e.getMessage());
+                fileLog.w(TAG, "Strategy: Tailscale failed: " + e.getMessage());
+                failures.add("Tailscale(" + tailscaleHost + "): " + e.getMessage());
+            }
+        }
+
         // 2. Try UPnP external IP (skip if same as host — already tried)
         if (hasExternal && !externalHost.equals(host)) {
+            checkShutdown();
             try {
                 Log.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + portNr);
                 fileLog.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + portNr);
@@ -559,6 +679,7 @@ public class NetworkEngine extends UCIEngineBase {
 
         // 3. Try relay
         if (hasRelay) {
+            checkShutdown();
             try {
                 Log.i(TAG, "Strategy: trying relay " + relayHost + ":" + relayPort);
                 fileLog.i(TAG, "Strategy: trying relay " + relayHost + ":" + relayPort);
@@ -572,6 +693,7 @@ public class NetworkEngine extends UCIEngineBase {
 
         // 4. Fall back to standard retry on primary host
         //    Skip if relay was available — retrying an unreachable host wastes time.
+        checkShutdown();
         if (hasRelay) {
             StringBuilder sb = new StringBuilder("All connection strategies failed:\n");
             for (String f : failures) {
@@ -586,16 +708,16 @@ public class NetworkEngine extends UCIEngineBase {
 
     /** Connect via the relay server.
      *  Opens a plain TCP socket to the relay, sends SESSION command,
-     *  and waits for CONNECTED response. Auth happens on top of this socket.
-     *  Relay connections are always plain TCP (no TLS to relay itself).
+     *  and waits for CONNECTED response. The relay itself is always plain TCP.
+     *  If TLS is enabled for this engine, the relay socket is then wrapped in
+     *  TLS end-to-end with the server (same fingerprint pinning as direct
+     *  connections); auth happens on top of the resulting socket.
      *
      *  IMPORTANT: reads the relay response using raw byte reads (not BufferedReader)
      *  to avoid buffering ahead and consuming the server's AUTH_REQUIRED line.
      */
     private Socket connectViaRelay() throws IOException {
-        Socket relaySock = new Socket();
-        relaySock.connect(new InetSocketAddress(relayHost, relayPort), RELAY_TIMEOUT_MS);
-        relaySock.setTcpNoDelay(true);
+        Socket relaySock = openTcpSocket(relayHost, relayPort, RELAY_TIMEOUT_MS);
 
         try {
             OutputStream out = relaySock.getOutputStream();
@@ -608,19 +730,31 @@ public class NetworkEngine extends UCIEngineBase {
             // server into its internal buffer, which is then lost when
             // startProcess() creates a new reader on the same socket.
             InputStream rawIn = relaySock.getInputStream();
-            StringBuilder sb = new StringBuilder(64);
-            int b;
-            while ((b = rawIn.read()) != -1) {
-                if (b == '\n') break;
-                if (b != '\r') sb.append((char) b);
-            }
-            if (b == -1 && sb.length() == 0) {
+            String response = readRawLine(rawIn);
+            if (response == null) {
                 throw new IOException("Relay closed connection");
             }
-            String response = sb.toString().trim();
             if ("CONNECTED".equals(response)) {
                 Log.i(TAG, "Relay: connected via " + relayHost + ":" + relayPort);
-                fileLog.i(TAG, "Relay: connected via " + relayHost + ":" + relayPort);
+                fileLog.i(TAG, "Relay: connected via " + relayHost + ":" + relayPort
+                        + (useTLS ? ", waiting for TLS_READY" : ""));
+                if (useTLS) {
+                    // The server sends a plaintext TLS_READY line before starting
+                    // TLS, so no ClientHello bytes are sent before it is ready.
+                    // Read it unbuffered so nothing of the TLS stream is consumed.
+                    String ready;
+                    try {
+                        ready = readRawLine(rawIn);
+                    } catch (SocketTimeoutException e) {
+                        ready = null;
+                    }
+                    if (!"TLS_READY".equals(ready)) {
+                        fileLog.w(TAG, "Relay: expected TLS_READY, got: " + ready);
+                        throw new IOException("Server did not offer TLS over relay"
+                                + " (server too old or TLS disabled on server)");
+                    }
+                    return wrapTLS(relaySock, relayHost, relayPort);
+                }
                 return relaySock;
             } else if (response.startsWith("ERROR")) {
                 throw new IOException("Relay error: " + response);
@@ -631,6 +765,20 @@ public class NetworkEngine extends UCIEngineBase {
             try { relaySock.close(); } catch (IOException ignore) {}
             throw e;
         }
+    }
+
+    /** Read one line byte by byte (no read-ahead), without the line terminator.
+     *  Returns null if the stream ends before any data was read. */
+    private static String readRawLine(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder(64);
+        int b;
+        while ((b = in.read()) != -1) {
+            if (b == '\n') break;
+            if (b != '\r') sb.append((char) b);
+        }
+        if (b == -1 && sb.length() == 0)
+            return null;
+        return sb.toString().trim();
     }
 
     /** Resolve the server's current IP and port via mDNS/NSD discovery.
@@ -653,24 +801,10 @@ public class NetworkEngine extends UCIEngineBase {
         final String serviceType = "_chess-uci._tcp.";
         final String targetName = mdnsServiceName;
 
-        final NsdManager.ResolveListener resolveListener = new NsdManager.ResolveListener() {
-            @Override
-            public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
-                Log.w(TAG, "mDNS resolve failed: " + errorCode);
-                latch.countDown();
-            }
-
-            @Override
-            public void onServiceResolved(NsdServiceInfo serviceInfo) {
-                if (serviceInfo.getHost() != null) {
-                    resolvedHost[0] = serviceInfo.getHost().getHostAddress();
-                    resolvedPort[0] = serviceInfo.getPort();
-                    Log.d(TAG, "mDNS resolved: " + serviceInfo.getServiceName()
-                            + " -> " + resolvedHost[0] + ":" + resolvedPort[0]);
-                }
-                latch.countDown();
-            }
-        };
+        // Only one resolve is started (onServiceFound may fire several times for
+        // the same service). A ResolveListener can't be reused while in use, and
+        // before API 34 overlapping resolves fail with FAILURE_ALREADY_ACTIVE.
+        final AtomicBoolean resolveStarted = new AtomicBoolean(false);
 
         final NsdManager.DiscoveryListener[] listenerHolder = {null};
         NsdManager.DiscoveryListener discoveryListener = new NsdManager.DiscoveryListener() {
@@ -682,8 +816,31 @@ public class NetworkEngine extends UCIEngineBase {
             @Override
             public void onServiceFound(NsdServiceInfo service) {
                 Log.d(TAG, "mDNS found: " + service.getServiceName());
-                if (service.getServiceName().equals(targetName)) {
-                    nsdManager.resolveService(service, resolveListener);
+                if (service.getServiceName().equals(targetName)
+                        && resolveStarted.compareAndSet(false, true)) {
+                    try {
+                        nsdManager.resolveService(service, new NsdManager.ResolveListener() {
+                            @Override
+                            public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                                Log.w(TAG, "mDNS resolve failed: " + errorCode);
+                                latch.countDown();
+                            }
+
+                            @Override
+                            public void onServiceResolved(NsdServiceInfo serviceInfo) {
+                                if (serviceInfo.getHost() != null) {
+                                    resolvedHost[0] = serviceInfo.getHost().getHostAddress();
+                                    resolvedPort[0] = serviceInfo.getPort();
+                                    Log.d(TAG, "mDNS resolved: " + serviceInfo.getServiceName()
+                                            + " -> " + resolvedHost[0] + ":" + resolvedPort[0]);
+                                }
+                                latch.countDown();
+                            }
+                        });
+                    } catch (IllegalArgumentException e) {
+                        Log.w(TAG, "mDNS resolve error: " + e.getMessage());
+                        latch.countDown();
+                    }
                 }
             }
 
@@ -739,8 +896,7 @@ public class NetworkEngine extends UCIEngineBase {
                 return;
             }
             if (startedOk && isRunning && !isUCI) {
-                isError = true;
-                report.reportError(context.getString(R.string.uci_protocol_error));
+                reportError(context.getString(R.string.uci_protocol_error));
             }
         });
         startupThread.start();
@@ -753,24 +909,32 @@ public class NetworkEngine extends UCIEngineBase {
                     + " mdns=" + mdnsServiceName
                     + " engine=" + selectedEngine);
             try {
-                socket = connectWithStrategy();
-                InputStream is = socket.getInputStream();
-                OutputStream os = socket.getOutputStream();
+                Socket sock = connectWithStrategy();
+                socket = sock;
+                // shutDown() may have run while connecting; it closes rawSocket,
+                // but check here too so the socket is never left open.
+                checkShutdown();
+                InputStream is = sock.getInputStream();
+                OutputStream os = sock.getOutputStream();
                 InputStreamReader isr = new InputStreamReader(is);
                 BufferedReader br = new BufferedReader(isr, 8192);
 
                 // Authenticate if token is configured
-                if (!authenticate(br, os)) {
-                    isError = true;
-                    report.reportError(context.getString(R.string.auth_failed));
+                if (!authenticate(sock, br, os)) {
+                    reportError(context.getString(R.string.auth_failed));
                     return;
                 }
 
                 // Engine negotiation (single-port multiplexing)
                 if (!negotiateEngine(br, os)) {
-                    isError = true;
+                    // No-op if negotiateEngine() already reported a more specific error
+                    reportError(context.getString(R.string.engine_not_available, selectedEngine));
                     return;
                 }
+
+                // No read timeout once connected: the engine may legitimately be
+                // silent for a long time, e.g. during "go infinite".
+                sock.setSoTimeout(0);
 
                 // Signal write thread that auth/negotiation is complete
                 authNegotiationDone = true;
@@ -785,8 +949,7 @@ public class NetworkEngine extends UCIEngineBase {
                     if (first && line.trim().startsWith("AUTH_REQUIRED")) {
                         fileLog.e(TAG, "Server requires auth but client has authMethod="
                                 + authMethod + " — re-scan QR code or check NETE file");
-                        isError = true;
-                        report.reportError(context.getString(R.string.auth_required_mismatch));
+                        reportError(context.getString(R.string.auth_required_mismatch));
                         return;
                     }
                     synchronized (engineToGui) {
@@ -798,67 +961,22 @@ public class NetworkEngine extends UCIEngineBase {
                         }
                     }
                 }
-            } catch (UnknownHostException e) {
-                isError = true;
-                fileLog.e(TAG, "Unknown host: " + host, e);
-                report.reportError(String.format(
-                    context.getString(R.string.net_config_test_unknown_host), host));
-            } catch (ConnectException e) {
-                isError = true;
-                fileLog.e(TAG, "Connection refused: " + host + ":" + portNr, e);
-                report.reportError(context.getString(R.string.net_config_test_refused));
-            } catch (SocketTimeoutException e) {
-                isError = true;
-                fileLog.e(TAG, "Connection timed out: " + host + ":" + portNr, e);
-                String diagInfo = " [relay=" + relayHost + ":" + relayPort
-                        + " session=" + (relaySessionId != null ? relaySessionId.length() + "chars" : "null")
-                        + " ext=" + externalHost
-                        + " mdns=" + mdnsServiceName
-                        + " file=" + (fileName != null ? new File(fileName).getName() : "null") + "]";
-                report.reportError(context.getString(R.string.net_config_test_timeout) + diagInfo);
-            } catch (SSLHandshakeException e) {
-                isError = true;
-                fileLog.e(TAG, "TLS handshake failed", e);
-                String msg = e.getMessage();
-                if (msg != null && msg.contains("fingerprint")) {
-                    report.reportError(context.getString(R.string.net_config_fingerprint_mismatch));
-                } else {
-                    report.reportError(context.getString(R.string.net_config_test_tls_failed));
-                }
-            } catch (IllegalArgumentException e) {
-                isError = true;
-                fileLog.e(TAG, "Invalid network configuration", e);
-                report.reportError(context.getString(R.string.invalid_network_port));
-            } catch (IOException e) {
-                if (!shutdownRequested) {
-                    isError = true;
-                    fileLog.e(TAG, "IO error" + (startedOk ? " (engine was running)" : " (during connect)"), e);
-                    if (!startedOk) {
-                        String detail = e.getMessage();
-                        if (detail != null && detail.contains("strategies")) {
-                            report.reportError(detail);
-                        } else {
-                            report.reportError(context.getString(R.string.failed_to_start_engine));
-                        }
-                    } else {
-                        report.reportError(context.getString(R.string.engine_terminated));
-                    }
-                }
-            } catch (SecurityException e) {
-                isError = true;
-                fileLog.e(TAG, "Security exception", e);
-                report.reportError(e.getMessage());
+            } catch (IOException | IllegalArgumentException | SecurityException e) {
+                if (!shutdownRequested)
+                    reportConnectionError(e);
             } finally {
-                if (isRunning && !shutdownRequested) {
-                    isError = true;
-                    isRunning = false;
-                    if (!startedOk)
-                        report.reportError(context.getString(R.string.failed_to_start_engine));
-                    else
-                        report.reportError(context.getString(R.string.engine_terminated));
+                // Report an unexpected end of connection (EOF) unless an error
+                // was already reported above.
+                if (!shutdownRequested && !isError) {
+                    reportError(context.getString(startedOk ? R.string.engine_terminated
+                                                            : R.string.failed_to_start_engine));
                 }
+                isRunning = false;
+                // The connection is dead; make sure the socket and the write thread don't linger
+                closeQuietly(socket);
+                closeQuietly(rawSocket);
+                engineToGui.close();
             }
-            engineToGui.close();
         });
         stdInThread.start();
 
@@ -879,28 +997,19 @@ public class NetworkEngine extends UCIEngineBase {
                 while ((line = guiToEngine.readLine()) != null) {
                     if (Thread.currentThread().isInterrupted())
                         return;
-
-                    // Track position and go commands for potential reconnection
-                    if (line.startsWith("position "))
-                        lastPosition = line;
-                    else if (line.startsWith("go "))
-                        lastGo = line;
-
                     line += "\n";
                     socket.getOutputStream().write(line.getBytes());
                     socket.getOutputStream().flush();
                 }
             } catch (IOException e) {
                 if (isRunning && !shutdownRequested) {
-                    isError = true;
-                    report.reportError(e.getMessage());
+                    reportError(e.getMessage());
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
                 if (isRunning && !isError && !shutdownRequested) {
-                    isError = true;
-                    report.reportError(context.getString(R.string.engine_terminated));
+                    reportError(context.getString(R.string.engine_terminated));
                 }
                 isRunning = false;
                 closeSocket();
@@ -909,11 +1018,63 @@ public class NetworkEngine extends UCIEngineBase {
         stdOutThread.start();
     }
 
+    /** Report a connection failure from the read thread with a specific message. */
+    private void reportConnectionError(Exception e) {
+        if (e instanceof UnknownHostException) {
+            fileLog.e(TAG, "Unknown host: " + host, e);
+            reportError(String.format(
+                context.getString(R.string.net_config_test_unknown_host), host));
+        } else if (e instanceof ConnectException) {
+            fileLog.e(TAG, "Connection refused: " + host + ":" + portNr, e);
+            reportError(context.getString(R.string.net_config_test_refused));
+        } else if (e instanceof SocketTimeoutException) {
+            boolean connected = socket != null;
+            fileLog.e(TAG, "Connection timed out" + (connected ? " during auth/negotiation" : "")
+                    + ": " + host + ":" + portNr, e);
+            String diagInfo = " [" + (connected ? "no response after connect, " : "")
+                    + "relay=" + relayHost + ":" + relayPort
+                    + " session=" + (relaySessionId != null ? relaySessionId.length() + "chars" : "null")
+                    + " ext=" + externalHost
+                    + " mdns=" + mdnsServiceName
+                    + " file=" + (fileName != null ? new File(fileName).getName() : "null") + "]";
+            reportError(context.getString(R.string.net_config_test_timeout) + diagInfo);
+        } else if (e instanceof SSLHandshakeException) {
+            fileLog.e(TAG, "TLS handshake failed", e);
+            String msg = e.getMessage();
+            if (msg != null && msg.contains("not pinned")) {
+                reportError(context.getString(R.string.net_engine_tls_not_pinned));
+            } else if (msg != null && msg.contains("fingerprint")) {
+                reportError(context.getString(R.string.net_config_fingerprint_mismatch));
+            } else {
+                reportError(context.getString(R.string.net_config_test_tls_failed));
+            }
+        } else if (e instanceof IllegalArgumentException) {
+            fileLog.e(TAG, "Invalid network configuration", e);
+            reportError(context.getString(R.string.invalid_network_port));
+        } else if (e instanceof SecurityException) {
+            fileLog.e(TAG, "Security exception", e);
+            reportError(e.getMessage());
+        } else {
+            fileLog.e(TAG, "IO error" + (startedOk ? " (engine was running)" : " (during connect)"), e);
+            if (!startedOk) {
+                String detail = e.getMessage();
+                if (detail != null && detail.contains("strategies")) {
+                    reportError(detail);
+                } else {
+                    reportError(context.getString(R.string.failed_to_start_engine));
+                }
+            } else {
+                reportError(context.getString(R.string.engine_terminated));
+            }
+        }
+    }
+
     /** Close socket safely. */
     private void closeSocket() {
-        if (socket != null) {
-            try { socket.getOutputStream().write("quit\n".getBytes()); } catch (IOException ignore) {}
-            try { socket.close(); } catch (IOException ignore) {}
+        Socket s = socket;
+        if (s != null) {
+            try { s.getOutputStream().write("quit\n".getBytes()); } catch (IOException ignore) {}
+            try { s.close(); } catch (IOException ignore) {}
         }
     }
 
@@ -978,6 +1139,10 @@ public class NetworkEngine extends UCIEngineBase {
         fileLog.i(TAG, "=== Connection shutting down ===");
         shutdownRequested = true;
         isRunning = false;
+        // Abort a connect/TLS handshake/auth in progress. Once connected, the
+        // write thread sends "quit" and closes the socket.
+        if (!authNegotiationDone)
+            closeQuietly(rawSocket);
         if (startupThread != null)
             startupThread.interrupt();
         super.shutDown();

@@ -496,31 +496,55 @@ public class PGNFile {
         }
     }
 
-    /** Append PGN to a content:// URI. */
+    /** Append PGN to a content:// URI. Reports success only after the data was
+     *  completely written and the stream closed. */
     private void appendPGNToUri(String pgn, boolean silent) {
+        boolean ok;
         try {
-            // Read existing content
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            try (InputStream is = resolver.openInputStream(contentUri)) {
-                if (is != null) {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = is.read(buf)) > 0)
-                        baos.write(buf, 0, n);
-                }
-            }
-            // Write existing + new content
-            try (OutputStream os = resolver.openOutputStream(contentUri, "wt")) {
-                if (os != null) {
-                    os.write(baos.toByteArray());
-                    os.write(pgn.getBytes());
-                }
-            }
+            ok = appendToUri(pgn.getBytes("UTF-8"));
+        } catch (IOException | RuntimeException e) {
+            ok = false;
+        }
+        if (ok) {
             if (!silent)
                 DroidFishApp.toast(R.string.game_saved, Toast.LENGTH_SHORT);
-        } catch (IOException e) {
+        } else {
             DroidFishApp.toast(R.string.failed_to_save_game, Toast.LENGTH_SHORT);
         }
+    }
+
+    private boolean appendToUri(byte[] data) throws IOException {
+        // Preferred: append mode never truncates, so the existing games are
+        // safe even if the write fails.
+        try (OutputStream os = resolver.openOutputStream(contentUri, "wa")) {
+            if (os != null) {
+                os.write(data);
+                return true; // close() in try-with-resources throws on failure
+            }
+        } catch (IllegalArgumentException | UnsupportedOperationException |
+                 java.io.FileNotFoundException e) {
+            // Provider does not support append mode; fall back below.
+        }
+
+        // Fallback: read the whole document first. If it cannot be read, do not
+        // truncate it (a null stream must not be mistaken for an empty file).
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (InputStream is = resolver.openInputStream(contentUri)) {
+            if (is == null)
+                return false;
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0)
+                baos.write(buf, 0, n);
+        }
+        baos.write(data);
+        byte[] all = baos.toByteArray();
+        try (OutputStream os = resolver.openOutputStream(contentUri, "wt")) {
+            if (os == null)
+                return false;
+            os.write(all);
+        }
+        return true;
     }
 
     /** Save a PGN game first in the file and remove games at the end of the file

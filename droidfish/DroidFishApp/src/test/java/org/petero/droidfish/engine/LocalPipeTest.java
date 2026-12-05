@@ -145,4 +145,18 @@ public class LocalPipeTest {
 
         assertEquals("delayed", result.get());
     }
+
+    @Test(timeout = 5000)
+    public void closeUnblocksWriterOnFullPipe() throws Exception {
+        LocalPipe pipe = new LocalPipe();
+        for (int i = 0; i <= 10000; i++)
+            pipe.addLine("x");                 // Fill the pipe to its limit
+        CountDownLatch done = new CountDownLatch(1);
+        Thread writer = new Thread(() -> { pipe.addLine("blocked"); done.countDown(); });
+        writer.start();
+        Thread.sleep(100);
+        assertEquals("writer should be blocked on a full pipe", 1, done.getCount());
+        pipe.close();                          // Reader gone: writer must not hang
+        assertTrue(done.await(2, java.util.concurrent.TimeUnit.SECONDS));
+    }
 }

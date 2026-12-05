@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.petero.droidfish.EngineOptions;
 import org.petero.droidfish.GUIInterface;
@@ -73,6 +75,8 @@ public class DroidChessController {
 
     private int searchId;
     private volatile ThinkingInfo latestThinkingInfo = null;
+    /** Strength requested before the engine was initialized, or null. */
+    private final AtomicReference<Integer> pendingStrengthElo = new AtomicReference<>(null);
 
     /** Constructor. */
     public DroidChessController(GUIInterface gui, PgnToken.PgnTokenReceiver gameTextListener, PGNOptions options) {
@@ -82,6 +86,18 @@ public class DroidChessController {
         pgnOptions = options;
         listener = new SearchListener();
         searchId = 0;
+    }
+
+    /** Attach a new GUI, e.g. when the activity is recreated and this controller
+     *  is reused from a ViewModel. Without this, all updates would keep going to
+     *  the destroyed activity and the visible board/analysis would freeze. */
+    public final synchronized void attachGui(GUIInterface gui,
+                                             PgnToken.PgnTokenReceiver gameTextListener,
+                                             PGNOptions options) {
+        this.gui = gui;
+        this.gameTextListener = gameTextListener;
+        this.pgnOptions = options;
+        latestThinkingInfo = null;
     }
 
     /** Start a new game. */
@@ -175,7 +191,7 @@ public class DroidChessController {
             bookOptions = options;
             if (computerPlayer != null) {
                 computerPlayer.setBookOptions(bookOptions);
-                updateBookHints();
+                restartSearch(); // Cancel any pending move from the previously selected book.
             }
         }
     }
@@ -191,6 +207,19 @@ public class DroidChessController {
         }
     }
 
+    /** Automatic search restarts after an engine loss: 3 per 2 minutes,
+     *  after 1 s, 2 s and 4 s. */
+    private final RetryBudget engineLossRetries = new RetryBudget(3, 120000, 1000);
+
+    /** Re-issue the current search after the engine was lost. The new request
+     *  carries the full game history, current clock times and the engine's
+     *  saved options, so a restarted or reconnected engine continues the game. */
+    private synchronized void restartSearchAfterEngineLoss(int lostId) {
+        if (game == null || computerPlayer == null || lostId != searchId)
+            return; // The user moved on (new move, new game, mode change) meanwhile
+        restartSearch();
+    }
+
     private void restartSearch() {
         if (game != null) {
             abortSearch();
@@ -203,6 +232,7 @@ public class DroidChessController {
     public final synchronized void setEngine(String engine) {
         if (!engine.equals(this.engine)) {
             this.engine = engine;
+            pendingStrengthElo.set(null); // A deferred strength request was for the old engine
             restartSearch();
         }
     }
@@ -210,9 +240,18 @@ public class DroidChessController {
     /** Set engine strength. Restart computer thinking if appropriate. */
     public final synchronized void setStrength(boolean limitStrength, int elo) {
         EloData d = eloData();
+        if (computerPlayer == null || !computerPlayer.engineInitialized()) {
+            // Engine not running/initialized yet (e.g. Quick Play from two-player
+            // mode). Remember the request; it is applied in notifyEngineInitialized()
+            // before the first search starts. (An initialized engine without Elo
+            // support, e.g. Patricia, just ignores the request below.)
+            pendingStrengthElo.set(limitStrength ? elo : Integer.MAX_VALUE);
+            return;
+        }
+        pendingStrengthElo.set(null);
         int oldElo = d.getEloToUse();
         d.limitStrength = limitStrength;
-        d.elo = elo;
+        d.elo = clampElo(d, elo);
         int newElo = d.getEloToUse();
         if (oldElo != newElo) {
             if (computerPlayer != null)
@@ -223,6 +262,20 @@ public class DroidChessController {
     }
 
     /** Return engine Elo strength data. */
+    /** Clamp an Elo request to the engine's supported range. MAX_VALUE
+     *  (full strength) is passed through unchanged. */
+    static int clampElo(EloData d, int elo) {
+        if (elo == Integer.MAX_VALUE || !d.canChangeStrength())
+            return elo;
+        return Math.max(d.minElo, Math.min(d.maxElo, elo));
+    }
+
+    /** Return true if an engine is running and has reported its options,
+     *  so eloData() describes the engine's real strength range. */
+    public final synchronized boolean engineInitialized() {
+        return computerPlayer != null && computerPlayer.engineInitialized();
+    }
+
     public final synchronized EloData eloData() {
         if (computerPlayer == null)
             return new EloData();
@@ -593,7 +646,7 @@ public class DroidChessController {
 
     /** Update remaining time and trigger GUI update of clocks. */
     public final synchronized void updateRemainingTime() {
-        long now = System.currentTimeMillis();
+        long now = GameClock.now();
         int wTime = game.timeController.getRemainingTime(true, now);
         int bTime = game.timeController.getRemainingTime(false, now);
         int nextUpdate = 0;
@@ -710,7 +763,8 @@ public class DroidChessController {
     /** Engine search information receiver. */
     private final class SearchListener implements org.petero.droidfish.gamelogic.SearchListener {
         private static final long UI_UPDATE_INTERVAL_MS = 100; // Coalesce UI updates
-        private long lastUIUpdateTime = 0;
+        private volatile long lastUIUpdateTime = 0;
+        private final AtomicBoolean flushPending = new AtomicBoolean(false);
 
         private int currDepth = 0;
         private int currMoveNr = 0;
@@ -823,14 +877,28 @@ public class DroidChessController {
             ti.bookMoves = bookMoves;
             ti.bookMoveTypes = bookMoveTypes;
             latestThinkingInfo = ti;
-            long now = System.currentTimeMillis();
-            if (now - lastUIUpdateTime >= UI_UPDATE_INTERVAL_MS) {
+            long now = GameClock.now();
+            long elapsed = now - lastUIUpdateTime;
+            if (elapsed >= UI_UPDATE_INTERVAL_MS || elapsed < 0) {
                 lastUIUpdateTime = now;
-                gui.runOnUIThread(() -> setThinkingInfo(ti));
+                // Read latestThinkingInfo when the runnable executes, not "ti":
+                // the other notify*() calls of the same engine batch usually
+                // replace it before the UI thread gets here.
+                gui.runOnUIThread(() -> flushLatestThinkingInfo());
+            } else if (flushPending.compareAndSet(false, true)) {
+                // Trailing-edge flush. Throttled updates must not be dropped, since
+                // there is no guarantee that another callback will follow. Example:
+                // when a mate is found during infinite analysis, the engine runs
+                // through all remaining depths within a few ms and then goes silent
+                // until "stop". Without this flush the final PV (with the mate
+                // score) never reached the UI and the analysis appeared to freeze.
+                long delay = Math.max(1, UI_UPDATE_INTERVAL_MS - elapsed);
+                gui.runOnUIThreadDelayed(() -> {
+                    flushPending.set(false);
+                    lastUIUpdateTime = GameClock.now();
+                    flushLatestThinkingInfo();
+                }, delay);
             }
-            // Intermediate updates are skipped; the next callback will pick up
-            // latestThinkingInfo. Final updates (depth completion, bestmove) are
-            // guaranteed because clearSearchInfo() always posts immediately.
         }
 
         private void appendWithPrefix(StringBuilder sb, long value) {
@@ -962,9 +1030,33 @@ public class DroidChessController {
 
         @Override
         public void notifyEngineInitialized() {
+            // Called on the engine thread, before the first search is started.
+            // Do not take the controller lock here (lock order is controller ->
+            // computer player).
+            Integer pending = pendingStrengthElo.getAndSet(null);
+            DroidComputerPlayer cp = computerPlayer;
+            if (pending != null && cp != null) {
+                DroidComputerPlayer.EloData d = cp.getEloData();
+                if (!d.canChangeStrength())
+                    pending = null; // Engine has no Elo setting: plays at full strength
+                else
+                    pending = clampElo(d, pending);
+                if (pending != null)
+                    cp.setStrength(pending);
+            }
+            final Integer elo = pending;
             gui.runOnUIThread(() -> {
-                gui.updateEngineTitle(eloData().getEloToUse());
+                gui.updateEngineTitle(elo != null ? elo : eloData().getEloToUse());
             });
+        }
+
+        @Override
+        public void notifyEngineLost(final int id) {
+            // Engine thread; do not take the controller lock here.
+            long delay = engineLossRetries.nextDelay(GameClock.now());
+            if (delay < 0)
+                return; // Too many failures recently: leave it to the user
+            gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id), delay);
         }
 
         @Override
@@ -1039,7 +1131,7 @@ public class DroidChessController {
                 listener.notifyBookInfo(searchId, "", null, null, eco, ecoData.distToEcoTree, "");
                 final Pair<Position, ArrayList<Move>> ph = game.getUCIHistory();
                 Position currPos = new Position(game.currPos());
-                long now = System.currentTimeMillis();
+                long now = GameClock.now();
                 if (ponder)
                     game.timeController.advanceMove(1);
                 int wTime = game.timeController.getRemainingTime(true, now);
@@ -1228,6 +1320,13 @@ public class DroidChessController {
     private synchronized void setThinkingInfo(ThinkingInfo ti) {
         if ((ti.id == searchId) && (ti == latestThinkingInfo))
             gui.setThinkingInfo(ti);
+    }
+
+    /** Post the most recent thinking info to the GUI, if it is still current. */
+    private synchronized void flushLatestThinkingInfo() {
+        ThinkingInfo ti = latestThinkingInfo;
+        if (ti != null)
+            setThinkingInfo(ti);
     }
 
     private void updateMoveList() {

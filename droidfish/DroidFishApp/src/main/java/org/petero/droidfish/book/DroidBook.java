@@ -72,10 +72,12 @@ public final class DroidBook {
 
     private IOpeningBook externalBook = new NullBook();
     private IOpeningBook ecoBook = new EcoBook();
-    private IOpeningBook internalBook = new InternalBook();
     private IOpeningBook noBook = new NoBook();
-    private LichessExplorerBook lichessBook = new LichessExplorerBook();
-    private BookOptions options = null;
+    private final LichessExplorerBook lichessBook = new LichessExplorerBook();
+    private final LocalExplorerBook localExplorerBook = new LocalExplorerBook();
+    private final LocalExplorerBook importedExplorerBook = new LocalExplorerBook(true);
+    private volatile IOpeningBook primaryBook;
+    private volatile BookOptions options = null;
 
     /** Gambit line types for the most recent getAllBookMoves() result.
      *  Parallel array to the returned move list. null if no gambit info available. */
@@ -94,10 +96,13 @@ public final class DroidBook {
     }
 
     private DroidBook() {
+        setOptions(new BookOptions());
     }
 
     /** Set opening book options. */
     public final synchronized void setOptions(BookOptions options) {
+        options = new BookOptions(options);
+        options.filename = BookOptions.normalizeFilename(options.filename);
         this.options = options;
         if (CtgBook.canHandle(options))
             externalBook = new CtgBook();
@@ -109,24 +114,75 @@ public final class DroidBook {
             externalBook = new NullBook();
         externalBook.setOptions(options);
         ecoBook.setOptions(options);
-        internalBook.setOptions(options);
         noBook.setOptions(options);
-        lichessBook.setOptions(options);
+        localExplorerBook.setOptions(options);
+        importedExplorerBook.setOptions(options);
+        BookOptions explorerOptions = new BookOptions(options);
+        explorerOptions.lichessExplorerEnabled = "lichess:".equals(options.filename)
+                && options.lichessExplorerEnabled;
+        lichessBook.setOptions(explorerOptions);
+        if (noBook.enabled()) primaryBook = noBook;
+        else if (importedExplorerBook.enabled()) primaryBook = importedExplorerBook;
+        else if (externalBook.enabled()) primaryBook = externalBook;
+        else if (ecoBook.enabled()) primaryBook = ecoBook;
+        else if (lichessBook.enabled()) primaryBook = lichessBook;
+        else primaryBook = localExplorerBook;
     }
+
+    /** Return true if getBookMove() would need a network (Lichess explorer)
+     *  lookup that is not cached yet. Not synchronized, never blocks. */
+    public boolean needsNetworkLookup(BookPosInput posInput) {
+        BookOptions o = options;
+        if (!lichessBook.enabled())
+            return false;
+        if ((o != null) && (posInput.getCurrPos().fullMoveCounter > o.maxLength))
+            return false;
+        return !lichessBook.isCached(posInput);
+    }
+
+    /** Fetch network book data for a position into the cache. Blocks for up to
+     *  timeoutMs, so must be called on a background thread. Not synchronized,
+     *  so it does not block other DroidBook users while waiting. */
+    public void fetchNetworkBook(BookPosInput posInput, int timeoutMs) {
+        lichessBook.getBookEntriesBlocking(posInput, timeoutMs);
+    }
+
+    /** Whether computer play must await a cold local or online book off the UI thread. */
+    public boolean needsBookLookup(BookPosInput input) {
+        BookOptions current = options;
+        if (current != null && input.getCurrPos().fullMoveCounter > current.maxLength) return false;
+        IOpeningBook primary = primaryBook;
+        if (primary == noBook) return false;
+        if (primary == importedExplorerBook && !importedExplorerBook.isCached(input.getCurrPos())) return true;
+        if (primary == localExplorerBook) return !localExplorerBook.isCached(input.getCurrPos());
+        if (primary == lichessBook && needsNetworkLookup(input)) return true;
+        if (!bundledFallback()) return false;
+        return legalEntries(primary.getBookEntries(input), input.getCurrPos()).isEmpty()
+                && !localExplorerBook.isCached(input.getCurrPos());
+    }
+
+    /** Background only; populate the selected book before resuming computer play. */
+    public void fetchBook(BookPosInput input, int timeoutMs) {
+        IOpeningBook primary = primaryBook;
+        if (primary == noBook) return;
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        if (primary == importedExplorerBook) importedExplorerBook.awaitResult(input.getCurrPos(), timeoutMs);
+        else if (primary == lichessBook) fetchNetworkBook(input, timeoutMs);
+        if (primary != localExplorerBook && (!bundledFallback() ||
+                !legalEntries(primary.getBookEntries(input), input.getCurrPos()).isEmpty())) return;
+        int remaining = (int)Math.max(0, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+        localExplorerBook.awaitResult(input.getCurrPos(), remaining);
+    }
+
+    /** Called only after atomic publication of a new user book. */
+    public void reloadImportedBook() { importedExplorerBook.reload(); }
 
     /** Return a random book move for a position, or null if out of book. */
     public final synchronized Move getBookMove(BookPosInput posInput) {
         Position pos = posInput.getCurrPos();
         if ((options != null) && (pos.fullMoveCounter > options.maxLength))
             return null;
-        List<BookEntry> bookMoves = null;
-        if (lichessBook.enabled()) {
-            bookMoves = lichessBook.getBookEntriesBlocking(posInput, 5000);
-            if (bookMoves == null || bookMoves.isEmpty())
-                bookMoves = getLocalBook().getBookEntries(posInput);
-        } else {
-            bookMoves = getBook().getBookEntries(posInput);
-        }
+        List<BookEntry> bookMoves = getEffectiveEntries(posInput);
         if (bookMoves == null || bookMoves.isEmpty())
             return null;
 
@@ -163,9 +219,7 @@ public final class DroidBook {
         StringBuilder ret = new StringBuilder();
         ArrayList<Move> bookMoveList = new ArrayList<>();
         ArrayList<Integer> typeList = new ArrayList<>();
-        ArrayList<BookEntry> bookMoves = getBook().getBookEntries(posInput);
-        if (lichessBook.enabled() && (bookMoves == null || bookMoves.isEmpty()))
-            bookMoves = getLocalBook().getBookEntries(posInput);
+        ArrayList<BookEntry> bookMoves = getEffectiveEntries(posInput);
 
         // Check legality
         if (bookMoves != null) {
@@ -236,45 +290,55 @@ public final class DroidBook {
         return Math.pow(w, Math.exp(-options.random));
     }
 
-    private IOpeningBook getBook() {
-        if (lichessBook.enabled()) {
-            return lichessBook;
-        } else if (externalBook.enabled()) {
-            return externalBook;
-        } else if (ecoBook.enabled()) {
-            return ecoBook;
-        } else if (noBook.enabled()) {
-            return noBook;
-        } else {
-            return internalBook;
-        }
+    private ArrayList<BookEntry> getEffectiveEntries(BookPosInput input) {
+        IOpeningBook primary = primaryBook;
+        if (primary == noBook) return new ArrayList<>();
+        ArrayList<BookEntry> entries = legalEntries(primary.getBookEntries(input), input.getCurrPos());
+        if (entries.isEmpty() && primary != localExplorerBook && bundledFallback())
+            entries = legalEntries(localExplorerBook.getBookEntries(input), input.getCurrPos());
+        return entries;
     }
 
-    /** Return the first enabled non-Lichess book (for fallback). */
-    private IOpeningBook getLocalBook() {
-        if (externalBook.enabled()) {
-            return externalBook;
-        } else if (ecoBook.enabled()) {
-            return ecoBook;
-        } else if (noBook.enabled()) {
-            return noBook;
-        } else {
-            return internalBook;
-        }
+    /** Whether the bundled book may fill gaps in a selected user book. */
+    private boolean bundledFallback() {
+        BookOptions current = options;
+        return current == null || !current.userBookOnly;
+    }
+
+    /** A user book is authoritative when it supplies usable moves; never mix weights. */
+    private static ArrayList<BookEntry> legalEntries(List<BookEntry> entries, Position position) {
+        ArrayList<BookEntry> result = new ArrayList<>();
+        if (entries == null || entries.isEmpty()) return result;
+        ArrayList<Move> legal = MoveGen.instance.legalMoves(position);
+        for (BookEntry entry : entries)
+            if (entry.weight > 0 && entry.weight <= Float.MAX_VALUE && legal.contains(entry.move)) result.add(entry);
+        return result;
     }
 
     /** Get rich HTML explorer info for the given position, or empty string. */
     public String getExplorerInfo(Position pos) {
-        return lichessBook.getExplorerInfoHtml(pos);
+        IOpeningBook primary = primaryBook;
+        if (primary == localExplorerBook || primary == importedExplorerBook) {
+            LocalExplorerBook selected = primary == importedExplorerBook ? importedExplorerBook : localExplorerBook;
+            OpeningExplorer.ExplorerResult result = selected.getExplorerResult(pos);
+            if (primary == importedExplorerBook && result != null && result.moves.isEmpty() && bundledFallback())
+                result = localExplorerBook.getExplorerResult(pos);
+            return result == null ? "" : LichessExplorerBook.formatExplorerHtml(result);
+        }
+        return primary == lichessBook ? lichessBook.getExplorerInfoHtml(pos) : "";
     }
 
     /** Set callback invoked when async explorer data arrives. */
     public void setOnExplorerDataReady(Runnable callback) {
         lichessBook.setOnDataReady(callback);
+        localExplorerBook.setOnDataReady(callback);
+        importedExplorerBook.setOnDataReady(callback);
     }
 
     /** Shut down the explorer background thread. */
     public void shutdownExplorer() {
         lichessBook.shutdown();
+        localExplorerBook.shutdown();
+        importedExplorerBook.shutdown();
     }
 }

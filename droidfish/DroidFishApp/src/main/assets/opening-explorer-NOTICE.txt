@@ -1,0 +1,32 @@
+Offline Opening Explorer
+
+Game statistics: Lichess broadcast database, January 2025.
+Source: https://database.lichess.org/broadcast/lichess_db_broadcast_2025-01.pgn.zst
+Database information: https://database.lichess.org/#broadcasts
+Attribution: Lichess and the broadcast contributors.
+Statistics license: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+Full license: opening-explorer-CC-BY-SA-4.0.txt in the app assets.
+
+Changes: completed legal standard-start mainlines were selected where both
+players have a recorded rating of at least 2000. Results were aggregated through
+40 half-moves (20 full moves), once per game per position and directed move.
+Only a compact selection of frequent positions and connecting paths is retained.
+This is an opening summary, not the complete games or a current online database.
+The bundled manifest opening-explorer.json records the input hash, filtering,
+counts and generated database checksum. Statistics describe this selected corpus;
+they are not engine evaluations, recommendations or universal winning chances.
+
+Curated openings: the project's existing enhanced ECO/book corpus, including
+all 4,107 lines and their gambit/quality metadata, retained independently of the
+popularity cut. Existing DroidFish source and Lichess chess-openings data notices
+continue to apply (GPL-3.0-or-later project sources and CC0 opening-name data).
+Curated lines are never counted as played games or assigned invented results.
+"Line" marks a curated continuation without observations in the selected corpus.
+
+Integration design reference: joshuadam/chess-visualization
+https://github.com/joshuadam/chess-visualization
+Reviewed revision: a0a38b9dbce13e1fb5d7cd0a70f6f9b8066d7882 (declares MIT).
+This implementation uses DroidFish's native board and chess rules, with its own
+SQLite compiler and per-directed-move result counts. No upstream viewer, artwork,
+Node.js runtime, browser Stockfish or JavaScript libraries are bundled.

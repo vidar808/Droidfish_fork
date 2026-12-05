@@ -28,8 +28,10 @@ import android.widget.TextView;
 
 import org.petero.droidfish.R;
 import org.petero.droidfish.book.LichessExplorerBook;
-import org.petero.droidfish.book.LichessExplorerBook.ExplorerMove;
-import org.petero.droidfish.book.LichessExplorerBook.ExplorerResult;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerMove;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import org.petero.droidfish.ColorTheme;
+import org.petero.droidfish.book.DroidBook;
 
 import java.util.ArrayList;
 
@@ -108,12 +110,13 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             // Summary row
             holder.san.setText("\u03A3"); // sigma
             holder.san.setTypeface(null, Typeface.NORMAL);
+            holder.san.setTextColor(0xFFE8E6E3);
             long total = sumWhite + sumDraws + sumBlack;
             holder.gamePct.setText("");
             holder.gameCount.setText(LichessExplorerBook.formatNumber(total));
             if (total > 0) {
                 int wPct = Math.round(sumWhite * 100f / total);
-                int dPct = Math.round(sumDraws * 100f / total);
+                int dPct = Math.min(100 - wPct, Math.round(sumDraws * 100f / total));
                 int bPct = 100 - wPct - dPct;
                 holder.wdlBar.setPercentages(wPct, dPct, bPct);
             } else {
@@ -125,6 +128,12 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             ExplorerMove move = moves.get(position);
             holder.san.setText(move.san);
             holder.san.setTypeface(null, Typeface.BOLD);
+            int color = 0xFFE8E6E3;
+            ColorTheme theme = ColorTheme.instance();
+            if (move.lineType == DroidBook.LINE_GAMBIT_WHITE) color = theme.getColor(ColorTheme.GAMBIT_WHITE);
+            else if (move.lineType == DroidBook.LINE_GAMBIT_BLACK) color = theme.getColor(ColorTheme.GAMBIT_BLACK);
+            else if (move.lineType == DroidBook.LINE_GAMBIT_MUTUAL) color = theme.getColor(ColorTheme.GAMBIT_MUTUAL);
+            holder.san.setTextColor(color);
 
             long moveTotal = move.totalGames();
             if (moveTotal > 0 && totalAllGames > 0) {
@@ -132,12 +141,12 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
                 holder.gamePct.setText(pct + "%");
                 holder.gameCount.setText(LichessExplorerBook.formatNumber(moveTotal));
                 int wPct = Math.round(move.white * 100f / moveTotal);
-                int dPct = Math.round(move.draws * 100f / moveTotal);
+                int dPct = Math.min(100 - wPct, Math.round(move.draws * 100f / moveTotal));
                 int bPct = 100 - wPct - dPct;
                 holder.wdlBar.setPercentages(wPct, dPct, bPct);
             } else {
                 holder.gamePct.setText("");
-                holder.gameCount.setText("");
+                holder.gameCount.setText(move.lineCount > 0 ? getContext().getString(R.string.explorer_curated_move) : "");
                 holder.wdlBar.setPercentages(0, 0, 0);
             }
             convertView.setBackgroundColor(0x00000000);

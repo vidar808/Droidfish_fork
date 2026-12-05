@@ -167,7 +167,7 @@ public class LichessExplorerBookTest {
         book.setOptions(opts);
 
         String url = book.buildUrl("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        assertTrue(url.startsWith("https://explorer.lichess.ovh/masters?fen="));
+        assertTrue(url.startsWith("https://explorer.lichess.org/masters?fen="));
         assertTrue(url.contains("moves=12"));
         assertFalse(url.contains("speeds="));
         assertFalse(url.contains("player="));
@@ -182,7 +182,7 @@ public class LichessExplorerBookTest {
         book.setOptions(opts);
 
         String url = book.buildUrl("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        assertTrue(url.startsWith("https://explorer.lichess.ovh/lichess?fen="));
+        assertTrue(url.startsWith("https://explorer.lichess.org/lichess?fen="));
         assertTrue(url.contains("speeds="));
         assertTrue(url.contains("ratings="));
     }
@@ -197,8 +197,42 @@ public class LichessExplorerBookTest {
         book.setOptions(opts);
 
         String url = book.buildUrl("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        assertTrue(url.startsWith("https://explorer.lichess.ovh/player?player=DrNykterstein"));
+        assertTrue(url.startsWith("https://explorer.lichess.org/player?player=DrNykterstein"));
         assertTrue(url.contains("fen="));
+        assertTrue(url.contains("&color=white")); // required by the API, default white
+    }
+
+    @Test
+    public void testBuildUrlPlayerBlack() {
+        LichessExplorerBook book = new LichessExplorerBook();
+        BookOptions opts = new BookOptions();
+        opts.lichessExplorerEnabled = true;
+        opts.lichessExplorerDb = "player";
+        opts.lichessPlayerName = "someone";
+        opts.lichessPlayerColor = "black";
+        book.setOptions(opts);
+
+        String url = book.buildUrl("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        assertTrue(url.contains("&color=black"));
+    }
+
+    @Test
+    public void testParseNdjsonUsesLastCompleteLine() {
+        java.util.List<String> lines = java.util.Arrays.asList(
+            "{\"white\":1,\"draws\":0,\"black\":0,\"moves\":[]}",
+            "{\"white\":5,\"draws\":2,\"black\":3,\"moves\":[]}");
+        LichessExplorerBook.ExplorerResult r = LichessExplorerBook.parseResponseLines(lines);
+        assertNotNull(r);
+        assertEquals(10, r.totalGames());
+    }
+
+    @Test
+    public void testParseMultilineSingleObject() {
+        java.util.List<String> lines = java.util.Arrays.asList(
+            "{", "\"white\":2,\"draws\":1,\"black\":1,", "\"moves\":[]", "}");
+        LichessExplorerBook.ExplorerResult r = LichessExplorerBook.parseResponseLines(lines);
+        assertNotNull(r);
+        assertEquals(4, r.totalGames());
     }
 
     // --- Options / Enabled ---

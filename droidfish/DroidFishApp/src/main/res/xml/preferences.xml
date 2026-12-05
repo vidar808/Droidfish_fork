@@ -580,6 +580,15 @@
                 android:dependency="lichessExplorer">
             </EditTextPreference>
             <ListPreference
+                android:key="lichessPlayerColor"
+                android:title="@string/prefs_lichessPlayerColor_title"
+                android:summary="@string/prefs_lichessPlayerColor_summary"
+                android:entryValues="@array/lichess_player_color_values"
+                android:entries="@array/lichess_player_color_texts"
+                android:defaultValue="white"
+                android:dependency="lichessExplorer">
+            </ListPreference>
+            <ListPreference
                 android:key="lichessExplorerDb"
                 android:title="@string/prefs_lichessExplorerDb_title"
                 android:summary="@string/prefs_lichessExplorerDb_summary"
@@ -619,8 +628,14 @@
                 android:summary="@string/prefs_bookFile_summary"
                 defaultPath="DroidFish/book/"
                 ignorePattern=".*:$"
-                android:defaultValue="internal:">
+                android:defaultValue="local:">
             </org.petero.droidfish.activities.util.EditFilePreference>
+            <CheckBoxPreference
+                android:key="bookUserOnly"
+                android:title="@string/prefs_bookUserOnly_title"
+                android:summary="@string/prefs_bookUserOnly_summary"
+                android:defaultValue="false">
+            </CheckBoxPreference>
         </PreferenceScreen>
         <PreferenceScreen
             android:key="pgnSettings"

@@ -40,7 +40,7 @@
             android:background="?android:attr/selectableItemBackground" />
     </LinearLayout>
 
-    <!-- Database tab selector: Masters | Lichess | Player -->
+    <!-- Local sources first; online sources are explicitly selected. -->
     <LinearLayout
         android:id="@+id/dbTabs"
         android:layout_width="match_parent"
@@ -48,6 +48,28 @@
         android:orientation="horizontal"
         android:background="#FF2B2926"
         android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tabLocal"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/explorer_db_local"
+            android:textSize="13sp"
+            android:textColor="#FFBAB6AD"
+            android:background="?android:attr/selectableItemBackground" />
+
+        <TextView
+            android:id="@+id/tabImported"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="@string/explorer_db_imported"
+            android:textSize="13sp"
+            android:textColor="#FFBAB6AD"
+            android:background="?android:attr/selectableItemBackground" />
 
         <TextView
             android:id="@+id/tabMasters"
@@ -80,6 +102,45 @@
             android:text="@string/explorer_db_player"
             android:textSize="13sp"
             android:textColor="#FFBAB6AD"
+            android:background="?android:attr/selectableItemBackground" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="7dp"
+        android:paddingRight="7dp"
+        android:background="#FF1E1C19">
+
+        <TextView
+            android:id="@+id/explorerSource"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/explorer_local_description"
+            android:textSize="11sp"
+            android:textColor="#FFBAB6AD"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp" />
+
+        <Button
+            android:id="@+id/btnUseBook"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/explorer_use_for_play"
+            android:textSize="11sp"
+            android:textColor="#FFE8E6E3"
+            android:background="?android:attr/selectableItemBackground" />
+
+        <Button
+            android:id="@+id/btnImportBook"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/explorer_import"
+            android:textSize="12sp"
+            android:textColor="#FFE8E6E3"
             android:background="?android:attr/selectableItemBackground" />
     </LinearLayout>
 

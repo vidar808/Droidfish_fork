@@ -35,6 +35,21 @@ public class BookTest extends TestCase {
     public BookTest() {
     }
 
+    @Override protected void setUp() throws Exception {
+        super.setUp();
+        DroidBook book = DroidBook.getInstance();
+        book.setOptions(new BookOptions());
+        Position pos = TextIO.readFEN(TextIO.startPosFEN);
+        // This API is cache-only; production computer play prepares its book
+        // on a worker before requesting a move as well.
+        book.fetchBook(new BookPosInput(pos, null, null), 5000);
+    }
+
+    @Override protected void tearDown() throws Exception {
+        DroidBook.getInstance().shutdownExplorer();
+        super.tearDown();
+    }
+
     public void testGetBookMove() throws ChessParseError {
         Position pos = TextIO.readFEN(TextIO.startPosFEN);
         DroidBook book = DroidBook.getInstance();
