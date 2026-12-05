@@ -2459,10 +2459,12 @@ async def main():
     pid_path = config.get("pid_file", "chess-uci-server.pid")
     stale_pid = read_pid_file(pid_path)
     if stale_pid is not None:
-        if is_process_alive(stale_pid):
+        # A reused PID (notably container PID 1) can only refer to this
+        # new process here, not a different running server instance.
+        if stale_pid != os.getpid() and is_process_alive(stale_pid):
             logging.error(f"Server already running (PID {stale_pid}). "
                           f"Use --stop to stop it first.")
-            return
+            return 1
         else:
             logging.info(f"Removing stale PID file (PID {stale_pid})")
             remove_pid_file(pid_path)
@@ -2633,10 +2635,14 @@ async def main():
 
         # Graceful shutdown
         shutdown_event = asyncio.Event()
+        loop = asyncio.get_running_loop()
 
         def signal_handler():
             logging.info("Shutdown signal received")
-            shutdown_event.set()
+            # A Python signal handler may interrupt the selector. Event.set()
+            # alone queues callbacks without waking it (PEP 475 restarts the
+            # wait); thread-safe scheduling writes to the loop wakeup pipe.
+            loop.call_soon_threadsafe(shutdown_event.set)
 
         signal.signal(signal.SIGINT, lambda *_: signal_handler())
         signal.signal(signal.SIGTERM, lambda *_: signal_handler())
