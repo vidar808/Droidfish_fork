@@ -1137,7 +1137,7 @@ public class DroidFish extends AppCompatActivity
 
         ChessBoardPlayListener cbpListener = new ChessBoardPlayListener(this, cb);
         cb.setOnTouchListener(cbpListener);
-        cb.setSquareActivationListener(cbpListener::activateSquare);
+        cb.setSquareActivationListener(cbpListener);
 
         moveList.setOnLongClickListener(v -> {
             reShowDialog(MOVELIST_MENU_DIALOG);

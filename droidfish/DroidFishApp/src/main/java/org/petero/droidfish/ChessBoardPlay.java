@@ -54,9 +54,11 @@ public class ChessBoardPlay extends ChessBoard {
     private final BoardAccessibility accessibility;
     private final Paint keyboardFocusPaint = new Paint();
     private SquareActivationListener squareActivationListener;
+    private boolean accessibilityUpdatePending;
 
     interface SquareActivationListener {
         boolean activate(int square);
+        boolean canActivate();
     }
 
     public ChessBoardPlay(Context context, AttributeSet attrs) {
@@ -64,6 +66,7 @@ public class ChessBoardPlay extends ChessBoard {
         oneTouchMoves = false;
         accessibility = new BoardAccessibility();
         ViewCompat.setAccessibilityDelegate(this, accessibility);
+        setFocusableInTouchMode(true);
         keyboardFocusPaint.setStyle(Paint.Style.STROKE);
         keyboardFocusPaint.setColor(Color.CYAN);
     }
@@ -75,12 +78,18 @@ public class ChessBoardPlay extends ChessBoard {
 
     @Override protected void onBoardStateChanged() {
         // The base constructor can call this before the helper exists.
-        if (accessibility != null)
-            accessibility.invalidateRoot();
+        if (accessibility != null && !accessibilityUpdatePending) {
+            accessibilityUpdatePending = true;
+            post(() -> {
+                accessibilityUpdatePending = false;
+                accessibility.invalidateRoot();
+            });
+        }
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        sqSize = Math.min(w, h) / 8;
         computeOrigin(w, h);
         onBoardStateChanged();
     }
@@ -108,14 +117,18 @@ public class ChessBoardPlay extends ChessBoard {
     }
 
     private boolean activateAccessibleSquare(int square) {
-        if (!isEnabled() || squareActivationListener == null ||
+        if (!canActivateSquares() ||
                 !squareActivationListener.activate(square))
             return false;
-        accessibility.invalidateRoot();
+        onBoardStateChanged();
         accessibility.sendEventForVirtualView(square, AccessibilityEvent.TYPE_VIEW_CLICKED);
         if (userSelectedSquare && selectedSquare >= 0)
             announceForAccessibility(accessibility.description(selectedSquare));
         return true;
+    }
+
+    private boolean canActivateSquares() {
+        return isEnabled() && squareActivationListener != null && squareActivationListener.canActivate();
     }
 
     private String pieceDescription(int piece) {
@@ -212,9 +225,10 @@ public class ChessBoardPlay extends ChessBoard {
             node.setContentDescription(description(id));
             node.setClassName("android.widget.Button");
             node.setSelected(userSelectedSquare && selectedSquare == id);
-            node.setClickable(squareActivationListener != null);
-            node.setEnabled(isEnabled());
-            if (squareActivationListener != null)
+            boolean active = canActivateSquares();
+            node.setClickable(active);
+            node.setEnabled(active);
+            if (active)
                 node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
             XYCoord p = sqToPix(Position.getX(id), Position.getY(id));
             node.setBoundsInParent(new Rect(p.x, p.y, p.x + sqSize, p.y + sqSize));
@@ -279,7 +293,7 @@ public class ChessBoardPlay extends ChessBoard {
     @Override
     protected void drawExtraSquares(Canvas canvas) {
         int square = accessibility.getKeyboardFocusedVirtualViewId();
-        if (isFocused() && square >= 0) {
+        if (isFocused() && !isInTouchMode() && square >= 0) {
             XYCoord p = sqToPix(Position.getX(square), Position.getY(square));
             float inset = Math.max(2, sqSize / 24f);
             keyboardFocusPaint.setStrokeWidth(inset);

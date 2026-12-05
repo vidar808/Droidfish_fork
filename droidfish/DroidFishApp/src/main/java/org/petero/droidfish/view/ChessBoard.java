@@ -355,8 +355,7 @@ public abstract class ChessBoard extends View {
             doInvalidate = true;
         if (doInvalidate)
             invalidate();
-        if (doInvalidate)
-            onBoardStateChanged();
+        onBoardStateChanged(); // Turn/mode availability can change without a new position.
     }
 
     /** Set the pixel position (xCrd,yCrd) of the currently dragged piece.

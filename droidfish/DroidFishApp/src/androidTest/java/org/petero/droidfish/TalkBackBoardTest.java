@@ -46,6 +46,9 @@ public class TalkBackBoardTest extends BoardTestFixture {
             assertTrue("TalkBack service did not bind", bound);
             assertTrue("TalkBack did not enable touch exploration", manager.isTouchExplorationEnabled());
             SystemClock.sleep(2000);
+            AccessibilityNodeInfo active = automation.getRootInActiveWindow();
+            android.util.Log.i("TalkBackBoardTest", "Active window: " + active);
+            if (active != null) active.recycle();
             for (boolean flipped : new boolean[]{false, true}) {
                 main(() -> reset(flipped));
                 instrumentation.waitForIdleSync();
@@ -75,15 +78,23 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
         float x = bounds.exactCenterX(), y = bounds.exactCenterY();
         long down = SystemClock.uptimeMillis();
-        touch(down, MotionEvent.ACTION_DOWN, x, y);
+        touch(down, MotionEvent.ACTION_DOWN, x - bounds.width() / 3f, y);
         SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x + 2, y + 2);
+        touch(down, MotionEvent.ACTION_MOVE, x + bounds.width() / 3f, y);
+        SystemClock.sleep(150);
+        touch(down, MotionEvent.ACTION_MOVE, x, y);
         SystemClock.sleep(450);
-        touch(down, MotionEvent.ACTION_UP, x + 2, y + 2);
+        touch(down, MotionEvent.ACTION_UP, x, y);
         SystemClock.sleep(350);
         AccessibilityNodeInfo focused = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-        assertNotNull("TalkBack did not focus " + square, focused);
-        assertTrue("TalkBack focused " + focused.getContentDescription(),
+        if (focused == null || focused.getContentDescription() == null) {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                    new java.io.File(activity.getExternalFilesDir(null), "talkback-focus.png"))) {
+                automation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            } catch (java.io.IOException e) { throw new AssertionError(e); }
+        }
+        assertNotNull("TalkBack did not focus " + square + " at " + bounds, focused);
+        assertTrue("TalkBack focused " + focused,
                 focused.getContentDescription() != null && focused.getContentDescription().toString().startsWith(square + ","));
         focused.recycle();
         for (int i = 0; i < 2; i++) {
@@ -99,7 +110,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
     private void touch(long downTime, int action, float x, float y) {
         MotionEvent event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        assertTrue(automation.injectInputEvent(event, true));
-        event.recycle();
+        try {
+            // Normal injectInputEvent deliberately skips the accessibility input filter.
+            // This Android test API sends real gestures through TalkBack instead.
+            automation.getClass().getMethod("injectInputEventToInputFilter", android.view.InputEvent.class)
+                    .invoke(automation, event);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Requires Android input-filter test API and --no-hidden-api-checks", e);
+        } finally {
+            event.recycle();
+        }
     }
 }
