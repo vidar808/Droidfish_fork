@@ -38,7 +38,9 @@ This document lists all modifications made in this fork relative to the upstream
   first engine start, are gone: about 80 MB less on the device for an 18 MB
   larger download. A copy made by an earlier version is deleted.
 - **Smaller DroidFish.java:** the CPU-usage notification (`CpuUsageWarning`) and
-  thermal listener (`ThermalMonitor`) moved to their own classes.
+  thermal listener (`ThermalMonitor`) moved to their own classes, then the
+  network engine file logic (`NetworkEngineFiles`: listing, grouping by server,
+  associated files, new names, reserved names), with JVM and dialog tests.
 - **Analysis display fix:** lines from a superseded search no longer replace the
   current search's info, which could leave the screen on an older line.
 - **Release workflow:** signed (when secrets exist) universal and per-ABI APKs
@@ -46,6 +48,10 @@ This document lists all modifications made in this fork relative to the upstream
 - **QA:** emulator matrix tool (`qa/android/emulators.py`, API 21 to 36 and a
   16 KB page-size image), CI emulator workflow, Syzygy fixture for the DTZ test,
   lint gate for API-level crashes, and minSdk-safe instrumentation tests.
+  `qa/android/arm_engines.py` runs the shipped ARM engines under the emulator's
+  ARM translation (UCI handshake, search, stop, quit, end of input), also in CI.
+  UI tests wait for window focus, dialogs and late taps (`TestWindows`), and
+  each former intermittent failure was reproduced under load and explained.
 
 ## Current follow-up
 
