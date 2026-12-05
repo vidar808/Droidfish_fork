@@ -25,9 +25,23 @@ python3 research/strength/match.py --pair rodent@1600 stockfish@1600 \
 
 Run on an otherwise idle machine; the engines play on a clock, so CPU
 contention biases results. Desktop speed is several times a phone's, so these
-numbers compare engines with each other, not with human ratings. No calibration
-results are recorded yet; runs go to `strength/results/` (JSON lines; PGN files
-stay local).
+numbers compare engines with each other, not with human ratings. Runs are
+recorded in `strength/results/runs.jsonl` (PGN files stay local).
+
+**First results** (5 December 2026; desktop x86-64, one thread each, 10 s + 0.1 s,
+60 games per pairing from 30 book openings; Elo for the first engine, 95% interval):
+
+| Pairing | Score | Elo difference |
+|---|---|---|
+| Rodent `UCI_Elo` 1600 vs Stockfish `UCI_Elo` 1600 | 35.8% | −101 [−189, −25] |
+| Rodent `UCI_Elo` 2200 vs Stockfish `UCI_Elo` 2200 | 49.2% | −6 [−76, +64] |
+| Patricia `Skill_Level` 10 vs Stockfish `UCI_Elo` 2000 | 15.0% | −301 [−452, −209] |
+
+So the Rodent and Stockfish scales agree near 2200, but at 1600 Rodent plays
+clearly weaker than its label relative to Stockfish. Patricia's skill 10 sits
+around 1700 on Stockfish's scale. The intervals are wide: more games, more
+levels (1200–2800) and phone-speed time controls are needed before the app's
+slider could map one scale onto another.
 
 ## 2. Lichess cloud evaluation
 

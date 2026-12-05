@@ -1,0 +1,3 @@
+{"a": "rodent@1600", "b": "stockfish@1600", "tc": "10+0.1", "wins": 15, "draws": 13, "losses": 32, "elo": -101.2, "low": -188.8, "high": -24.8, "openings_seed": 1}
+{"a": "rodent@2200", "b": "stockfish@2200", "tc": "10+0.1", "wins": 18, "draws": 23, "losses": 19, "elo": -5.8, "low": -76.0, "high": 63.9, "openings_seed": 1}
+{"a": "patricia@skill=10", "b": "stockfish@2000", "tc": "10+0.1", "wins": 6, "draws": 6, "losses": 48, "elo": -301.3, "low": -452.1, "high": -208.9, "openings_seed": 1}
