@@ -1,0 +1,39 @@
+{
+  "reportWords": 7388,
+  "namedFindings": 32,
+  "sourceIdentitiesUnchanged": 66,
+  "localReportLinksChecked": 100,
+  "testXml": {
+    "server-unit.xml": [
+      {
+        "tests": "231",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0",
+        "time": "6.493"
+      }
+    ],
+    "network-integration.xml": [
+      {
+        "tests": "18",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "2",
+        "time": "112.639"
+      }
+    ]
+  },
+  "errors": [
+    "Changed inspected source README.md",
+    "Changed inspected source CLAUDE.md",
+    "Changed inspected source chess-uci-server/chess.py",
+    "Changed inspected source chess-uci-server/deploy/linux/chess.py",
+    "Changed inspected source chess-uci-server/deploy/windows/chess.py",
+    "Changed inspected source chess-uci-server/tests/test_chess.py",
+    "Changed inspected source chess-uci-server/tests/test_relay.py",
+    "Changed inspected source droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/NetworkEngineConfig.java",
+    "Changed inspected source droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java",
+    "Changed inspected source droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/ExternalEngine.java",
+    "Changed inspected source droidfish/DroidFishApp/src/main/java/org/petero/droidfish/view/ChessBoard.java"
+  ]
+}

@@ -1,0 +1,254 @@
+[
+  {
+    "path": "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk",
+    "bytes": 209033458,
+    "entries": [
+      {
+        "name": "lib/arm64-v8a/libgtb.so",
+        "uncompressedBytes": 197528,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/libnativeutil.so",
+        "uncompressedBytes": 20808,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/librodent4.so",
+        "uncompressedBytes": 572168,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/librtb.so",
+        "uncompressedBytes": 912384,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/libgtb.so",
+        "uncompressedBytes": 117056,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/libnativeutil.so",
+        "uncompressedBytes": 11680,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/librodent4.so",
+        "uncompressedBytes": 354184,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/librtb.so",
+        "uncompressedBytes": 525388,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/libgtb.so",
+        "uncompressedBytes": 198580,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/libnativeutil.so",
+        "uncompressedBytes": 21856,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/librodent4.so",
+        "uncompressedBytes": 602312,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/librtb.so",
+        "uncompressedBytes": 915912,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/libgtb.so",
+        "uncompressedBytes": 215248,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/libnativeutil.so",
+        "uncompressedBytes": 4400,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/librodent4.so",
+        "uncompressedBytes": 598272,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/librtb.so",
+        "uncompressedBytes": 943944,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/libpatricia.so",
+        "uncompressedBytes": 5291000,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/libstockfish.so",
+        "uncompressedBytes": 923984,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/arm64-v8a/libstockfish_nosimd.so",
+        "uncompressedBytes": 922592,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/libpatricia.so",
+        "uncompressedBytes": 5064636,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/libstockfish.so",
+        "uncompressedBytes": 639384,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/armeabi-v7a/libstockfish_nosimd.so",
+        "uncompressedBytes": 633464,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/libpatricia.so",
+        "uncompressedBytes": 5321708,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/libstockfish.so",
+        "uncompressedBytes": 1052748,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86/libstockfish_nosimd.so",
+        "uncompressedBytes": 1053220,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/libpatricia.so",
+        "uncompressedBytes": 5332256,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "lib/x86_64/libstockfish.so",
+        "uncompressedBytes": 1030632,
+        "loadSegmentAlignmentBytes": [
+          4096,
+          4096,
+          4096
+        ]
+      },
+      {
+        "name": "assets/nn-1a298aa575a0.nnue",
+        "uncompressedBytes": 98511183
+      }
+    ]
+  }
+]

@@ -28,6 +28,7 @@ droidfish/DroidFishApp/src/main/assets/*/rodent4
 droidfish/DroidFishApp/src/main/assets/*/patricia
 
 # Python
+.venv-qa/
 __pycache__/
 *.pyc
 *.pyo
@@ -44,5 +45,18 @@ chess-uci-server/deploy/linux/*.chessuci
 
 # QA runtime artifacts
 qa/.pytest_cache/
+qa/results/
 qa/fixtures/certs/*.pem
 CLAUDE.md
+
+# Study evidence: full copies of project source (kept locally for the
+# study report links; excluded from commits and code searches)
+docs/studies/*/baseline-source/
+docs/studies/*/closing-source/
+
+# Local ticket tracker and agent notes (kept local; not published)
+/project/
+/tools/
+/AGENTS.md
+/docs/ticketing.md
+/.github/workflows/tickets.yml

@@ -8,7 +8,7 @@ DroidFish is a feature-rich, open-source Android chess application (GPL-3.0) ori
 - Main activity: `DroidFish.java` (~3,850 lines)
 - Architecture: MVC pattern (DroidChessController / Game+GameTree / GUIInterface)
 - Engine protocol: UCI (Universal Chess Interface)
-- Built-in engine: Stockfish 18 (via JNI)
+- Built-in engine: Stockfish 19 (via JNI)
 - Min SDK: 21 (Android 5.0) / Target SDK: 34
 
 ---
@@ -139,7 +139,7 @@ On "Start Game", the dialog:
 ## 4. Engine System
 
 ### Built-in Engine
-- **Stockfish 18** (bundled via JNI, C++ compiled for ARM/x86)
+- **Stockfish 19** (bundled via JNI, C++ compiled for ARM/x86)
 - NNUE evaluation with two network files
 - Supports all standard UCI options (Hash, Threads, MultiPV, etc.)
 
@@ -181,7 +181,7 @@ On "Start Game", the dialog:
 ### Engine Strength Control
 - **UCI_LimitStrength**: Checkbox to enable ELO-based strength limiting
 - **UCI_Elo**: Slider to set target ELO rating
-- Stockfish 18 range: 1320-3190 ELO (calibrated at TC 60s+0.6s)
+- Stockfish 19 range: 1320-3190 ELO (calibrated at TC 60s+0.6s)
 - Accessible via Left Drawer > "Set Strength"
 
 ### Engine Options
@@ -196,13 +196,19 @@ On "Start Game", the dialog:
 ## 5. Opening Book System
 
 ### Supported Formats
+- **PGN / explorer SQLite (.db)**: Import through Opening Explorer; select Use for play
 - **Polyglot (.bin)**: Standard binary opening book format
 - **CTG**: ChessBase format
 - **ABK**: Arena format
 
 ### Built-in Books
-- **Internal Book**: Default built-in opening database
+- **Bundled Opening Book (offline)**: Unified default database, with curated lines and observed game statistics; replaces Internal Book
 - **ECO Book**: Encyclopedia of Chess Openings classification data
+
+A selected user book supplies moves first, followed by the bundled book and then
+normal engine search. No Book disables both book sources. Existing user-book
+selections survive upgrades; legacy Internal Book selections migrate to the new
+default. Optional online gameplay requires explicitly choosing the online book.
 
 ### Book Options
 | Option | Default | Description |

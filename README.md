@@ -15,9 +15,9 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 │  - Reconnection     │                  │  - Rodent IV, etc.   │
 │                     │                  │                      │
 │  Built-in engines:  │                  │  Features:           │
-│  - Stockfish 18     │                  │  - TLS + token auth  │
+│  - Stockfish 19     │                  │  - TLS + token auth  │
 │  - Rodent IV        │                  │  - SessionManager    │
-│  - Patricia         │                  │  - OutputThrottler   │
+│  - Patricia 5.1     │                  │  - OutputThrottler   │
 │                     │                  │  - mDNS + QR pairing │
 │  Discovery:         │                  │  - Relay (NAT)       │
 │  - NsdManager/mDNS  │                  │  - Docker support    │
@@ -47,7 +47,7 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 │   │   ├── relay_server.py            # Relay for NAT traversal
 │   │   └── engines/                   # Engine binaries
 │   ├── deploy/windows/                # Windows deployment
-│   ├── tests/                         # Server tests (228 tests)
+│   ├── tests/                         # Server tests (302 tests)
 │   └── docs/                          # Server documentation
 ├── qa/                                # QA test suite (93 tests)
 │   ├── integration/                   # Server integration tests
@@ -71,21 +71,21 @@ A feature-rich Android chess application with three bundled engines, secure netw
 **Bundled Engines:**
 | Engine | Description |
 |--------|-------------|
-| **Stockfish 18** | World's strongest open-source engine, ARM NEON + x86 SSE4.1 optimized, NNUE evaluation |
+| **Stockfish 19** | World's strongest open-source engine, ARM NEON + x86 SSE4.1 optimized, NNUE evaluation |
 | **Rodent IV** | Personality-based engine with 15+ playing styles (Tal, Fischer, Karpov, etc.), Chess960 support |
-| **Patricia** | Aggressive dual-NNUE engine known for sharp tactical play |
+| **Patricia 5.1** | Aggressive triple-NNUE engine known for sharp tactical play; optional `XtremeEAS` mode pins the sacrifice net for maximum aggression |
 
 **Key Features:**
 - UCI_Elo strength limiting (1320-3190) for adjustable difficulty
 - **Quick Play dialog** - one-tap game setup with ELO, time control, and color selection
 - Full PGN/FEN support for game import/export (including SAF `content://` URIs on Android 11+)
-- **Lichess Opening Explorer** integration for opening study
-- Opening book integration (Polyglot, CTG, ABK formats)
+- **Offline Opening Explorer** with bundled game statistics, curated gambits, local PGN/book import, and optional Lichess sources
+- Unified offline opening book by default; selected user PGN/SQLite, Polyglot, CTG or ABK books take priority
 - Endgame tablebase support (Syzygy 3-4-5-6 piece, Gaviota)
 - Multi-PV engine analysis with real-time display
 - Remote/network engine support via **TCP/TLS** with **token/PSK authentication**
 - **QR code scanning**, **mDNS auto-discovery**, and **connection file import** for network engine pairing
-- **Reconnection** with exponential backoff on network disconnect
+- **Connection retries** with exponential backoff on the initial connection (mid-session reconnect is on the roadmap)
 - **GameViewModel** for game state persistence across configuration changes
 - Board editor, game annotations, ECO classification
 - Localized in 15+ languages
@@ -117,7 +117,7 @@ A Python asyncio-based server that bridges UCI chess engines to network clients 
 - Comprehensive logging (server events, UCI communication, untrusted attempts)
 - Inactivity timeout and heartbeat mechanism (valid UCI `isready`)
 - **Docker** support (Dockerfile + docker-compose.yml)
-- **228 pytest tests** covering all components
+- **302 pytest tests** covering all components
 - Watchdog timer for server health monitoring
 - Standalone Windows executable (ChessServer.exe)
 
@@ -131,13 +131,15 @@ A Python asyncio-based server that bridges UCI chess engines to network clients 
       "port": 9998
     }
   },
+  "max_connections": 5,
   "enable_trusted_sources": true,
   "trusted_sources": ["127.0.0.1"],
+  "trusted_subnets": [],
   "enable_tls": false,
   "auth_token": "",
   "enable_mdns": true,
-  "session_keepalive_seconds": 300,
-  "output_throttle_ms": 100,
+  "session_keepalive_timeout": 300,
+  "info_throttle_ms": 100,
   "custom_variables": {
     "Hash": "32000",
     "Threads": "32"
@@ -214,7 +216,7 @@ The Universal Chess Interface (UCI) protocol is a text-based standard for commun
 ## Development Setup
 
 ### Prerequisites
-- **DroidFish**: JDK 8+, Android SDK 34, NDK 25
+- **DroidFish**: JDK 17+ (required by `build-apk.sh`), Android SDK 34, NDK 25
 - **Chess-UCI-Server**: Python 3.12+ (or Docker)
 - **QA Tests**: Python 3.12+, `pip install pytest pytest-asyncio pytest-timeout`
 - **Optional Server Deps**: `pip install qrcode zeroconf` (for QR pairing and mDNS)
@@ -243,7 +245,7 @@ cd droidfish
 
 # Run server unit tests
 cd chess-uci-server
-python3 -m pytest tests/ -v  # 228 tests
+python3 -m pytest tests/ -v  # 302 tests
 
 # Run QA integration suite
 cd qa
@@ -261,7 +263,7 @@ A comprehensive test suite covering the Chess-UCI-Server, relay server, and bund
 | **E2E** | 19+ | Full UCI protocol exchange, reconnect, relay passthrough, multi-client |
 | **Stress** | 8 | Concurrent clients, sustained sessions, throughput |
 | **Error** | 12 | Engine crash/hang, network errors, malformed input |
-| **Android** | 29 | Emulator engine validation (Stockfish 18, Rodent IV, Patricia), APK build/install |
+| **Android** | 29 | Emulator engine validation (Stockfish 19, Rodent IV, Patricia), APK build/install |
 
 ```bash
 # Run all tests (excluding slow Android APK tests)
@@ -282,9 +284,10 @@ See [`qa/README.md`](qa/README.md) for full documentation.
 ### Phase 1: Foundation - COMPLETE
 - [x] Cross-platform firewall abstraction (WindowsFirewall, NoopFirewall)
 - [x] Reconnection with exponential backoff in DroidFish NetworkEngine
-- [x] 228 pytest tests for Chess-UCI-Server + 3 JUnit test classes for DroidFish
+- [x] 302 pytest tests for Chess-UCI-Server + 3 JUnit test classes for DroidFish
 - [x] Config validation, async subprocess, async locks, auto-trust, heartbeat fix
 - [x] CuckooChess removal, build modernization (Gradle 8.4, SDK 34), Stockfish 18
+- [x] Stockfish 19 and Patricia 5.1 upgrade; fix analysis freezing after a mate is found
 - [x] Engine I/O fixes (stderr logging, socket timeout, LocalPipe notifyAll, async writes)
 
 ### Phase 2: Security & Reliability - COMPLETE
@@ -326,9 +329,16 @@ See [`qa/README.md`](qa/README.md) for full documentation.
 - [ ] Position recovery after reconnect (resend position command)
 - [ ] Engine capability negotiation
 - [ ] Connection health indicator in DroidFish UI
-- [ ] Certificate pinning (TOFU model)
+- [x] Certificate pinning (TOFU: the connection test shows the fingerprint and asks before trusting; unpinned TLS is refused)
+- [x] Tailscale support (tailnet address in pairing info, verified tailnet peers trusted)
 - [ ] Push notifications for long analyses
 - [ ] Refactor DroidFish monolithic main activity
+
+## Project verification
+
+Run `python3 qa/run.py --profile quick --strict` for fast checks, or select the `server`, `android` and `full` capability profiles. See [the QA guide](qa/README.md), [capability catalog](qa/capabilities.json) and [manual acceptance checks](qa/manual-checks.md) for setup, evidence and remaining coverage gaps.
+
+The [project study](docs/project-study-2026-12-05.md) and [QA validation follow-up](docs/qa-validation-2026-12-05.md) distinguish source findings from executed acceptance.
 
 ## License
 

@@ -9,7 +9,7 @@
 3. **Clean engine abstraction** - `UCIEngine` interface allows easy addition of new engine types (local, network, OEX)
 4. **Multi-format support** - Handles PGN, FEN, EPD, Polyglot/CTG/ABK opening books, Syzygy/Gaviota tablebases
 5. **Localization** - Translated to 15+ languages
-6. **Bundled engine** - Ships with Stockfish 18 (with UCI_Elo strength limiting 1320-3190)
+6. **Bundled engine** - Ships with Stockfish 19 (with UCI_Elo strength limiting 1320-3190)
 7. **Multi-PV analysis** - Shows multiple principal variations simultaneously
 8. **Open source (GPL-3.0)** - Fully inspectable and modifiable
 9. **Gradle multi-module** - Clean separation of concerns across modules
@@ -59,7 +59,7 @@
 4. **~~No authentication protocol~~** - Token-based auth handshake added (AUTH_REQUIRED/AUTH/AUTH_OK)
 5. **Hardcoded timeouts** - 60-second readline timeout in both client command and engine response handlers
 6. **~~Heartbeat sends invalid UCI~~** - Replaced with valid `isready` keepalive to engine
-7. **~~No unit tests~~** - 228 pytest tests covering config, trust, auth, TLS, heartbeat, UCI overrides, SessionManager, OutputThrottler, mDNS, pairing
+7. **~~No unit tests~~** - 295 pytest tests covering config, trust, auth, TLS, heartbeat, UCI overrides, SessionManager, OutputThrottler, mDNS, pairing
 8. **~~No proper packaging~~** - Dockerfile + docker-compose.yml added for containerized deployment
 9. **~~Logging configured twice~~** - Fixed: single `logging.basicConfig` call via `setup_logging()`
 10. **~~No graceful client disconnect~~** - SessionManager keeps engine alive after disconnect for warm reattach
@@ -87,7 +87,7 @@
 | **Logging** | Logcat (debug level) | Comprehensive file logging |
 | **Configuration** | 14-line NETE files | JSON (validated) |
 | **Error Handling** | Reconnection backoff, position tracking | SessionManager, OutputThrottler |
-| **Testing** | Unit tests (LocalPipe, UCIOptions, UCIEngineBase) | 228 pytest tests |
+| **Testing** | Unit tests (LocalPipe, UCIOptions, UCIEngineBase) | 295 pytest tests |
 | **Documentation** | Good README + detailed docs | Good README, no code docs |
 | **Cross-platform** | Android + desktop server | Cross-platform (Win/Lin/Mac) |
 | **Packaging** | Gradle (mature) | Docker + docker-compose |

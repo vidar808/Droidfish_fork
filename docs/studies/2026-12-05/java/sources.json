@@ -1,0 +1,11 @@
+{
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/MoveGen.java": "4c02c114ff6db4302941aeee20cce5db7bd21e1c9bdde83155d72f31c17e9432",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Position.java": "4b5081d49ed29acfcee265ceb2d8db9ceb89dcbd8c39382f87038c17aabec7b1",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TextIO.java": "a7f935dac9023ada7a76cfd4b44c7a131abac12d57245725fd4686982a17a2b6",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Move.java": "dd4695280c6c0c87afcc67d281e453cba57de94325507531adc56bc62b6aa357",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Piece.java": "4e86b81a9d4dcfca786dc44dbd66186d9599b76aa63918123eb2f768635f33b9",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/UndoInfo.java": "04b4930d4a51cbb095f040fb139fbfb144289c0159306601be715db0d9a76ae1",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/ChessParseError.java": "c61be0e0b33726fbc24d27e164794b6ea0ccae877012dfa228fb8dc7e166e74c",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControl.java": "ce31953c8b26f9c3e0e18ca959eb6e8912498cff480b3b224ad03426894e7b21",
+  "/var/opt/CHESS/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControlData.java": "23d36ff7a3971556a54c48344acdd5555891c171be24fee7874379e83b6a455f"
+}

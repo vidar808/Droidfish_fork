@@ -1,0 +1,32 @@
+{
+  "connection_limit": {
+    "configured": 1,
+    "mocked_engine_processes_created": 2,
+    "handlers_alive": 2
+  },
+  "client_eof_cleanup": {
+    "handler_still_pending": true,
+    "writer_close_calls_before_cancellation": 0
+  },
+  "concurrent_session_creation": {
+    "created": 2,
+    "registered": 1,
+    "same_process": false
+  },
+  "active_session_reattachment": {
+    "second_request_reattached_without_release": true,
+    "same_process": true
+  },
+  "credential_logging": {
+    "auth_accepted": true,
+    "first_25_credential_characters_logged": true
+  },
+  "tls_invalid_cert": {
+    "returned_none_instead_of_raising": true
+  },
+  "multiword_option_override": {
+    "configured": "Skill Level=20",
+    "client_value_1_forwarded": true,
+    "override_value_20_forwarded": false
+  }
+}

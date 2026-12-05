@@ -8,9 +8,9 @@ A feature-rich Android chess GUI forked from [peterosterlund2/droidfish](https:/
 
 The original DroidFish shipped an older Stockfish and the weak Java-based CuckooChess engine (which played random moves at its lowest level). This fork upgrades Stockfish and adds two strong open-source engines — all compiled as native ARM binaries via the NDK:
 
-#### Stockfish 18 (upgraded from v16.1)
+#### Stockfish 19 (upgraded from v16.1)
 
-The world's strongest open-source chess engine, now updated to version 18 with significant playing strength gains over the upstream v16.1. This build enables **ARM NEON dotprod instructions** on modern phones (ARMv8.2+) for substantially faster analysis — the same SIMD optimizations used on desktop. Adjustable strength via UCI_Elo (1320–3190) lets it play at any level from club player to superhuman.
+The world's strongest open-source chess engine, now updated to version 19 with significant playing strength gains over the upstream v16.1. This build enables **ARM NEON dotprod instructions** on modern phones (ARMv8.2+) for substantially faster analysis — the same SIMD optimizations used on desktop. Adjustable strength via UCI_Elo (1320–3190) lets it play at any level from club player to superhuman.
 
 #### Rodent IV (new)
 
@@ -595,18 +595,23 @@ restored.
 
 ## Pre-installed books
 
-*DroidFish* includes three pre-installed opening books:
+*DroidFish* uses **Bundled Opening Book (offline)** by default. It combines the
+curated opening lines with game statistics and needs no server connection.
+The former Internal Book has been replaced; existing selections migrate
+automatically. The following alternatives remain available:
 
-1. &lt;Internal Book>: This is a small opening book that is also the default
-   book.
-
-1. &lt;ECO Book>: This opening book contains all book lines that define the ECO
+1. &lt;ECO Book>: This reference contains the book lines that define the ECO
    codes.
 
-1. &lt;No Book>: This is an empty opening book that can be used when no
-   opening book is wanted.
+1. &lt;No Book>: Disables book moves and their fallbacks.
 
 ## Installing additional opening books
+
+For a PGN collection or prepared explorer `.db`, open **Opening Explorer →
+Import**, choose the file, then tap **Use for play** on Imported. You can also
+choose **My Imported Book** from Select opening book. The selected user book
+supplies moves first; gaps fall back to the bundled book, then normal engine
+search. Importing for study alone leaves the gameplay selection in place.
 
 To use *polyglot*, *CTG* or *ABK* book files:
 

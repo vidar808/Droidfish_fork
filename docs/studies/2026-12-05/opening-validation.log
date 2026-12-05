@@ -1,0 +1,37 @@
+=== Validating /var/opt/CHESS/book-library/enhanced-eco.pgn ===
+
+Parsed 4107 entries
+
+Validating move legality...
+  PASSED: All move sequences are legal
+
+Validating metadata...
+  PASSED: All metadata values are valid
+
+Checking for duplicates...
+  PASSED: No duplicate move sequences
+
+  COVERAGE REPORT
+  Cat    Total  Gambits  Mainline   ECOs  Avg Depth
+  ------------------------------------------------
+  A        871      235       318    100        6.9
+  B        822      155       485    100        9.5
+  C       1327      494       926    100       10.7
+  D        686      245       528    100       11.8
+  E        401       24       356    100       12.5
+  TOTAL   4107
+
+  LINE TYPE BREAKDOWN:
+    gambit-black: 203
+    gambit-mutual: 7
+    gambit-white: 943
+    normal: 2954
+
+  QUALITY BREAKDOWN:
+    dubious: 7
+    mainline: 2613
+    sideline: 1487
+
+==================================================
+  VALIDATION PASSED (4107 entries, 0 warnings)
+==================================================

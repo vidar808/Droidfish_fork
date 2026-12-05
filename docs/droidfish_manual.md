@@ -57,7 +57,7 @@
 
 ## 1. Introduction
 
-*DroidFish* is a feature-rich graphical chess user interface, combined with the very strong *Stockfish 18* chess engine.
+*DroidFish* is a feature-rich graphical chess user interface, combined with the very strong *Stockfish 19* chess engine.
 
 *DroidFish* is primarily designed for engine analysis of chess positions and viewing and editing of chess games. It can also be used for playing games, either against a chess engine or against another human player. Both players must play on the same device though. Remote engine play is also supported via a network engine server.
 
@@ -136,9 +136,15 @@ A *Quick Play* dialog is also available for one-tap game setup. It provides an E
 
 For engines that can reduce their playing strength using the UCI_LimitStrength and UCI_Elo options, it is possible to specify the engine playing strength by opening the *Left drawer menu* and selecting *Set Engine Strength*.
 
-Stockfish 18, Rodent IV, and Patricia support strength limiting via the UCI_LimitStrength and UCI_Elo options. Rodent IV is particularly suited for weaker play as it offers personality profiles that simulate different playing styles.
+Stockfish 19, Rodent IV, and Patricia support strength limiting via the UCI_LimitStrength and UCI_Elo options. Rodent IV is particularly suited for weaker play as it offers personality profiles that simulate different playing styles.
 
-The available Elo range can be different for different engines. Stockfish 18 supports a range of 1320-3190 Elo.
+The available Elo range can be different for different engines. Stockfish 19 supports a range of 1320-3190 Elo.
+
+### Patricia: XtremeEAS mode
+
+Patricia evaluates with three neural networks and picks between them during the search: a middlegame net, an endgame net, and a *sacrifice* net used when it senses attacking chances. The **XtremeEAS** option (off by default) pins the sacrifice net for the entire search instead, producing markedly more aggressive, sacrifice-happy play.
+
+This trades strength for excitement — roughly **70 Elo weaker**, in exchange for the highest aggression score of any engine measured by [Stefan Pohl's EAS tool](https://www.sp-cc.de/patricia_eas_engine.htm) (751k vs. 644k for standard Patricia 5). Enable it under *Set Engine Options* when you want sharp, attacking games rather than the strongest play.
 
 The selected playing strength is shown in the title bar after the engine name.
 
@@ -402,17 +408,34 @@ To use the set up position, click the `OK` button or the device back button. Thi
 
 ### 11.1 Pre-installed books
 
-*DroidFish* includes three pre-installed opening books:
+*DroidFish* defaults to **Bundled Opening Book (offline)**, which combines curated
+opening lines with game statistics. The former Internal Book has been replaced;
+existing Internal Book selections migrate automatically.
 
-1. `<Internal Book>`: This is a small opening book that is also the default book.
+1. **Bundled Opening Book (offline)**: The default source for play and hints.
 
 2. `<ECO Book>`: This opening book contains all book lines that define the ECO codes.
 
-3. `<No Book>`: This is an empty opening book that can be used when no opening book is wanted.
+3. `<No Book>`: Disables book moves and every bundled fallback.
 
 ### 11.2 Installing additional opening books
 
-To use *polyglot*, *CTG* or *ABK* book files:
+For PGNs or a prepared explorer `.db`, use **Opening Explorer → Import** (or
+*Select opening book → Import book file…*) and then **Use for play** on Imported.
+The same book can be selected as **My Imported Book** in Select opening book.
+PGN files can be game collections or repertoires: lines ending in `*` and side
+variations are imported as prepared moves, and moves marked `?`, `??` or `?!` are
+shown but never played. User moves take priority without mixing in bundled
+weights; gaps fall back to the bundled book and then the engine, unless
+*Settings → Opening Book Settings → Use only the selected book* is on, in which
+case the engine thinks as soon as your book runs out. Importing only for study
+leaves the gameplay selection unchanged.
+
+*Polyglot* (`.bin`) and *ABK* (`.abk`) books can be picked the same way: the file
+is copied into DroidFish's private storage and selected for play, with no storage
+permission needed. Such books appear by name in Select opening book.
+
+To use *polyglot*, *CTG* or *ABK* book files from the `DroidFish/book` folder instead:
 
 1. Copy one or more opening book files to the `DroidFish/book` directory on the external storage.
 

@@ -35,7 +35,7 @@ DroidFish already has engine strength limiting infrastructure:
 **Engine Support:**
 - `UCIEngineBase.setEloStrength(elo)` - Sends `UCI_LimitStrength` and `UCI_Elo` to engine
 - `DroidComputerPlayer.EloData` - Stores `limitStrength` flag and `elo` value
-- Stockfish 18 supported range: **1320-3190 ELO** (calibrated at TC 60s+0.6s)
+- Stockfish 19 supported range: **1320-3190 ELO** (calibrated at TC 60s+0.6s)
 
 **Code Path:**
 ```

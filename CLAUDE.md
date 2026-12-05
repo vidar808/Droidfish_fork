@@ -19,12 +19,14 @@ This workspace integrates two complementary open-source chess projects to create
 │  - Token auth       │  mDNS/QR/Import  │  - Stockfish         │
 │  - Reconnection     │                  │  - Dragon, etc.      │
 │                     │                  │                      │
-│  Built-in engine:   │                  │  Features:           │
-│  - Stockfish 18     │                  │  - TLS + token auth  │
-│                     │                  │  - SessionManager    │
-│  Discovery:         │                  │  - OutputThrottler   │
-│  - NsdManager/mDNS  │                  │  - mDNS + QR pairing │
-│  - QR code scanner  │                  │  - Docker support    │
+│  Built-in engines:  │                  │  Features:           │
+│  - Stockfish 19     │                  │  - TLS + token auth  │
+│  - Patricia 5.1     │                  │  - SessionManager    │
+│  - Rodent IV        │                  │  - OutputThrottler   │
+│                     │                  │  - mDNS + QR pairing │
+│  Discovery:         │                  │  - Docker support    │
+│  - NsdManager/mDNS  │                  │                      │
+│  - QR code scanner  │                  │                      │
 └─────────────────────┘                  └──────────────────────┘
 ```
 
@@ -67,7 +69,7 @@ This workspace integrates two complementary open-source chess projects to create
     │       ├── engines/          # Windows engine .exe files
     │       └── install.bat       # Installation script
     ├── tests/
-    │   ├── test_chess.py         # Server tests (228 total across both files)
+    │   ├── test_chess.py         # Server tests (302 total across both files)
     │   └── test_relay.py         # Relay server tests
     ├── docs/                     # Configuration, protocol, relay, troubleshooting
     └── config.json               # Server configuration (auto-generated)
@@ -79,10 +81,18 @@ This workspace integrates two complementary open-source chess projects to create
 - **File**: `droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java`
 - Connects via TCP or TLS socket to `host:port`
 - Optional token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK)
-- Reads engine config from a 14-line NETE file (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine)
-- Reconnection with exponential backoff (up to 5 attempts)
-- Position tracking for future recovery
+- Reads engine config from a 15-line NETE file (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine, tailscale_host); 14-line files still load
+- Connect order: mDNS → host (LAN) → Tailscale host → external (UPnP/WAN) → relay; tries every resolved address of a name
+- Connection retries with exponential backoff (up to 5 attempts, initial connect)
+- Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times
 - Uses `LocalPipe` for thread-safe command buffering
+
+### DroidFish Built-in Engines
+- Compiled with ndk-build (`DroidFishApp/src/main/cpp/Android.mk`) for arm64-v8a, armeabi-v7a, x86, x86_64
+- **Stockfish 19** (`cpp/stockfish/`, id `stockfish`): default engine and fallback when the selected engine is missing; NNUE `nn-1a298aa575a0.nnue` in assets; `stockfish_nosimd` variant for CPUs without SIMD
+- **Patricia 5.1** (`cpp/patricia/`, id `patricia`): aggressive engine, NNUE nets embedded via INCBIN
+- **Rodent IV** (`cpp/rodent/`, id `rodent4`): personality-based engine with personality files and books
+- Engine selection: `UCIEngineBase.getEngine()`; wrappers `InternalStockFish`, `InternalPatricia`, `InternalRodent`
 
 ### DroidFish Discovery
 - **NetworkDiscovery.java**: NsdManager-based mDNS discovery of `_chess-uci._tcp` services
@@ -103,12 +113,13 @@ This workspace integrates two complementary open-source chess projects to create
 - SessionManager: keeps engines alive after disconnect for warm reattach
 - OutputThrottler: rate-limits UCI info lines for bandwidth control
 - mDNS advertisement via zeroconf (`_chess-uci._tcp`)
+- Tailscale (`enable_tailscale`, default on): advertises the tailnet IPv4 in QR/connection files and trusts peers verified by `tailscale whois` (see `chess-uci-server/docs/tailscale.md`)
 - UPnP automatic port mapping
 - QR code pairing, connection file generation
 - Relay server support for NAT traversal (`relay_server.py`, ~263 lines)
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
 - Comprehensive logging and watchdog timer
-- 228 pytest tests (in `tests/` directory)
+- 302 pytest tests (in `tests/` directory)
 
 ## UCI Protocol Basics
 
@@ -123,19 +134,23 @@ The Universal Chess Interface (UCI) protocol is text-based:
 - Chess-UCI-Server is Python 3.12+ with optional deps (qrcode, zeroconf)
 - The TCP protocol supports optional TLS encryption and token authentication
 - Both projects are cross-platform; DroidFish additionally targets Android
-- Server tests: `python3 -m pytest tests/ -v` (228 tests)
+- Server tests: `python3 -m pytest tests/ -v` (302 tests)
 
 ## Recent Improvements
 
-- **Enhanced Opening Book**: Internal book expanded from 2,014 to 4,107 lines with
-  gambit-specific color coding (943 white gambit, 203 black gambit, 7 mutual).
-  Binary format v2 with metadata. See `docs/enhanced-opening-book.md`.
+- **Bundled Opening Book**: SQLite `assets/opening-explorer.db` (default book `local:`)
+  combines the 4,107 curated gambit-tagged lines (943 white, 203 black, 7 mutual)
+  with 5,506 Lichess broadcast games (2000+, CC BY-SA 4.0). It replaces the old
+  `book.bin`/`InternalBook`. A selected user book (Imported PGN/.db, Polyglot, CTG,
+  ABK) is used on its own when it has a move; gaps fall back to the bundled book,
+  then the engine. Rebuild: `book-library/analysis/build_local_explorer.py`.
+  See `docs/enhanced-opening-book.md`.
 
 ## Current Improvement Focus
 
 1. **REST API**: Add HTTP API alongside raw TCP for status monitoring
 2. **Multi-client per engine**: Allow multiple DroidFish clients to share engines
 3. **Engine management**: Hot-reload engine configs without server restart
-4. **Position recovery**: Resend position after reconnect
+4. **Position recovery**: Done for mid-search loss (search restart); warm session reattach on the server side
 5. **Linux/macOS firewall**: Add iptables/pfctl backends
 6. **Activity refactoring**: Break up monolithic DroidFish.java

@@ -22,7 +22,7 @@ droidfish/
 │   │   ├── engine/                  # Engine abstraction layer
 │   │   │   ├── UCIEngine.java       # UCI engine interface
 │   │   │   ├── UCIEngineBase.java   # Base implementation
-│   │   │   ├── InternalStockFish.java  # Built-in Stockfish 18 (JNI)
+│   │   │   ├── InternalStockFish.java  # Built-in Stockfish 19 (JNI)
 │   │   │   ├── NetworkEngine.java   # Remote engine via TCP/TLS ★
 │   │   │   ├── NetworkDiscovery.java # mDNS service discovery
 │   │   │   ├── ExternalEngine.java  # On-device external engines
@@ -36,7 +36,7 @@ droidfish/
 │   │   ├── view/                    # Board rendering
 │   │   └── activities/              # Android activities
 │   │       └── QuickPlayDialog.java # Quick Play dialog (ELO/time/color)
-│   ├── src/main/cpp/                # Native code (Stockfish 18)
+│   ├── src/main/cpp/                # Native code (Stockfish 19)
 │   │   └── Android.mk              # NDK build config
 │   ├── src/test/java/               # JVM unit tests
 │   │   └── org/petero/droidfish/
@@ -72,7 +72,7 @@ droidfish/
     ├── deploy/linux/          # Linux deployment (chess.py, install.sh, Docker)
     ├── deploy/windows/        # Windows deployment (chess.py, install.bat)
     ├── docs/                  # Server-specific documentation
-    └── tests/                 # 228 pytest tests
+    └── tests/                 # 302 pytest tests
 ```
 
 ### Engine Abstraction Layer
@@ -84,7 +84,7 @@ UCIEngine (interface)
   └── UCIEngineBase (abstract base)
        ├── InternalStockFish  - Bundled Stockfish via nativeLibraryDir
        ├── InternalRodent     - Bundled Rodent IV via nativeLibraryDir
-       ├── InternalPatricia   - Bundled Patricia via nativeLibraryDir
+       ├── InternalPatricia   - Bundled Patricia 5.1 via nativeLibraryDir
        ├── ExternalEngine     - On-device executables (user places in DroidFish/uci/)
        │    └── ConfiguredEngine - Manifest-based engines (engine.json in subfolder)
        ├── NetworkEngine      - Remote engine via TCP socket ★
@@ -280,4 +280,4 @@ The upstream EngineServer (Java/Swing) has been removed and replaced by Chess-UC
 | GUI | Android UI / Swing | Console output |
 | License | GPL-3.0 | GPL-3.0 |
 | Dependencies | AndroidX, AndroidSVG, ZXing, Lifecycle | qrcode, zeroconf |
-| Tests | 60 JVM unit tests + 35 Espresso UI tests | 228 pytest tests |
+| Tests | 79 JVM unit tests + 35 Espresso UI tests | 302 pytest tests |

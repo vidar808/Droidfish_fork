@@ -61,7 +61,7 @@ In DroidFish, the user has four ways to configure a network engine:
 4. Select the `.chessuci` file from the system file picker
 5. DroidFish imports the engine configuration(s) and creates NETE profiles automatically
 
-DroidFish saves the config as a 14-line NETE file:
+DroidFish saves the config as a 15-line NETE file:
 ```
 NETE
 192.168.1.100
@@ -77,9 +77,12 @@ a1b2c3d4e5f6
 203.0.113.45
 Stockfish._chess-uci._tcp.local.
 Stockfish
+100.101.102.103
 ```
 
-Lines are: name, host, port, tls flag, auth token, certificate fingerprint, auth method, PSK key, relay host, relay port, relay session, external host, mDNS name, selected engine. Empty lines represent unused fields.
+Lines are: name, host, port, tls flag, auth token, certificate fingerprint, auth method, PSK key, relay host, relay port, relay session, external host, mDNS name, selected engine, Tailscale host. Empty lines represent unused fields; older 14-line files remain valid.
+
+Connection order: mDNS, the host (LAN), the Tailscale host, the external (UPnP/WAN) host, then the relay. Each host name is tried at every address it resolves to.
 
 #### 3. Connection Establishment
 
@@ -212,13 +215,16 @@ Example with config:
 **Normal disconnect (client-initiated)**:
 - DroidFish sends `quit` command or TCP connection closes
 - Chess-UCI-Server releases engine to SessionManager
-- If `session_keepalive_seconds > 0`: engine stays warm for reconnection
+- If `session_keepalive_timeout > 0`: engine stays warm for reconnection
 - If keepalive is 0 or expires: engine process is terminated
 
-**Reconnection (DroidFish)**:
-- On disconnect, DroidFish attempts reconnection with exponential backoff
+**Connection retries (DroidFish)**:
+- The initial connection is retried with exponential backoff
 - Up to 5 attempts, delays from 1s to 30s
-- Stores `lastPosition`/`lastGo` for future position recovery
+- If the engine is lost mid-search (connection drop or engine crash), DroidFish
+  restarts the search automatically (after 1 s, 2 s, 4 s; at most 3 times per
+  2 minutes). The new search reconnects and resends the full move history, the
+  saved engine options and the current clock times
 
 **SessionManager (server-side)**:
 - Keeps engine subprocess alive after TCP disconnect
@@ -350,7 +356,7 @@ Connection opened from 192.168.1.50
 Authentication successful for 192.168.1.50
 Initiating engine /path/to/stockfish for client 192.168.1.50
 Client: uci
-Engine: id name Stockfish 18
+Engine: id name Stockfish 19
 Engine: uciok
 ```
 
@@ -377,8 +383,9 @@ In DroidFish, the engine name should appear and analysis should begin.
 
 ## Network Requirements
 
-- Both devices must be on the same network (LAN recommended)
-- Or port forwarding configured on router (for WAN access)
+- Both devices on the same network (LAN), or
+- Both devices on the same [Tailscale](../chess-uci-server/docs/tailscale.md) tailnet (recommended for remote play: no port forwarding), or
+- The relay server, or port forwarding on the router (with a token and TLS)
 - Typical bandwidth: ~1-10 KB/s (UCI text is very lightweight)
 - Latency: <100ms recommended for responsive analysis
 - Ports: One port per engine (default starting at 9998)

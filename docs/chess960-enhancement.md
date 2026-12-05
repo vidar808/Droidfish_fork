@@ -15,14 +15,14 @@ following three rules:
 3. Black's pieces mirror White's placement
 
 The bundled Rodent IV 0.33 engine already supports Chess960 natively (UCI_Chess960,
-Shredder-FEN, dynamic castling). Stockfish 18 also supports it via the UCI_Chess960
+Shredder-FEN, dynamic castling). Stockfish 19 also supports it via the UCI_Chess960
 option. What's missing is DroidFish's game logic, FEN handling, and UI.
 
 ## Current State
 
 ### What exists
 - **Rodent IV 0.33**: Full Chess960 engine support (castling, FEN, book, `guide_960.bin`)
-- **Stockfish 18**: Supports `UCI_Chess960` UCI option natively
+- **Stockfish 19**: Supports `UCI_Chess960` UCI option natively
 - **Data files**: `guide_960.bin` (2.1 MB Chess960 opening guide) bundled in assets
 - **Network engine**: UCI protocol already passes through `setoption` commands
 
@@ -272,7 +272,7 @@ MoveGenTest.java (additions):
 ## Dependencies
 
 - **Rodent IV 0.33**: Already integrated with Chess960 support
-- **Stockfish 18**: Already supports UCI_Chess960
+- **Stockfish 19**: Already supports UCI_Chess960
 - **No external libraries needed**: Position generation is pure arithmetic
 
 ## Risks & Considerations

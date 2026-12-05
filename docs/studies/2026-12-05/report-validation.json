@@ -1,0 +1,35 @@
+{
+  "scope": "Only the DroidFish fork; final validation binds preserved source snapshots, not mutable live files",
+  "reportWords": 8220,
+  "namedFindings": 32,
+  "localLinksChecked": 156,
+  "frozenSourceHashesChecked": 152,
+  "baselineDiagnosticsReproduced": true,
+  "testXml": {
+    "server-unit.xml": [
+      {
+        "tests": "231",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "network-integration.xml": [
+      {
+        "tests": "18",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "2"
+      }
+    ],
+    "closing-server-unit.xml": [
+      {
+        "tests": "272",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ]
+  },
+  "errors": []
+}

@@ -1,0 +1,12 @@
+{
+  "python": "3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0]",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "packages": {
+    "pytest": null,
+    "pytest-asyncio": "0.24.0",
+    "pytest-timeout": "2.4.0",
+    "chess": "1.11.2"
+  },
+  "findings": 32,
+  "scope": "Only /var/opt/CHESS DroidFish fork. No product fixes, commits, pushes or deployment."
+}

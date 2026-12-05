@@ -1,0 +1,5 @@
+PASS perft[0] depth=4 nodes=197281 state_restored=true
+PASS perft[1] depth=3 nodes=97862 state_restored=true
+PASS perft[2] depth=3 nodes=2812 state_restored=true
+QuickPlay move60 initial_remaining=10000 resulting_remaining=310000 movesToTC=1
+Wall_clock_backward_60s initial_remaining=300000 resulting_remaining=360000

@@ -6,7 +6,7 @@
 
 **Priority**: High | **Effort**: Medium
 
-**Current state**: ~3,100-line `chess.py` with 228 tests, platform-specific deploy scripts, and Docker packaging.
+**Current state**: ~3,100-line `chess.py` with 302 tests, platform-specific deploy scripts, and Docker packaging.
 
 **Tasks**:
 - [ ] Split `chess.py` into modules:
@@ -45,7 +45,7 @@
 **Priority**: High | **Effort**: Medium
 
 **Tasks**:
-- [x] Add `pytest` test suite for Chess-UCI-Server (228 tests):
+- [x] Add `pytest` test suite for Chess-UCI-Server (302 tests):
   - Config validation tests (14 tests)
   - Trust verification tests (12 tests)
   - UCI command processing tests (10 tests)

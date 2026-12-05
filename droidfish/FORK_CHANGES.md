@@ -8,6 +8,58 @@ This document lists all modifications made in this fork relative to the upstream
 
 ---
 
+## Offline Opening Explorer
+
+- **Current selection:** one bundled SQLite book is the gameplay default.
+  Legacy Internal Book selections migrate automatically; explicit user-book,
+  ECO and No Book choices are retained. The old InternalBook class, book.bin
+  asset and Gradle buildBook task are removed.
+- A selected imported or Polyglot/CTG/ABK user book supplies moves first, followed
+  by bundled moves and then engine search. No Book suppresses all fallbacks.
+  Imported books can be activated with Use for play; successful replacements
+  invalidate their gameplay cache. Online gameplay requires explicit selection.
+- The explorer opens on Local without a token or network request. Optional
+  Lichess sources remain selectable.
+- A 2.45 MB SQLite starter retains all 4,107 curated lines and adds per-move
+  results from 5,506 qualifying January 2025 broadcast records. Its assets add
+  about 0.79 MB compressed to the APK, plus a private database copy on device.
+- PGN and prepared-book import use the document picker and publish only a
+  validated complete book. Failed/cancelled imports preserve the previous book.
+- The bundled book is shared by computer play, hints and the explorer. Imported
+  books support both study and computer play.
+- Position/move-path restoration after screen recreation is verified. Graph
+  visualization is deferred; this delivers the native explorer first.
+- Cold local gameplay queries use the background book-request/resume path,
+  preventing premature internal-book fallback; turn cancellation suppresses
+  stale moves. The initial seven Android checks did not cover that race.
+- Returning from the explorer applies the selected book to the game immediately;
+  changed book settings restart pending search. Main-activity migration and
+  pause/resume behavior are covered by an Android acceptance check.
+- **Bring-your-own-book (December 2026):**
+  - PGN import now reads repertoire files: unfinished lines (`*`) and RAV
+    variations become book moves (weighted by how many imported lines use them;
+    finished games still count as results). Moves annotated `?`, `??`, `?!` or
+    `$2/$4/$6` stay visible in the explorer but are never played. An illegal move
+    inside a variation drops only that variation. The project's own
+    `enhanced-eco.pgn` now imports (4,107 lines; it was rejected before).
+  - Import also accepts Polyglot `.bin` and Arena `.abk` books: copied into
+    app-private storage (`files/user-books/`, no all-files permission needed) and
+    selected for play. CTG (three files) still goes in `DroidFish/book`.
+    Select opening book lists these books and has an **Import book file…** entry.
+  - New setting **Use only the selected book** (`bookUserOnly`): no bundled
+    fallback; the engine thinks when the user's book has no move.
+  - "Prefer main lines" / "Tournament mode" are labelled as CTG-only (only CTG
+    books carry those flags).
+  - Bundled book rebuilt with a fixed dubious-tag rule: when curated lines share a
+    move, the most favourable tag wins (mainline > sideline > unrated > dubious).
+    Before, 14 shared moves such as 1.e4, 1…e5, 2.Nf3 inherited "dubious" from
+    joke lines. Only those 14 rows changed; the rebuild is reproducible.
+- Validation: 83 JVM tests, five compiler regressions and 19 Android 34
+  emulator checks pass; the emulator had no active network. Existing native
+  binaries were reused. See [implementation details and receipts](../docs/enhanced-opening-book.md#offline-opening-explorer).
+  After the bring-your-own-book work: 89 JVM tests and 23 Android 34 emulator
+  checks (book suite plus bundled engines) pass.
+
 ## Build System
 
 - **Gradle**: Updated to 8.4 / AGP 8.2.0
@@ -18,12 +70,13 @@ This document lists all modifications made in this fork relative to the upstream
 - **Dependency added**: ZXing QR scanner (`com.journeyapps:zxing-android-embedded:4.3.0`)
 - **Dependency added**: AndroidX Lifecycle ViewModel (`lifecycle-viewmodel:2.6.2`)
 - **Data binding**: Enabled
-- **New Gradle task**: `copyToJniLibs` copies engine binaries as `lib*.so` to `src/main/jniLibs/` so Android extracts them to `nativeLibraryDir` (which has execute permission on Android 10+)
+- **New Gradle task**: `copyToJniLibs` copies engine binaries as `lib*.so` to `build/generated/engineJniLibs/` (the jniLibs source dir) so Android extracts them to `nativeLibraryDir` (which has execute permission on Android 10+)
 
 ## Engines
 
-### Stockfish 18
-- Updated from upstream's bundled version to Stockfish 18
+### Stockfish 19
+- Updated from upstream's bundled version to Stockfish 19 (unmodified upstream `sf_19` sources)
+- Single NNUE network `nn-1a298aa575a0.nnue` (SF16-18 used a big + small pair; `EvalFileSmall` is gone)
 - Android.mk updated: `-DUSE_NEON=8` for proper ARM NEON support
 - NEON dotprod instructions enabled for ARMv8.2+
 
@@ -32,10 +85,16 @@ This document lists all modifications made in this fork relative to the upstream
 - Compiled with C++14, O3, LTO, ARM NEON
 - Configurable personality engine with UCI support
 
-### Patricia (new)
-- Full source in `src/main/cpp/patricia/`
+### Patricia 5.1 (new)
+- Full source in `src/main/cpp/patricia/` (upstream tag `5.1`)
 - Compiled with C++20
 - Includes Fathom tablebase library (`fathom/src/tbprobe.c`)
+- Fork patches on top of upstream:
+  - `go infinite` waits for `stop` before sending `bestmove` (UCI compliance for analysis)
+  - `XtremeEAS` UCI option: pins the Sacrifice net for the whole search
+  - 32-bit `__int128` fallback in `hash_to_idx()` for armeabi-v7a
+  - `std::assume_aligned` fallback (NDK r25 libc++ lacks it)
+  - INCBIN net paths relative to the ndk-build root
 
 ### CuckooChess (removed)
 - Built-in Java engine removed entirely
@@ -74,8 +133,7 @@ Major extension of the upstream network engine:
 - **Engine selection**: `ENGINE_LIST` / `SELECT_ENGINE` for single-port servers
 - **Relay support**: Connect through relay server for NAT traversal
 - **Smart connection**: mDNS (1.5s) -> LAN (2s) -> UPnP (5s) -> relay (10s) -> retry
-- **Reconnection**: Exponential backoff, up to 5 attempts
-- **Position tracking**: Records last position for recovery after reconnect
+- **Connection retries**: Exponential backoff, up to 5 attempts on the initial connection (no mid-session reconnect yet)
 - **14-line NETE config**: Extended from 5-line (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine)
 
 ### NetworkEngineConfig.java
@@ -147,6 +205,32 @@ Major extension of the upstream network engine:
 - The replacement welcome dialog only cleared the `guideShowOnStart` flag on the positive button
 - If the user backed out or tapped outside, the dialog returned on every launch
 - **Fix:** Added `setOnCancelListener` to also clear the flag on dismiss
+
+## Reliability, Security and Remote-Play Fixes (December 2026)
+
+### Analysis and gameplay
+- **Analysis froze when a mate was found**: the UI throttle dropped the last engine update (engines go quiet after reporting mate). A trailing flush now always delivers the latest PV
+- **Engine loss recovery**: if an engine dies or a network connection drops mid-search, the search restarts automatically (1 s / 2 s / 4 s, at most 3 per 2 minutes) with full move history, saved options and current clock times (`DroidComputerPlayer.engineLost()`, `RetryBudget`)
+- **Chess clocks use a monotonic clock** (`GameClock`, `elapsedRealtime()`): changing the phone's time no longer changes chess time or stalls the analysis display
+- **Quick Play**: complete new-game transaction; strength slider uses the selected engine's real `UCI_Elo` range (hidden for engines without one, e.g. Patricia), requests are clamped to the engine range; labels localizable; last color/strength/time remembered
+- **Patricia**: `UCI_LimitStrength` no longer switches on Chess960
+- **Rodent IV crash fixed**: the search thread was started with a lambda that captured the position pointer by reference (`[&]` in `cEngine::StartThinkThread`, `rodent.h`); the thread read it after the function returned, so the first search could crash with SIGSEGV depending on timing. Now captured by value. Verified with AddressSanitizer (stack-use-after-return before, clean after, 1/2/4 threads)
+- **LocalPipe**: closing the pipe wakes a writer blocked on a full pipe
+
+### Network engines
+- **TLS requires a pinned certificate**: unpinned TLS connections are refused. The connection test shows the server fingerprint and asks before trusting it; a changed certificate shows old and new fingerprints. No token is sent before trust
+- Relay session IDs are no longer logged; connect-phase deadlines; mDNS discovery fixes; end-to-end TLS through the relay (`TLS_READY`)
+- **Tailscale**: new optional *Tailscale host* (NETE line 15), filled from QR codes and connection files; tried after the LAN host. Host names are tried at every resolved address (IPv4 first)
+
+### Opening explorer and data
+- **Lichess Player database**: sends the required `color` (new *Player Color* setting), reads the NDJSON stream, caches per player and color, uses `explorer.lichess.org`
+- Explorer lookups have a whole-operation deadline and never block the UI thread
+- **PGN save to content:// URIs** appends instead of truncate-and-rewrite and reports success only after a complete write
+
+### Build
+- `copyToJniLibs` writes engine libraries to `build/generated/engineJniLibs` (not `src/`) and fails the build if an expected engine binary is missing
+- `buildEco` declares its inputs and outputs (incremental, rebuilt when `eco.pgn` changes; `buildBook` was removed with the binary internal book)
+- GitHub Actions workflow `build-droidfish.yml` (contributed by Elcantante80): manually triggered debug APK build (JDK 17, SDK 34, NDK 25.1), APK uploaded as a 7-day artifact
 
 ## Code Cleanup
 

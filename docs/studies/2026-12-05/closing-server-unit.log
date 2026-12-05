@@ -1,0 +1,67 @@
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 79%]
+........................................................                 [100%]
+=============================== warnings summary ===============================
+tests/test_chess.py::TestMultiplexHandler::test_engine_list_format
+tests/test_chess.py::TestMultiplexHandler::test_select_engine_success
+tests/test_chess.py::TestMultiplexHandler::test_select_unknown_engine
+tests/test_chess.py::TestMultiplexHandler::test_auth_then_engine_list
+tests/test_chess.py::TestMultiplexHandler::test_multiple_engines_sorted
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1903: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(f"ENGINE {name}\n".encode())
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_engine_list_format
+tests/test_chess.py::TestMultiplexHandler::test_select_engine_success
+tests/test_chess.py::TestMultiplexHandler::test_select_unknown_engine
+tests/test_chess.py::TestMultiplexHandler::test_auth_then_engine_list
+tests/test_chess.py::TestMultiplexHandler::test_multiple_engines_sorted
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1904: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(b"ENGINES_END\n")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_engine_list_format
+tests/test_chess.py::TestMultiplexHandler::test_select_engine_success
+tests/test_chess.py::TestMultiplexHandler::test_auth_then_engine_list
+tests/test_chess.py::TestMultiplexHandler::test_multiple_engines_sorted
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1922: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(b"ENGINE_SELECTED\n")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_select_unknown_engine
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1926: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(f"ENGINE_ERROR unknown engine\n".encode())
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_select_unknown_engine
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1929: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.close()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_timeout_first_line
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:1893: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.close()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_auth_then_engine_list
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:3422: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(b"AUTH_REQUIRED\n")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_chess.py::TestMultiplexHandler::test_auth_then_engine_list
+  /var/opt/CHESS/docs/studies/2026-12-05/closing-source/chess-uci-server/chess.py:3438: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    writer.write(b"AUTH_OK\n")
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /var/opt/CHESS/docs/studies/2026-12-05/closing-server-unit.xml -
+272 passed, 19 warnings in 14.40s

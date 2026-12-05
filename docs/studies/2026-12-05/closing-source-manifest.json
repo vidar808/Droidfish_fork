@@ -1,0 +1,481 @@
+{
+  "capturedAt": "2026-12-05T01:35:55.004284+00:00",
+  "role": "Frozen closing observation, including concurrent foreign edits. It is not a promoted source or current working-tree lock. Original diagnostics retain their original source/time.",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 16960,
+      "sha256": "a37730a57176c9ba68f9af2e29c1d0dc588cc39bf705342f47caed2cf6c093f3",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "build-apk.sh",
+      "bytes": 5339,
+      "sha256": "6c9c9c9bb3c65ee6bb5bbd8a09e8e045595788ff6d5c18d973d0acfdf3cb184b",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 1029,
+      "sha256": "a0c44fc74592f940d61886fe0db4ac19387f2af266a8fae2881da82b591545c4",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 7849,
+      "sha256": "a0918f970cbbaf2016180908217d84c295eb76cbc9af439618cc994449217d11",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "droidfish/build.gradle",
+      "bytes": 550,
+      "sha256": "2000c9164bf2f195dda04e7350e1e3a52d95f5fe2ccbb191f80ed097761acea8",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/build.gradle",
+      "bytes": 5914,
+      "sha256": "f1325f68ccd353d64e90cff635f0d341aee822b25bc6530c5a7cdcc4b3414064",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/AndroidManifest.xml",
+      "bytes": 15231,
+      "sha256": "d4e459a856aff6bcce6b5734db5ff63445b4f03e0bff121ff2fcb3a44fb722f4",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/gradle/wrapper/gradle-wrapper.properties",
+      "bytes": 231,
+      "sha256": "30974cf33cc2f6d43a441926bc1fb8bf3f42cf184a24b2757e8c7d486b6cd85f",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/Application.mk",
+      "bytes": 76,
+      "sha256": "220ddbaff648db891c9366e531cf9c886bfb96d1feff9c5eafdff26820eea2e6",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/stockfish/Android.mk",
+      "bytes": 1708,
+      "sha256": "bdd75259e3bbb68f9ae1f47521e136436d77216722e8e1f62a4f8f89bd461041",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/stockfish/build_sf.mk",
+      "bytes": 242,
+      "sha256": "f4487acfe259595b8bad42924101d2f7531c4a9598d310f7e4e8ba32d5108773",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/stockfish/engine.cpp",
+      "bytes": 12223,
+      "sha256": "15c87f0b4ac5741d9b4f287cd7420a8599bda4193b2e0209fb0f7f9beb16960b",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/stockfish/search.h",
+      "bytes": 14636,
+      "sha256": "06a9339666e75c43a92185c33a111307bca143cf57c85e64f368ca34a87c8071",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/patricia/Android.mk",
+      "bytes": 610,
+      "sha256": "3c67fdceb81b0e93efbb6a61f704abbf8e4112ebd72a7e4106a67a140d722bbb",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/patricia/src/uci.h",
+      "bytes": 15887,
+      "sha256": "4997e4046b921d934bb3feef1b4e229e96b7cdde33ad27e153e794554874a0cc",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/rodent/Android.mk",
+      "bytes": 931,
+      "sha256": "ef468765e43d4252496efe878115939530553a46d41d2873b27f3e5a26d0b238",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/rodent/uci_options.cpp",
+      "bytes": 33742,
+      "sha256": "21f2d329edb30ccd05bac2a3e7a2733dadb992849a9dfe53750bdb51cd400c19",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/cpp/nativeutil/nativeutil.cpp",
+      "bytes": 2606,
+      "sha256": "3405b479ec11c310f8420e08edb6e1cecd1a68fdbbebc86553f141f3e2606fdb",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/chess.py",
+      "bytes": 134720,
+      "sha256": "81110680f95782e6c8029afbc80996ae6efd1baba812523b1cbed25ac5d81ba3",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "chess-uci-server/relay_server.py",
+      "bytes": 15645,
+      "sha256": "9a2952a173f75fa50d58c675f907fb55e9f18d1e57616166ad7e617d8c6a842e",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/chess.py",
+      "bytes": 134720,
+      "sha256": "81110680f95782e6c8029afbc80996ae6efd1baba812523b1cbed25ac5d81ba3",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "chess-uci-server/deploy/windows/chess.py",
+      "bytes": 134720,
+      "sha256": "81110680f95782e6c8029afbc80996ae6efd1baba812523b1cbed25ac5d81ba3",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/relay_server.py",
+      "bytes": 15645,
+      "sha256": "9a2952a173f75fa50d58c675f907fb55e9f18d1e57616166ad7e617d8c6a842e",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/Dockerfile",
+      "bytes": 600,
+      "sha256": "0b8ef547ab4eeafd684167aaa0394b2fe67a225dbd4a6f666fc974d89f2fde23",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/docker-compose.yml",
+      "bytes": 910,
+      "sha256": "8b3cac21f187bec8ae91f15aa27d0a4be676c87a23ee1b1d0eb26e23664fe583",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/chess-uci-server.service",
+      "bytes": 417,
+      "sha256": "e8a4d218ccf834eac687605d867425b3910b490b49c405820152c6eede767e62",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/deploy/linux/example_config.json",
+      "bytes": 1390,
+      "sha256": "9d536d04d9cf2105cf7304e812e31b339561582221e2b7ce7cb6261cb5da2500",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/requirements.txt",
+      "bytes": 46,
+      "sha256": "e7c0c586cdcdc336d106a831ea060dc96a96c3531a4685a2bf78af9cdcb29e01",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/tests/test_chess.py",
+      "bytes": 144197,
+      "sha256": "865a2da6052d1430f1d73428b078cc175e292f6ed454936a7d837b7e12806b1d",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "chess-uci-server/tests/test_relay.py",
+      "bytes": 32205,
+      "sha256": "fa0164756a881c0c330071a1365952032378e32a1ca0bbd406665b6a59a64eea",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "qa/README.md",
+      "bytes": 7248,
+      "sha256": "5ffacc72d3911f9b06b9480ca33bc0ccdf77c3ab964b2895fec8d689d1d05e03",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "qa/conftest.py",
+      "bytes": 11582,
+      "sha256": "797ca0ff4569f99e76aeda88871344d4010f6ca7d7ea4cfc1ff5d4c5930dcaa0",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "qa/integration/test_session_mgmt.py",
+      "bytes": 3584,
+      "sha256": "615e6adea9bc9c671e234f13f6dee5c6f43f3795c79cb7a87fdb118514047398",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "qa/e2e/test_reconnect.py",
+      "bytes": 3295,
+      "sha256": "53807829937fd5132fa3f0ffc2dc566f329613d41a9ec23a87318dd5d21ea8f9",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "qa/android/test_emulator_engines.py",
+      "bytes": 18838,
+      "sha256": "41017f91e4da54b8e9174fa2d8a84aeabd2b76cf3083e3cc2097ae48d0845385",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "book-library/analysis/validate_enhanced_eco.py",
+      "bytes": 7782,
+      "sha256": "5d05c0f0aa2e43b5ed89ca0af5a66331e195127fa46180148ecd927fccec4169",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "book-library/enhanced-eco.pgn",
+      "bytes": 567415,
+      "sha256": "65a261fc669a908fcf6f83ad99e7a5a233ca68a8c18ee39913c42fc00e36f177",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "book-library/sources.md",
+      "bytes": 2830,
+      "sha256": "e7954d6e59523b336b2eaa7b1ee6ac6109b6c5445ea99b6234675ed4ce364219",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "book-library/pgn/eco/lichess-openings/COPYING.txt",
+      "bytes": 7048,
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "engines/lc0-maia/engine.json",
+      "bytes": 1974,
+      "sha256": "c59647768951678f86672c55b645c69e9257411c6d5d48220b511a647fb90b13",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "engines/README.md",
+      "bytes": 1453,
+      "sha256": "74864beb99cfd97d07f0ea9f56b442470e30b726ace73cd19cd65e6266ac80e0",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java",
+      "bytes": 186072,
+      "sha256": "0f70e70bce0c8482789f844c7f21d0a3c059ffbf6a69a8eeb926e2c7d11759e2",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/GameViewModel.java",
+      "bytes": 3228,
+      "sha256": "7c00a04e11ae399a7970991d5ee7539caf3d8c275ae40dc93f511b3e85f4c38d",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/GUIInterface.java",
+      "bytes": 4152,
+      "sha256": "7fd0c97d9c847da4c0799dbe6ee1bb9d604dab65dd9e0fb93946a3366e7f56b9",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/ObjectCache.java",
+      "bytes": 6252,
+      "sha256": "5d1b545a7eb1e3a2bdb88d096b1ddb221fa96002eaa7ce1dbe20a8db56c3373f",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/ChessBoardPlay.java",
+      "bytes": 7074,
+      "sha256": "8ad8d44cc504cb6bd855bb315c99f67202eb93cdc467889e48326b557bef1f05",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/QuickPlayDialog.java",
+      "bytes": 5106,
+      "sha256": "67251b17dabe4604cf3f8b85009aa77507c2a847720c9fd9c58f7aa3712d32be",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/NetworkEngineConfig.java",
+      "bytes": 48148,
+      "sha256": "d8302869c108fcb7b5a1dcd4590654bd2f3bf0b812b3f97b839a97c47928dde2",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/OpeningExplorerActivity.java",
+      "bytes": 18050,
+      "sha256": "cef8f1a5c8357917b4c635b1ed8e3c046c9e876d192391e88f4570af231b8ad4",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/util/PGNFile.java",
+      "bytes": 22182,
+      "sha256": "ed798e5c4f8f35aba542dc57714fc94f0b1f83c3d09de7e546e1ec884ee9818b",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java",
+      "bytes": 47855,
+      "sha256": "b5d6a1413869010cc6e9a99324448af708897cd947dd789e27a100f4a133a950",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkFileLogger.java",
+      "bytes": 4284,
+      "sha256": "cb2067d04a106989a51280e27c986f623b96579798c5382cc85ccfc6f27b13a8",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/InternalStockFish.java",
+      "bytes": 6507,
+      "sha256": "caf84e809c7b0ba93f4fbadefda78fd791e76e56b4d0f4af1a9c47b57b07f961",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/EngineUtil.java",
+      "bytes": 4812,
+      "sha256": "2e78cc368494d0f163b53933886dad6fdee41ca6971358a9e9caa551858d185f",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/ConfiguredEngine.java",
+      "bytes": 4035,
+      "sha256": "80db12cef8a3326155008d51aa286612722fda930d9e990223ea7820b406214c",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/EngineManifest.java",
+      "bytes": 7516,
+      "sha256": "461dc9d09e0cc8a02af331692ec658051d3457bb634865027682a77cb3ef68e9",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/ExternalEngine.java",
+      "bytes": 17342,
+      "sha256": "1a3ded6ff1ca19dbbc643bde0a0daf844143f3dff8c9a09f6a64f1461469308e",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/DroidComputerPlayer.java",
+      "bytes": 43592,
+      "sha256": "42a252663bdd959ee999b372700eb905a6e1c87188ffe2da0c665cbf48e4b4af",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/UCIEngineBase.java",
+      "bytes": 11409,
+      "sha256": "8f971b1f9ff67f77f7959f625363e77c0569326e54dab03574d214c6eb639c9b",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/UCIOptions.java",
+      "bytes": 8235,
+      "sha256": "0cef72c72671c28b9754471f330215a55af9f220f3f2f1e98569444a0ca30593",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/DroidChessController.java",
+      "bytes": 50559,
+      "sha256": "0c2db594e3e3a27800d12ae55f862e2d72df6ab19bd3267d60baca85fab9c0db",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Game.java",
+      "bytes": 22101,
+      "sha256": "c3d1a69a3c36678e424d2daefed47dc22f236bf8db723c1c3d315d02dff5d4df",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/GameTree.java",
+      "bytes": 65946,
+      "sha256": "5c00190af24f83196b01f9df2d0861485906df0ba1daecb9d174b8251b686fbb",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/MoveGen.java",
+      "bytes": 15441,
+      "sha256": "4c02c114ff6db4302941aeee20cce5db7bd21e1c9bdde83155d72f31c17e9432",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Position.java",
+      "bytes": 14664,
+      "sha256": "4b5081d49ed29acfcee265ceb2d8db9ceb89dcbd8c39382f87038c17aabec7b1",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TextIO.java",
+      "bytes": 30330,
+      "sha256": "a7f935dac9023ada7a76cfd4b44c7a131abac12d57245725fd4686982a17a2b6",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControl.java",
+      "bytes": 6472,
+      "sha256": "ce31953c8b26f9c3e0e18ca959eb6e8912498cff480b3b224ad03426894e7b21",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControlData.java",
+      "bytes": 4296,
+      "sha256": "23d36ff7a3971556a54c48344acdd5555891c171be24fee7874379e83b6a455f",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/view/ChessBoard.java",
+      "bytes": 29686,
+      "sha256": "7b624f5d4103d96296cace866e3521311ebc82968bead6859998fbb699947888",
+      "sameAsEarlierManifest": false
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/DroidBook.java",
+      "bytes": 11641,
+      "sha256": "d99174dad40ddf3d496d336488fb3c70f7f16949ece8a6eb1a15c2e1800a7eb0",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/InternalBook.java",
+      "bytes": 8273,
+      "sha256": "1cacddf664160d34f1d40708e0d5265d9040d68f8bc19a95cbb5b01d861890a2",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java",
+      "bytes": 19237,
+      "sha256": "8ea6159d1ce8bbf436c379bbd2185500f8dac15dce73421d19192d3e56cc7655",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/res/layout/main.xml",
+      "bytes": 5223,
+      "sha256": "5316a34f58fd11bf8fa992901e6f469ecd21c81ff08de0155f36d86d0fd51668",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/res/layout/quick_play_dialog.xml",
+      "bytes": 2587,
+      "sha256": "e6de82f590afe23ce98649ef111ea8255e9ce2f91d23e778f440252853b1db6d",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/res/xml/preferences.xml",
+      "bytes": 39759,
+      "sha256": "edfd8a884fda4f0449e8aa60c5b5fcc7e6d927b43d5fc70049e59c509dce5394",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/DroidFishApp/src/main/res/xml/filepaths.xml",
+      "bytes": 66,
+      "sha256": "36ea0c2c1333f31a4e2c08937287c3671b486cdebea162b72807584d81a3782a",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "droidfish/buildSrc/src/main/java/chess/eco.pgn",
+      "bytes": 567415,
+      "sha256": "65a261fc669a908fcf6f83ad99e7a5a233ca68a8c18ee39913c42fc00e36f177",
+      "sameAsEarlierManifest": true
+    },
+    {
+      "path": "chess-uci-server/conftest.py",
+      "bytes": 407,
+      "sha256": "8bc95280d0e8853bc8aed2c867e82ebec7a7b9f69bbfc3d873f544880ee2ad80",
+      "sameAsEarlierManifest": null
+    },
+    {
+      "path": "chess-uci-server/pytest.ini",
+      "bytes": 72,
+      "sha256": "985be02cba2a11e2775152ed6cfe700bc13759b8da1c59f9cf3c61c2b7ca7c9c",
+      "sameAsEarlierManifest": null
+    }
+  ],
+  "bytes": 2734054
+}
