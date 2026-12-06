@@ -10,7 +10,7 @@ android {
         applicationId "org.petero.droidfish.custom"
         minSdk 21
         targetSdk 36
-        versionCode 103
+        versionCode 104
         versionName "1.90-custom"
         // Grants runtime permissions before tests (see DroidFishTestRunner).
         testInstrumentationRunner "org.petero.droidfish.DroidFishTestRunner"
