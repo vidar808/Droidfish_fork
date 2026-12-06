@@ -10,7 +10,7 @@ android {
         applicationId "org.petero.droidfish.custom"
         minSdk 21
         targetSdk 36
-        versionCode 100
+        versionCode 102
         versionName "1.90-custom"
         // Grants runtime permissions before tests (see DroidFishTestRunner).
         testInstrumentationRunner "org.petero.droidfish.DroidFishTestRunner"
@@ -90,6 +90,13 @@ android {
     buildFeatures {
         dataBinding true
         buildConfig true
+    }
+}
+
+// Google Play automatic protection requires Android 7.0 (API 24).
+androidComponents {
+    beforeVariants(selector().withBuildType("play")) { variantBuilder ->
+        variantBuilder.minSdk = 24
     }
 }
 
