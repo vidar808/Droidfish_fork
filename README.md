@@ -4,6 +4,10 @@ A unified development workspace combining **DroidFish** (Android chess GUI) and 
 
 For current verification and remaining gates, see [project status](docs/current-status.md). Work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues); see [the contribution workflow](CONTRIBUTING.md) for ownership, commit links, review and reverts.
 
+## Download the app
+
+**[Download DroidFish 1.90-custom for Android](https://github.com/vidar808/Droidfish_fork/releases/latest)** (Android 5.0 or newer). Most phones need `DroidFish-1.90-custom-arm64-v8a.apk`; if unsure, take the `universal` APK. Open the file on the phone and allow installs from that source when asked. It installs alongside the official DroidFish rather than replacing it. The release page lists the changes, the SHA-256 checksums and the signing certificate.
+
 ## Architecture
 
 ```
@@ -219,7 +223,7 @@ The Universal Chess Interface (UCI) protocol is a text-based standard for commun
 ## Development Setup
 
 ### Prerequisites
-- **DroidFish**: JDK 17+ (required by `build-apk.sh`), Android SDK 34, NDK 25
+- **DroidFish**: JDK 17+ (required by `build-apk.sh`), Android SDK 36, NDK 28.2.13676358
 - **Chess-UCI-Server**: Python 3.12+ (or Docker)
 - **QA Tests**: Python 3.12+, `pip install pytest pytest-asyncio pytest-timeout`
 - **Optional Server Deps**: `pip install qrcode zeroconf` (for QR pairing and mDNS)
@@ -248,11 +252,11 @@ Run these alternatives from the repository root:
 # Docker Compose deployment.
 docker compose -f chess-uci-server/deploy/linux/docker-compose.yml up -d --build
 
-# Android app; requires SDK 34, NDK 25.1.8937393 and Gradle dependencies.
+# Android app; requires SDK 36, NDK 28.2.13676358 and Gradle dependencies.
 (cd droidfish && ./gradlew :DroidFishApp:assembleDebug)
 ```
 
-The [manual APK workflow](https://github.com/vidar808/Droidfish_fork/actions/workflows/build-droidfish.yml) builds a debug APK from the selected branch with Git LFS enabled. Download the artifact from the successful run and check its source SHA. This is separate from a signed release or upgrade qualification. Native engines are staged into generated `build/` directories and packaged for arm64-v8a, armeabi-v7a, x86 and x86_64; runtime acceptance for each ABI is recorded separately.
+The [manual APK workflow](https://github.com/vidar808/Droidfish_fork/actions/workflows/build-droidfish.yml) builds a debug APK from the selected branch with Git LFS enabled. Download the artifact from the successful run and check its source SHA. Signed releases are built locally with `./gradlew :DroidFishApp:assembleRelease -PabiSplits` (one APK per ABI plus a universal APK) when the `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` Gradle properties point at the release key, which is kept outside the repository; every release must use the same key so it installs as an update. Native engines are staged into generated `build/` directories and packaged for arm64-v8a, armeabi-v7a, x86 and x86_64; runtime acceptance for each ABI is recorded separately.
 
 ## QA and development priorities
 
