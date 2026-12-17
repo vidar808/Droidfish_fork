@@ -30,21 +30,6 @@ if [ ! -f "$SCRIPT_DIR/config.json" ]; then
     exit 1
 fi
 
-# ── Check if already running ────────────────────────────────────
-
-PID_FILE="$SCRIPT_DIR/chess-uci-server.pid"
-if [ -f "$PID_FILE" ]; then
-    OLD_PID=$(cat "$PID_FILE" 2>/dev/null)
-    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-        echo "  Server is already running (PID $OLD_PID)."
-        echo "  Use ./stop-server.sh to stop it first."
-        exit 1
-    else
-        echo "  Removing stale PID file..."
-        rm -f "$PID_FILE"
-    fi
-fi
-
 # ── Parse arguments ─────────────────────────────────────────────
 
 EXTRA_ARGS=""
@@ -67,15 +52,16 @@ if echo "$@" | grep -q -- "--background"; then
         python3 chess.py --pair-only $EXTRA_ARGS 2>/dev/null || true
         echo ""
     fi
-    nohup python3 chess.py $EXTRA_ARGS > "$SCRIPT_DIR/server.log" 2>&1 &
+    nohup python3 chess.py $EXTRA_ARGS >> "$SCRIPT_DIR/server.log" 2>&1 &
+    server_pid=$!
     sleep 1
-    if [ -f "$PID_FILE" ]; then
-        echo "  Server started (PID $(cat "$PID_FILE"))"
-        echo "  Log: $SCRIPT_DIR/server.log"
-    else
-        echo "  Server started (PID $!)"
-        echo "  Log: $SCRIPT_DIR/server.log"
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+        echo "  Server exited on startup. See $SCRIPT_DIR/server.log."
+        wait "$server_pid"
+        exit 0
     fi
+    echo "  Server starting (PID $server_pid)"
+    echo "  Log: $SCRIPT_DIR/server.log"
 else
     echo "  Starting server..."
     echo "  Press Ctrl+C to stop."

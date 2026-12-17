@@ -23,25 +23,11 @@ echo.
 
 REM ── Step 1: Stop the server ───────────────────────────────────
 
-set "PID_FILE=%~dp0chess-uci-server.pid"
-if exist "%PID_FILE%" (
-    set /p OLD_PID=<"%PID_FILE%"
-    tasklist /FI "PID eq !OLD_PID!" 2>nul | find "!OLD_PID!" >nul 2>&1
-    if !errorlevel! equ 0 (
-        echo   [1/5] Stopping server ^(PID !OLD_PID!^)...
-        cd /d "%~dp0"
-        python chess.py --stop >nul 2>&1
-        if !errorlevel! neq 0 (
-            taskkill /PID !OLD_PID! /F >nul 2>&1
-        )
-        timeout /t 2 /nobreak >nul
-        echo          Server stopped.
-    ) else (
-        echo   [1/5] Server not running ^(stale PID file^).
-        del /q "%PID_FILE%" >nul 2>&1
-    )
-) else (
-    echo   [1/5] Server not running ........... OK
+cd /d "%~dp0"
+python chess.py --stop-if-running
+if errorlevel 1 (
+    echo   Could not verify shutdown. Stop the server using its supervisor and rerun uninstall.
+    exit /b 1
 )
 
 REM ── Step 2: Remove NSSM service ──────────────────────────────

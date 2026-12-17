@@ -35,7 +35,7 @@ if %errorlevel% equ 0 (
 )
 
 REM Bulk install failed — check each dependency individually
-for %%d in (qrcode zeroconf miniupnpc) do (
+for %%d in (qrcode zeroconf miniupnpc psutil) do (
     python -c "import %%d" >nul 2>&1
     if errorlevel 1 (
         pip install -q %%d >nul 2>&1
@@ -69,9 +69,8 @@ if %DEP_FAIL% equ 0 (
 REM ── Step 3: Generate config ─────────────────────────────────────
 
 if not exist "%~dp0config.json" (
-    copy "%~dp0example_config.json" "%~dp0config.json" >nul
-    REM Generate a default auth token for security
-    python -c "import json,secrets,sys; p=sys.argv[1]; f=open(p); cfg=json.load(f); f.close(); t=cfg.get('auth_token',''); cfg['auth_token']=(t if t else secrets.token_hex(16)); cfg['auth_method']='token'; f=open(p,'w'); json.dump(cfg,f,indent=2); f.close(); print('  Auth token: '+cfg['auth_token'])" "%~dp0config.json" 2>nul
+    python -c "import json, pathlib, runpy, secrets, sys; root=pathlib.Path(sys.argv[1]); cfg=json.loads((root/'example_config.json').read_text()); cfg['auth_token']=cfg.get('auth_token') or secrets.token_hex(16); cfg['auth_method']='token'; runpy.run_path(str(root/'chess.py'))['write_private_json'](cfg, root/'config.json')" "%~dp0."
+    if errorlevel 1 exit /b 1
     echo   [3/4] Config generated ............ OK
 ) else (
     echo   [3/4] Config exists ............... OK ^(kept existing^)
@@ -128,7 +127,8 @@ set RELAY_PORT=19000
 set /p RELAY_PORT="  Relay port [19000]: "
 if "!RELAY_PORT!"=="" set RELAY_PORT=19000
 
-python -c "import json,secrets,sys; p=sys.argv[1]; f=open(p); cfg=json.load(f); f.close(); cfg['relay_server_url']=sys.argv[2]; cfg['relay_server_port']=int(sys.argv[3]); cfg['enable_upnp']=False; cfg['enable_single_port']=True; s=cfg.get('server_secret',''); cfg['server_secret']=(s if len(s)>=32 else secrets.token_hex(32)); f=open(p,'w'); json.dump(cfg,f,indent=2); f.close(); print('  Relay: '+cfg['relay_server_url']+':'+str(cfg['relay_server_port']))" "%~dp0config.json" "!RELAY_URL!" "!RELAY_PORT!"
+python -c "import json, pathlib, runpy, secrets, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); port=int(sys.argv[3]); assert 1 <= port <= 65535, 'Relay port must be in 1..65535'; cfg.update(relay_server_url=sys.argv[2],relay_server_port=port,enable_upnp=False,enable_single_port=True); secret=cfg.get('server_secret',''); cfg['server_secret']=secret if len(secret)>=32 else secrets.token_hex(32); runpy.run_path(str(root/'chess.py'))['write_private_json'](cfg,path)" "%~dp0." "!RELAY_URL!" "!RELAY_PORT!"
+if errorlevel 1 exit /b 1
 if errorlevel 1 echo   WARNING: Failed to update config with relay settings
 echo   [4/4] Relay mode .................... OK
 goto :conn_done
