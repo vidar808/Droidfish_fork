@@ -131,12 +131,13 @@ public class EditBoard extends Activity {
         super.onConfigurationChanged(newConfig);
         ChessBoardEdit oldCB = cb;
         int focused = oldCB.keyboardFocus();
+        int explored = oldCB.accessibilityFocus();
         String statusStr = status.getText().toString();
         initUI();
         cb.setPosition(oldCB.pos);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
-        cb.restoreKeyboardFocus(focused);
+        cb.restoreFocus(focused, explored);
         status.setText(statusStr);
         checkValidAndUpdateMaterialDiff();
     }

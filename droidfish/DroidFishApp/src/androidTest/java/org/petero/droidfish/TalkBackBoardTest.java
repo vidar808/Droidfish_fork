@@ -3,6 +3,8 @@ package org.petero.droidfish;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -87,12 +89,26 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 .setAction(TextIO.startPosFEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             TestWindows.awaitFocus(instrumentation, editor);
-            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
+            ChessBoardEdit start = editor.findViewById(R.id.eb_chessboard);
             String knight = editor.getString(R.string.board_piece, editor.getString(R.string.white),
                     editor.getString(R.string.board_knight));
-            exploreAndDoubleTap(view, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
-            exploreAndDoubleTap(view, sq("e4"), "e4,");
-            main(() -> assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4"))));
+            exploreAndDoubleTap(start, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
+            exploreAndDoubleTap(start, sq("e4"), "e4,");
+            main(() -> assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4"))));
+            boolean portrait = editor.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+            main(() -> editor.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (start.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(100);
+            instrumentation.waitForIdleSync();
+            TestWindows.awaitFocus(instrumentation, editor);
+            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
+            assertNotSame("Expected a rotated editor", start, view);
+            main(() -> {
+                assertEquals(sq("e4"), view.accessibilityFocus());
+                assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4")));
+            });
             exploreAndDoubleTap(view, 64, editor.getString(R.string.editor_palette_piece,
                     editor.getString(R.string.editor_remove_piece)));
             exploreAndDoubleTap(view, sq("e4"), "e4,");

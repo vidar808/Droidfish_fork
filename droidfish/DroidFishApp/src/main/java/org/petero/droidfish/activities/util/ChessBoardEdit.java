@@ -36,6 +36,7 @@ import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
@@ -332,9 +333,19 @@ public class ChessBoardEdit extends ChessBoard {
         return accessibility.getKeyboardFocusedVirtualViewId();
     }
 
-    public void restoreKeyboardFocus(int id) {
-        if (id >= 0)
-            post(() -> accessibility.requestKeyboardFocusForVirtualView(id));
+    public int accessibilityFocus() {
+        return accessibility.getAccessibilityFocusedVirtualViewId();
+    }
+
+    /** The editor replaces the board on rotation. Re-focus the same logical
+     *  cell after the replacement has been attached and measured. */
+    public void restoreFocus(int keyboard, int explored) {
+        post(() -> {
+            if (!isAttachedToWindow()) return;
+            if (keyboard >= 0) accessibility.requestKeyboardFocusForVirtualView(keyboard);
+            if (explored >= 0) getAccessibilityNodeProvider().performAction(explored,
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        });
     }
 
     // Board IDs are logical squares. Palette IDs are 64 + piece, including EMPTY.
