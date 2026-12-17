@@ -66,6 +66,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             assertTrue("TalkBack service did not bind", bound);
             assertTrue("TalkBack did not enable touch exploration", manager.isTouchExplorationEnabled());
             awaitWindow(board);
+            awaitInitialFocus(windowId(board));
             for (boolean flipped : new boolean[]{false, true}) {
                 main(() -> reset(flipped));
                 instrumentation.waitForIdleSync();
@@ -208,6 +209,25 @@ public class TalkBackBoardTest extends BoardTestFixture {
         fail("TalkBack did not reach " + target.getClass().getSimpleName());
     }
 
+    // The service can already be enabled and the application window active
+    // while TalkBack is still assigning its first focus (often a clock).
+    private void awaitInitialFocus(int window) {
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            AccessibilityNodeInfo current = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+            if (current != null) {
+                boolean ready = current.getWindowId() == window;
+                current.recycle();
+                if (ready) {
+                    android.util.Log.i("BoardGesture", "Initial TalkBack focus in " + window);
+                    return;
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("TalkBack did not assign initial focus in window " + window);
+    }
+
     private void awaitExploration(int window, Rect bounds, String label) {
         long deadline = SystemClock.uptimeMillis() + 4000;
         String last = "none";
@@ -245,26 +265,48 @@ public class TalkBackBoardTest extends BoardTestFixture {
         float offset = Math.min(bounds.width(), bounds.height()) / 4f;
         long down = SystemClock.uptimeMillis();
         android.util.Log.i("BoardGesture", "Explore " + label + " in " + window + " " + bounds);
-        touch(down, MotionEvent.ACTION_DOWN, x - offset, y);
-        SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x + offset, y);
-        SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x, y);
-        SystemClock.sleep(450);
-        touch(down, MotionEvent.ACTION_UP, x, y);
+        // Wait for Android to interpret the held finger as exploration before
+        // moving it. A slow service must not see the move as a swipe or tap.
+        try {
+            AccessibilityEvent gesture = automation.executeAndWaitForEvent(
+                    () -> touch(down, MotionEvent.ACTION_DOWN, x - offset, y),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START,
+                    4000);
+            gesture.recycle();
+            touch(down, MotionEvent.ACTION_MOVE, x + offset, y);
+            SystemClock.sleep(100);
+            touch(down, MotionEvent.ACTION_MOVE, x, y);
+            awaitExploration(window, bounds, label);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Touch exploration never started for " + label, e);
+        } finally {
+            touch(down, MotionEvent.ACTION_UP, x, y);
+        }
         SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
         awaitExploration(window, bounds, label);
     }
 
     private void doubleTap(Rect bounds) {
         float x = bounds.exactCenterX(), y = bounds.exactCenterY();
-        for (int i = 0; i < 2; i++) {
-            long tap = SystemClock.uptimeMillis();
-            touch(tap, MotionEvent.ACTION_DOWN, x, y);
-            SystemClock.sleep(60);
-            touch(tap, MotionEvent.ACTION_UP, x, y);
-            if (i == 0) SystemClock.sleep(80);
-        }
+        // Budget from the first down so binder latency does not get added
+        // to every delay. Each event uses its actual dispatch timestamp.
+        long first = SystemClock.uptimeMillis();
+        touch(first, MotionEvent.ACTION_DOWN, x, y);
+        sleepUntil(first + 50);
+        long up = SystemClock.uptimeMillis();
+        touch(first, MotionEvent.ACTION_UP, x, y);
+        sleepUntil(Math.max(up + 50, first + 120));
+        long second = SystemClock.uptimeMillis();
+        touch(second, MotionEvent.ACTION_DOWN, x, y);
+        sleepUntil(second + 50);
+        touch(second, MotionEvent.ACTION_UP, x, y);
+        android.util.Log.i("BoardGesture", "Tap timing in ms " + (up - first) + " / " +
+                (second - up) + " / " + (SystemClock.uptimeMillis() - second));
+    }
+
+    private void sleepUntil(long target) {
+        long delay = target - SystemClock.uptimeMillis();
+        if (delay > 0) SystemClock.sleep(delay);
     }
 
     private void exploreAndDoubleTap(ChessBoard target, int id, String label) {
