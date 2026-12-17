@@ -118,9 +118,15 @@ public final class UserBookFiles {
         return base + ext;
     }
 
+    /** Use the same normalized name in the replacement warning and the actual install. */
+    public static File destination(Context context, String displayName) {
+        return new File(directory(context), sanitize(displayName));
+    }
+
     /** Copy, validate and atomically install a book. Replaces a book of the same name. */
     public static File install(Context context, Uri uri, String displayName) throws IOException {
-        String name = sanitize(displayName);
+        File target = destination(context, displayName);
+        String name = target.getName();
         if (!isBookFileName(name)) throw new IOException("Not a Polyglot .bin or Arena .abk book");
         File dir = directory(context);
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create book directory");
@@ -142,7 +148,7 @@ public final class UserBookFiles {
                 }
             }
             validate(name, total);
-            File target = new File(dir, name);
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Book import cancelled");
             if (!temporary.renameTo(target)) throw new IOException("Cannot install book file");
             return target;
         } finally {

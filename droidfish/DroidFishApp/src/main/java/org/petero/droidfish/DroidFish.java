@@ -39,6 +39,7 @@ import java.util.TreeMap;
 
 import org.petero.droidfish.BuildConfig;
 import org.petero.droidfish.activities.NetworkEngineConfig;
+import org.petero.droidfish.activities.BookChooser;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.QuickPlayDialog;
 import org.petero.droidfish.activities.EditBoard;
@@ -243,6 +244,7 @@ public class DroidFish extends AppCompatActivity
     private static String gtbDefaultDir = "DroidFish/gtb";
     private static String rtbDefaultDir = "DroidFish/rtb";
     private BookOptions bookOptions = new BookOptions();
+    private CharSequence bookWarning = "";
     private PGNOptions pgnOptions = new PGNOptions();
     private EngineOptions engineOptions = new EngineOptions();
 
@@ -1402,6 +1404,22 @@ public class DroidFish extends AppCompatActivity
         BookOptions options = new BookOptions(bookOptions);
         options.filename = UserBookFiles.resolve(options.filename);
         options.fileVersion = UserBookFiles.version(this, options.filename);
+        // Build the link once on a source change or resume, never on each engine update.
+        String warning = new BookChooser(this).warning();
+        if (warning.isEmpty()) {
+            bookWarning = "";
+        } else {
+            SpannableStringBuilder text = new SpannableStringBuilder(warning).append(" ");
+            int link = text.length();
+            text.append(getString(R.string.option_select_book)).append(" ›");
+            text.setSpan(new android.text.style.ClickableSpan() {
+                @Override public void onClick(View widget) { reShowDialog(SELECT_BOOK_DIALOG); }
+                @Override public void updateDrawState(android.text.TextPaint paint) {
+                    paint.setUnderlineText(true);
+                }
+            }, link, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            bookWarning = text;
+        }
         ctrl.setBookOptions(options);
     }
 
@@ -2193,6 +2211,11 @@ public class DroidFish extends AppCompatActivity
             thinkingEmpty = false;
         }
         if (showBook) {
+            if (bookWarning.length() > 0) {
+                if (!thinkingEmpty) thinking.append("\n");
+                thinking.append(bookWarning);
+                thinkingEmpty = false;
+            }
             if (showExplorer) {
                 if (!thinkingEmpty) thinking.append("\n");
                 thinking.append(explorerSummary);
@@ -2799,76 +2822,11 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog selectBookDialog() {
-        String[] fileNames = FileUtil.findFilesInDirectory(bookDir, filename -> {
-            int dotIdx = filename.lastIndexOf(".");
-            if (dotIdx < 0)
-                return false;
-            String ext = filename.substring(dotIdx+1);
-            return ("ctg".equals(ext) || "bin".equals(ext) || "abk".equals(ext));
-        });
-        final ArrayList<String> labels = new ArrayList<>();
-        final ArrayList<String> choices = new ArrayList<>();
-        labels.add(getString(R.string.explorer_local_book));
-        choices.add(BookOptions.DEFAULT_FILENAME);
-        if (org.petero.droidfish.book.LocalBookDatabase.importedFile(this).isFile()) {
-            labels.add(getString(R.string.explorer_imported_book));
-            choices.add("imported:");
-        }
-        for (String name : fileNames) {
-            labels.add(name);
-            choices.add(name);
-        }
-        // Books imported through the file picker live in app-private storage.
-        for (File f : org.petero.droidfish.book.UserBookFiles.list(this)) {
-            labels.add(f.getName());
-            choices.add(f.getAbsolutePath());
-        }
-        labels.add(getString(R.string.eco_book));
-        choices.add("eco:");
-        labels.add(getString(R.string.no_book));
-        choices.add("nobook:");
-        if (bookOptions.lichessExplorerEnabled && !bookOptions.lichessApiToken.isEmpty()) {
-            labels.add(getString(R.string.explorer_online_book));
-            choices.add("lichess:");
-        }
-        final String importChoice = "import-book-file:";
-        labels.add(getString(R.string.import_book_file));
-        choices.add(importChoice);
-
-        int defaultItem = 0;
-        String oldName = BookOptions.normalizeFilename(bookOptions.filename);
-        File extDir = FileUtil.storageRoot();
-        String sep = File.separator;
-        String defDir = extDir.getAbsolutePath() + sep + bookDir + sep;
-        if (oldName.startsWith(defDir))
-            oldName = oldName.substring(defDir.length());
-        for (int i = 0; i < choices.size(); i++) {
-            if (oldName.equals(choices.get(i))) {
-                defaultItem = i;
-                break;
-            }
-        }
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(R.string.select_opening_book_file);
-        builder.setSingleChoiceItems(labels.toArray(new String[0]), defaultItem, (dialog, item) -> {
-            Editor editor = settings.edit();
-            final String bookFile = choices.get(item);
-            if (importChoice.equals(bookFile)) {
-                dialog.dismiss();
-                Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
-                i.putExtra(OpeningExplorerActivity.EXTRA_START_IMPORT, true);
-                i.putExtra("flipped", boardFlipped);
-                startActivity(i);
-                return;
-            }
-            editor.putString("bookFile", bookFile);
-            editor.apply();
-            bookOptions.filename = bookFile;
+        return new BookChooser(this).create(boardFlipped, () -> {
+            bookOptions.filename = BookOptions.normalizeFilename(
+                    settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
             setBookOptions();
-            dialog.dismiss();
         });
-        return builder.create();
     }
 
     private Dialog selectEngineDialog(final boolean abortOnCancel) {

@@ -107,8 +107,8 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="select_en_passant_file">Select En Passant File</string>
     <string name="edit_move_counters">Edit Move Counters</string>
     <string name="internal_book">&lt;Internal Book&gt;</string>
-    <string name="eco_book">&lt;ECO Book&gt;</string>
-    <string name="no_book">&lt;No Book&gt;</string>
+    <string name="eco_book">ECO openings</string>
+    <string name="no_book">No book</string>
     <string name="select_opening_book_file">Select opening book file</string>
     <string name="select_chess_engine">Select Chess Engine</string>
     <string name="select_pgn_file">Open PGN file</string>
@@ -207,7 +207,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="resign_black">Game over, black resigns!</string>
     <string name="book">Book:</string>
     <string name="prefs_lichessApiToken_title">Lichess API Token</string>
-    <string name="prefs_lichessApiToken_summary">Personal access token from lichess.org/account/oauth/token (required for explorer)</string>
+    <string name="prefs_lichessApiToken_summary">For online queries only. Get a token at lichess.org/account/oauth/token</string>
     <string name="prefs_lichessExplorer_title">Lichess Opening Explorer</string>
     <string name="prefs_lichessExplorer_summary">Enable the optional online book in Select opening book. Internet and the API token above are required.</string>
     <string name="prefs_lichessExplorerDb_title">Explorer Database</string>
@@ -511,7 +511,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_bookFile_title">Book Filename</string>
     <string name="prefs_bookFile_summary">Bundled book by default. A selected user book takes priority, with bundled moves as fallback.</string>
     <string name="prefs_bookUserOnly_title">Use only the selected book</string>
-    <string name="prefs_bookUserOnly_summary">When your selected book has no move, let the engine think instead of using the bundled book</string>
+    <string name="prefs_bookUserOnly_summary">Let the engine think if this book is missing or has no move.</string>
     <string name="prefs_pgnSettings_title">PGN Settings</string>
     <string name="prefs_pgnSettings_summary">Settings for import and export of portable game notation (PGN) data</string>
     <string name="prefs_pgn_viewer">PGN viewer</string>

@@ -1,0 +1,62 @@
+<resources>
+    <string name="book_for_play">Buch für das Spiel</string>
+    <string name="book_formats">PGN, Pawncraft-Datenbank, Polyglot oder Arena</string>
+    <string name="book_custom_path">Anderer Buchpfad</string>
+    <string name="book_path_help">Pfad zur .bin-, .abk- oder .ctg-Datei. Relative Pfade beginnen in DroidFish/book.</string>
+    <string name="book_path_error">Wähle eine lesbare .bin- oder .abk-Datei oder eine .ctg-Datei mit .ctb und .cto. Die Auswahl bleibt erhalten.</string>
+    <string name="book_optional_online">Onlinebuch (optional)</string>
+    <string name="book_installed_name">%1$s · Installiert</string>
+    <string name="book_strict">Ohne Buchzug rechnet die Engine.</string>
+    <string name="book_fallback">Bei Lücken hilft das mitgelieferte Buch.</string>
+    <string name="book_missing_strict">%1$s ist nicht verfügbar. Die Engine rechnet selbst.</string>
+    <string name="book_missing_fallback">%1$s ist nicht verfügbar. Das mitgelieferte Buch wird verwendet.</string>
+    <string name="book_unavailable">%1$s ist nicht verfügbar. Stelle es wieder her oder wähle ein anderes Buch.</string>
+    <string name="book_replace">Ersetzen</string>
+    <string name="book_install">Installieren</string>
+    <string name="book_replace_collection">%1$s durch %2$s ersetzen?</string>
+    <string name="book_replace_active">Diese Sammlung wird zum Lernen und Spielen ersetzt.</string>
+    <string name="book_replace_study">Die Sammlung zum Lernen wird ersetzt. Das Buch für das Spiel bleibt gleich.</string>
+    <string name="book_install_file">%1$s installieren?</string>
+    <string name="book_replace_file">%1$s ersetzen?</string>
+    <string name="book_install_effect">Die App speichert eine Kopie auf dem Gerät und nutzt sie zum Spielen.</string>
+    <string name="book_replace_effect">Die installierte Kopie wird ersetzt. Das neue Buch wird zum Spielen verwendet.</string>
+    <string name="book_retry">Erneut</string>
+    <string name="book_issue">Import von %1$s fehlgeschlagen</string>
+    <string name="book_keep">Bücher und Auswahl bleiben erhalten.</string>
+    <string name="book_read_error">Wähle eine lesbare PGN-Datei mit Zügen aus der Grundstellung oder eine Pawncraft-Datei (.db).</string>
+    <string name="book_binary_error">Wähle ein vollständiges Polyglot-Buch (.bin) oder Arena-Buch (.abk) bis 512 MB.</string>
+    <string name="book_pick_error">Keine Dateiauswahl verfügbar. Aktiviere eine Dokumenten-App und versuche es erneut.</string>
+    <string name="book_study_ready">%1$s zum Lernen importiert. Auch zum Spielen verwenden?</string>
+    <string name="book_keep_selection">Nur lernen</string>
+    <string name="book_imported_active">%1$s wird jetzt zum Spielen verwendet.</string>
+    <string name="book_strict_description">Wenn dieses Buch zum Spielen ausgewählt ist, rechnet die Engine bei fehlenden Buchzügen selbst.</string>
+    <string name="prefs_bookUserOnly_title">Nur das gewählte Buch verwenden</string>
+    <string name="prefs_bookUserOnly_summary">Wenn das Buch fehlt oder keinen Zug enthält, rechnet die Engine selbst.</string>
+    <string name="prefs_bookGambitStyle_title">Gambits</string>
+    <string name="prefs_bookGambitStyle_summary">Wie der Computer farbig markierte Gambits im Buch berücksichtigt.</string>
+    <string-array name="book_gambit_style_texts">
+        <item>Normal (nach Häufigkeit)</item>
+        <item>Gambits bevorzugen</item>
+        <item>Nur Gambits, falls vorhanden</item>
+        <item>Gambits vermeiden</item>
+    </string-array>
+    <string name="prefs_lichessApiToken_title">Lichess-API-Token</string>
+    <string name="prefs_lichessApiToken_summary">Nur für Onlineabfragen. Token unter lichess.org/account/oauth/token erstellen.</string>
+    <string name="prefs_lichessExplorer_title">Lichess-Eröffnungsdatenbank</string>
+    <string name="prefs_lichessExplorer_summary">Onlinebuch zur Auswahl hinzufügen. Internetzugang und Token erforderlich.</string>
+    <string name="prefs_lichessExplorerDb_title">Datenbank</string>
+    <string name="prefs_lichessExplorerDb_summary">Datenbank für die Abfrage auswählen</string>
+    <string name="prefs_lichessPlayerName_title">Lichess-Benutzername</string>
+    <string name="prefs_lichessPlayerName_summary">Dein Benutzername für die Spielerdatenbank</string>
+    <string name="prefs_lichessPlayerColor_title">Farbe des Spielers</string>
+    <string name="prefs_lichessPlayerColor_summary">Partien des Spielers mit dieser Farbe anzeigen</string>
+    <string-array name="lichess_player_color_texts">
+        <item>Weiß</item>
+        <item>Schwarz</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>Meisterpartien (FIDE 2200+)</item>
+        <item>Lichess (Onlinepartien)</item>
+        <item>Spieler (eigenes Repertoire)</item>
+    </string-array>
+</resources>
