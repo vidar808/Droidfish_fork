@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
@@ -167,6 +168,38 @@ public class MoveHistoryTest extends BoardTestFixture {
         checkFocus("Variation, level 1, Move 18, Black, d5, End of variation", false);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         checkFocus("Move 18, White, Nf3", false);
+    }
+
+    @Test public void wrappedMoveOnlyRespondsOnItsGlyphs() {
+        load("1. Nf3 *");
+        enter();
+        main(() -> {
+            MoveListView view = history();
+            view.setTypeface(null, 20);
+            // Force two monospaced characters per line. The second line
+            // contains just the 3. Its remaining blank space is not a move.
+            int width = Math.round(29 * view.getResources().getDisplayMetrics().scaledDensity);
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            view.layout(0, 0, width, view.getMeasuredHeight());
+            Rect rect = new Rect();
+            view.getFocusedRect(rect);
+            assertTrue(rect.toString(), rect.height() > view.getLineHeight());
+            int y = rect.bottom - view.getLineHeight() / 2;
+            tapLocal(view, rect.left + 3 * rect.width() / 4, y);
+            assertEquals(TextIO.startPosFEN, activity.ctrl.getFEN());
+            tapLocal(view, rect.left + rect.width() / 4, y);
+            assertEquals(Piece.WKNIGHT, board.pos.getPiece(sq("f3")));
+        });
+    }
+
+    private static void tapLocal(View view, int x, int y) {
+        long time = SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent event = MotionEvent.obtain(time, time, action, x, y, 0);
+            view.onTouchEvent(event);
+            event.recycle();
+        }
     }
 
     @Test public void onlyRenderedMovesAreActionableAndOldActionsExpire() {

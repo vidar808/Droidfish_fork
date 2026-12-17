@@ -25,5 +25,5 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
     expected |= {(classes[6], name) for name in (
         "browseAndActivateRepeatedMovesInDifferentBranches", "tabReturnsAndRebuildKeepsUnplayedCursor",
         "longScoreStaysAboveAnalysisAndEmptyGameHasNoTargets", "onlyRenderedMovesAreActionableAndOldActionsExpire",
-        "blackStartAndNestedRepliesHaveTheirOwnMoveNumbers")}
+        "blackStartAndNestedRepliesHaveTheirOwnMoveNumbers", "wrappedMoveOnlyRespondsOnItsGlyphs")}
     assert expected == {(c["classname"], c["name"]) for c in receipt["cases"]}

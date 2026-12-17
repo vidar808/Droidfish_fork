@@ -114,7 +114,7 @@ public class PlayControlsTest extends BoardTestFixture {
                 bar.setLargeButtons(true);
                 MoveListView moves = root.findViewById(R.id.moveList);
                 moves.setTypeface(null, 12);
-                moves.setText("1. e4 e5");
+                moves.setMoves("1. e4 e5", java.util.Collections.emptyList(), -1, false);
                 TextView analysis = root.findViewById(R.id.thinking);
                 analysis.setText("[20] 0.34 e4 c5 Nf3\n[19] 0.23 d4 Nf6");
                 int width = dp(root, config.screenWidthDp);

@@ -107,12 +107,27 @@ final class MoveListAccessibility extends ExploreByTouchHelper {
         MoveLink move = link(index);
         int line = layout.getLineForOffset(move.start);
         int endLine = layout.getLineForOffset(move.end - 1);
-        int left = (int)layout.getPrimaryHorizontal(move.start);
-        int right = line == endLine && move.end < layout.getLineEnd(line)
-                ? (int)Math.ceil(layout.getPrimaryHorizontal(move.end))
-                : (int)Math.ceil(layout.getLineRight(line));
-        Rect rect = new Rect(Math.min(left, right), layout.getLineTop(line),
-                Math.max(left + 1, right), layout.getLineBottom(endLine));
+        Rect rect = lineBounds(move, line);
+        for (int i = line + 1; i <= endLine; i++)
+            rect.union(lineBounds(move, i));
+        return rect;
+    }
+
+    // A screen reader needs a single enclosing rectangle. A tap must instead
+    // land on the actual part of the symbol drawn on that line.
+    private Rect lineBounds(MoveLink move, int line) {
+        Layout layout = view.textLayout();
+        int start = Math.max(move.start, layout.getLineStart(line));
+        int end = Math.min(move.end, layout.getLineEnd(line));
+        if (start >= end)
+            return new Rect();
+        float a = layout.getPrimaryHorizontal(start);
+        float b = end == layout.getLineEnd(line) ? layout.getLineRight(line)
+                : layout.getPrimaryHorizontal(end);
+        int left = (int)Math.floor(Math.min(a, b));
+        int right = (int)Math.ceil(Math.max(a, b));
+        Rect rect = new Rect(left, layout.getLineTop(line), Math.max(left + 1, right),
+                layout.getLineBottom(line));
         rect.offset(view.getPaddingLeft(), view.getPaddingTop());
         return rect;
     }
@@ -125,7 +140,7 @@ final class MoveListAccessibility extends ExploreByTouchHelper {
         int offset = layout.getOffsetForHorizontal(line, x - view.getPaddingLeft());
         int index = firstEndingAt(offset);
         return index < size() && link(index).start <= offset &&
-                bounds(index).contains((int)x, (int)y) ? index : -1;
+                lineBounds(link(index), line).contains((int)x, (int)y) ? index : -1;
     }
 
     @Override protected int getVirtualViewAt(float x, float y) {

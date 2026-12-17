@@ -45,7 +45,6 @@ import org.petero.droidfish.PgnScreenText.MoveLink;
 import org.petero.droidfish.R;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
-import java.util.Collections;
 import java.util.List;
 
 /** Custom view for displaying move list.
@@ -63,6 +62,7 @@ public class MoveListView extends View {
     private int selected = -1;
     private int lastFocus = -1;
     private boolean followSelection;
+    private boolean longPressHandled;
     private static final int ROTATION_FOCUS_DELAY_MS = 650;
     private Node pendingExplore;
     private final Runnable restoreExploration = this::restoreExploration;
@@ -107,11 +107,6 @@ public class MoveListView extends View {
                 showCursor();
         }
         invalidate();
-    }
-
-    /** Set text to display. */
-    public void setText(CharSequence text) {
-        setMoves(text, Collections.emptyList(), -1, false);
     }
 
     /** Set typeface and text size. If tf is null the default typeface is used. */
@@ -366,7 +361,8 @@ public class MoveListView extends View {
             // (e.g. a clock that opened a menu). Hand off once after that pass.
             cancelPendingFocus();
             pendingExplore = focus.explored;
-            postDelayed(restoreExploration, rotating ? ROTATION_FOCUS_DELAY_MS : 0);
+            if (hasWindowFocus())
+                postDelayed(restoreExploration, rotating ? ROTATION_FOCUS_DELAY_MS : 0);
         }
     }
 
@@ -392,8 +388,12 @@ public class MoveListView extends View {
 
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
-        if (!hasWindowFocus)
+        if (!hasWindowFocus) {
             cancelPendingFocus();
+        } else if (pendingExplore != null) {
+            removeCallbacks(restoreExploration);
+            postDelayed(restoreExploration, ROTATION_FOCUS_DELAY_MS);
+        }
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -401,10 +401,17 @@ public class MoveListView extends View {
         super.onDetachedFromWindow();
     }
 
+    @Override public boolean performLongClick() {
+        longPressHandled = super.performLongClick();
+        return longPressHandled;
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            longPressHandled = false;
         boolean handled = super.onTouchEvent(event);
-        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+        if (!longPressHandled && event.getActionMasked() == MotionEvent.ACTION_UP) {
             int index = navigation.hit(event.getX(), event.getY());
             if (index >= 0) {
                 navigation.activate(index);
