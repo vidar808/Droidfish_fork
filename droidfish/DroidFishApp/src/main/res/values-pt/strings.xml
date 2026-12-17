@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Uso de CPU</b>\
 \
-Se você deixar o DroidFish rodando em background e <i>Modo de jogo</i> estiver configurado para <i>Análise</i> ou <i>Computador vs Computador</i>, ou se <i>Tempo pensando</i> estiver configurado para um valor grande, ou se <i>Ponderando</i> estiver habilitado, DroidFish pode usar muita CPU.\
+Se você deixar o Pawncraft rodando em background e <i>Modo de jogo</i> estiver configurado para <i>Análise</i> ou <i>Computador vs Computador</i>, ou se <i>Tempo pensando</i> estiver configurado para um valor grande, ou se <i>Ponderando</i> estiver habilitado, Pawncraft pode usar muita CPU.\
 \
-Se você está usando somente a bateria, recomenda-se que você mude as configurações para economizar bateria, ou que você saia do <i>DroidFish</i> usando o botão voltar quando não estiver usando o programa diretamente.
+Se você está usando somente a bateria, recomenda-se que você mude as configurações para economizar bateria, ou que você saia do <i>Pawncraft</i> usando o botão voltar quando não estiver usando o programa diretamente.
     </string>
     <string name="offer_draw">Oferecer empate</string>
     <string name="queen">Dama</string>
@@ -196,7 +196,7 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
     <string name="truncate_variations">Truncar variantes</string>
     <string name="heavy_cpu_usage">Uso intenso de CPU</string>
     <string name="background_processing">Processamento em segundo plano</string>
-    <string name="lot_cpu_power">DroidFish está usando muita CPU</string>
+    <string name="lot_cpu_power">Pawncraft está usando muita CPU</string>
     <string name="delete">Remover</string>
     <string name="delete_game">Remover partida?</string>
     <string name="delete_file">Remover arquivo</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Obciążenie procesora</b>\
 \
-Jeśli pozostawisz DroidFish\'a działającego w tle a <i>Tryb gry</i> jest ustawiony na <i>Analizę</i> lub <i>Komputer z komputerem</i>, lub jeśli <i>Czas namysłu</i> jest ustawiony na dużą wartość, lub jeśli <i>Namysł</i> jest włączony, DroidFish może używać dużo mocy obliczeniowej procesora.\
+Jeśli pozostawisz Pawncraft\'a działającego w tle a <i>Tryb gry</i> jest ustawiony na <i>Analizę</i> lub <i>Komputer z komputerem</i>, lub jeśli <i>Czas namysłu</i> jest ustawiony na dużą wartość, lub jeśli <i>Namysł</i> jest włączony, Pawncraft może używać dużo mocy obliczeniowej procesora.\
 \
-Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzania baterii lub zakończenie <i>DroidFish\'a</i> klawiszem wstecz, kiedy nie korzystasz aktywnie z programu.
+Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzania baterii lub zakończenie <i>Pawncraft\'a</i> klawiszem wstecz, kiedy nie korzystasz aktywnie z programu.
     </string>
     <string name="offer_draw">Zaproponuj remis</string>
     <string name="queen">Hetman</string>
@@ -196,7 +196,7 @@ Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzani
     <string name="truncate_variations">Obetnij warianty</string>
     <string name="heavy_cpu_usage">Wysokie obciążenie procesora</string>
     <string name="background_processing">Przetwarzanie w tle</string>
-    <string name="lot_cpu_power">DroidFish zużywa wiele mocy procesora</string>
+    <string name="lot_cpu_power">Pawncraft zużywa wiele mocy procesora</string>
     <string name="delete">Usuwanie</string>
     <string name="delete_game">Usunąć partię?</string>
     <string name="delete_file">Usuwanie pliku</string>

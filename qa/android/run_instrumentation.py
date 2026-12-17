@@ -22,7 +22,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from capability_support import device_cases  # noqa: E402  (same parser as the QA driver)
 
-PACKAGE = "org.petero.droidfish.custom"
+PACKAGE = "app.pawncraft"
 RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"  # grants permissions
 DEFAULT_EXCLUDE = ["org.petero.droidfish.RemoteCapabilityTest",  # needs the Python QA fixture
                    "org.petero.droidfish.tb.ProbeTest"]          # needs Syzygy fixture files

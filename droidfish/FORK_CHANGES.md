@@ -8,6 +8,27 @@ This document lists all modifications made in this fork relative to the upstream
 
 ---
 
+## Published as Pawncraft (December 2026)
+
+The fork is distributed under its own name so it is not mistaken for Peter
+Österlund's DroidFish, which is still listed on Google Play.
+
+- **Name and ID:** the app is called *Pawncraft*, application ID `app.pawncraft`,
+  version 1.0. It installs alongside DroidFish (and alongside the earlier
+  `org.petero.droidfish.custom` builds of this fork). The Java packages stay
+  `org.petero.droidfish`.
+- **Icon:** an ivory pawn on a gold base on dark green (adaptive, with a
+  monochrome layer for themed icons; legacy PNGs; `store/icon-512.png` for the
+  store listing).
+- **Credit and source:** About names DroidFish and Peter Österlund in every
+  language, and its source link points to this repository, the source of the
+  version users run, as the GPL requires.
+- **Unchanged on purpose:** the storage folder is still `DroidFish/` (pgn, book,
+  uci, …), so files from a DroidFish installation can be reused.
+- **Fixed on the way:** About looked up the version of `org.petero.droidfish`
+  instead of the running app, so the version number never appeared.
+
+
 ## Platform, storage and training (December 2026)
 
 - **Android 16 target:** compile/target SDK 36 (Google Play has required it since
@@ -118,8 +139,8 @@ QA now compares hydrated Git LFS model bytes with their committed payload OID an
 - **Gradle**: Updated to 8.4 / AGP 8.2.0
 - **Target/Compile SDK**: 34 (was 33)
 - **NDK**: 25.1.8937393
-- **Version**: `1.90-custom`
-- **Application ID**: `org.petero.droidfish.custom`
+- **Version**: `1.0` (Pawncraft; the first GitHub release was `1.90-custom`)
+- **Application ID**: `app.pawncraft` (was `org.petero.droidfish.custom`)
 - **Dependency added**: ZXing QR scanner (`com.journeyapps:zxing-android-embedded:4.3.0`)
 - **Dependency added**: AndroidX Lifecycle ViewModel (`lifecycle-viewmodel:2.6.2`)
 - **Data binding**: Enabled

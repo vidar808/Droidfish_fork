@@ -456,7 +456,7 @@ class TestAPKBuildAndInstall:
     @pytest.mark.timeout(120)
     def test_app_launches(self):
         """DroidFish app launches on the emulator."""
-        package = "org.petero.droidfish.custom"
+        package = "app.pawncraft"
         activity = "org.petero.droidfish.DroidFish"
 
         # Check if installed

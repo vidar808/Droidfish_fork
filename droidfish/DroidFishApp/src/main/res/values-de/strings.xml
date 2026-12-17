@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,7 +18,7 @@
     <string name="cpu_warning">\
 <b>Prozessor-Nutzung</b>\
 \
-Wenn Sie DroidFish im Hintergrund in der Spielmodus-Einstellung <i>Analyse</i> oder <i>Computer gegen Computer</i> laufen lassen, oder wenn als Rechenzeit ein großer Wert eingestellt ist, oder wenn die Einstellung <i>Vorausberechnung</i> aktiviert ist, kann das Programm viel Prozessor-Leistung in Anspruch nehmen.\
+Wenn Sie Pawncraft im Hintergrund in der Spielmodus-Einstellung <i>Analyse</i> oder <i>Computer gegen Computer</i> laufen lassen, oder wenn als Rechenzeit ein großer Wert eingestellt ist, oder wenn die Einstellung <i>Vorausberechnung</i> aktiviert ist, kann das Programm viel Prozessor-Leistung in Anspruch nehmen.\
 \
 Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Parameter entsprechend anders einstellen, oder dass Sie das Programm beenden, wenn Sie es nicht aktiv nutzen.
     </string>
@@ -196,7 +196,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="truncate_variations">Varianten abschneiden</string>
     <string name="heavy_cpu_usage">Starke Prozessor-Nutzung</string>
     <string name="background_processing">Verarbeitung im Hintergrund</string>
-    <string name="lot_cpu_power">DroidFish nutzt viel Prozessor-Rechenzeit</string>
+    <string name="lot_cpu_power">Pawncraft nutzt viel Prozessor-Rechenzeit</string>
     <string name="delete">Löschen</string>
     <string name="delete_game">Partie löschen?</string>
     <string name="delete_file">Datei löschen</string>

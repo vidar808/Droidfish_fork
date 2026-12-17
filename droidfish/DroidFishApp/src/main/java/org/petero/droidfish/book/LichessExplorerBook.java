@@ -22,6 +22,7 @@ import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.petero.droidfish.BuildConfig;
 import org.petero.droidfish.book.DroidBook.BookEntry;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Position;
@@ -316,7 +317,7 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
             conn.setConnectTimeout(Math.min(left, CONNECT_TIMEOUT_MS));
             conn.setReadTimeout(Math.min(left, READ_TIMEOUT_MS));
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "DroidFish/1.90");
+            conn.setRequestProperty("User-Agent", "Pawncraft/" + BuildConfig.VERSION_NAME);
             if (!apiToken.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + apiToken);
             }

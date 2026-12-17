@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>CPU Gebruik</b>\
 \
-Als DroidFish op de achtergrond aan staat en de <i>Spelmodus</i> staat op <i>Analyse</i> of op <i>Computer vs Computer</i>, of als de <i>denktijd</i> op een hoge waarde staat, of als <i>Peinzen</i> aan staat, kan het programma zeer veel CPU capaciteit gebruiken.\
+Als Pawncraft op de achtergrond aan staat en de <i>Spelmodus</i> staat op <i>Analyse</i> of op <i>Computer vs Computer</i>, of als de <i>denktijd</i> op een hoge waarde staat, of als <i>Peinzen</i> aan staat, kan het programma zeer veel CPU capaciteit gebruiken.\
 \
-Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wijzigen teneinde batterijgebruik te besparen, of om <i>DroidFish</i> daadwerkelijk af te sluiten (gebruik hiervoor de return toets op uw telefoon).
+Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wijzigen teneinde batterijgebruik te besparen, of om <i>Pawncraft</i> daadwerkelijk af te sluiten (gebruik hiervoor de return toets op uw telefoon).
     </string>
     <string name="offer_draw">Remise aanbieden</string>
     <string name="queen">Dame</string>
@@ -196,7 +196,7 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
     <string name="truncate_variations">Truncate variations</string>
     <string name="heavy_cpu_usage">Zwaar CPU gebruik</string>
     <string name="background_processing">Achtergrond verwerking</string>
-    <string name="lot_cpu_power">DroidFish heeft een hoog CPU gebruik</string>
+    <string name="lot_cpu_power">Pawncraft heeft een hoog CPU gebruik</string>
     <string name="delete">Verwijder</string>
     <string name="delete_game">Partij verwijderen?</string>
     <string name="delete_file">Verwijder bestand</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Utilización de la CPU</b>\
 \
-Si deja a DroidFish analizando en segundo plano, y el <i>Modo Partida</i> está ajustado en <i>Análisis</i> o <i>Computadora vs Computadora</i>, o si <i>Tiempo de Cálculo</i> está ajustado a mucho tiempo, o si <i>Pensar siempre</i> está activado, DroidFish puede utilizar mucha potencia del procesador (CPU).\
+Si deja a Pawncraft analizando en segundo plano, y el <i>Modo Partida</i> está ajustado en <i>Análisis</i> o <i>Computadora vs Computadora</i>, o si <i>Tiempo de Cálculo</i> está ajustado a mucho tiempo, o si <i>Pensar siempre</i> está activado, Pawncraft puede utilizar mucha potencia del procesador (CPU).\
 \
-Si está usted utilizando la batería, se recomienda que cambie los ajustes para ahorrar batería, o que salga de <i>DroidFish</i> utilizando el botón de retroceso cuando o esté haciendo uso del programa.
+Si está usted utilizando la batería, se recomienda que cambie los ajustes para ahorrar batería, o que salga de <i>Pawncraft</i> utilizando el botón de retroceso cuando o esté haciendo uso del programa.
     </string>
     <string name="offer_draw">Ofrecer Tablas</string>
     <string name="queen">Dama</string>
@@ -196,7 +196,7 @@ Si está usted utilizando la batería, se recomienda que cambie los ajustes para
     <string name="truncate_variations">Acotar variantes</string>
     <string name="heavy_cpu_usage">Procesador/CPU muy cargado</string>
     <string name="background_processing">Proceso en segundo plano</string>
-    <string name="lot_cpu_power">DroidFish está utilizando mucha potencia del procesador/CPU</string>
+    <string name="lot_cpu_power">Pawncraft está utilizando mucha potencia del procesador/CPU</string>
     <string name="delete">Borrar</string>
     <string name="delete_game">Borrar partida?</string>
     <string name="delete_file">Borrar archivo</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Использование процессора (CPU)</b>\
 \
-Если DroidFish работает в бэкграунде и <i>Режим игры</i> установлен на <i>Анализ</i> или <i>Компьютер против компьютера</i>, или <i>Время на раздумье</i> установлено на большое значение, или активировано <i>Размышление</i>, то DroidFish может использовать процессор (CPU).\
+Если Pawncraft работает в бэкграунде и <i>Режим игры</i> установлен на <i>Анализ</i> или <i>Компьютер против компьютера</i>, или <i>Время на раздумье</i> установлено на большое значение, или активировано <i>Размышление</i>, то Pawncraft может использовать процессор (CPU).\
 \
-Если телефон работает от батареи, рекомендуется использовать энергосберегающие установки или полностью закрыть DroidFish с помощью клавиши <i>Назад</i>, если программа не используется.
+Если телефон работает от батареи, рекомендуется использовать энергосберегающие установки или полностью закрыть Pawncraft с помощью клавиши <i>Назад</i>, если программа не используется.
     </string>
     <string name="offer_draw">Предложение ничьей</string>
     <string name="queen">Ферзь</string>
@@ -196,7 +196,7 @@
     <string name="truncate_variations">Обрезать варианты</string>
     <string name="heavy_cpu_usage">Повышенное использование процессора (CPU)</string>
     <string name="background_processing">Обработка в бэкграунде</string>
-    <string name="lot_cpu_power">DroidFish потребляет много энергии от процессора (CPU)</string>
+    <string name="lot_cpu_power">Pawncraft потребляет много энергии от процессора (CPU)</string>
     <string name="delete">Удалить</string>
     <string name="delete_game">Удалить игру?</string>
     <string name="delete_file">Удалить файл</string>

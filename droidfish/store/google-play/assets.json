@@ -1,0 +1,25 @@
+{
+  "assets": [
+    {
+      "filename": "Pawncraft-app-icon-512.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA",
+      "bytes": 13594,
+      "sha256": "7751f11990460e091814f5f869b0e172459c4bb19a27aa36c0230a1ec2fdd3bc",
+      "colour_space": "sRGB"
+    },
+    {
+      "filename": "Pawncraft-feature-1024x500.png",
+      "width": 1024,
+      "height": 500,
+      "mode": "RGB",
+      "bytes": 801364,
+      "sha256": "616b2f6f74d7f44c1cfb86cf2ca67311320fa457556313f2e0a3b6fa5998694e",
+      "colour_space": "sRGB"
+    }
+  ],
+  "feature_artwork": "Built-in image_gen; green/ivory/gold Pawncraft chess scene",
+  "icon_artwork": "Existing Pawncraft app icon; lossless opaque RGBA export",
+  "export": "Java ImageIO: exact-size PNG exports; originals preserved"
+}

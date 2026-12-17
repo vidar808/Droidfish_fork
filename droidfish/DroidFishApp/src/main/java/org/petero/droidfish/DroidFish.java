@@ -2663,7 +2663,7 @@ public class DroidFish extends AppCompatActivity
             case COPY_GAME: {
                 String pgn = ctrl.getPGN();
                 ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                clipboard.setPrimaryClip(new ClipData("DroidFish game",
+                clipboard.setPrimaryClip(new ClipData("Pawncraft game",
                         new String[]{ "application/x-chess-pgn", ClipDescription.MIMETYPE_TEXT_PLAIN },
                         new ClipData.Item(pgn)));
                 break;
@@ -2988,7 +2988,7 @@ public class DroidFish extends AppCompatActivity
         }
         String title = getString(R.string.app_name);
         try {
-            PackageInfo pi = getPackageManager().getPackageInfo("org.petero.droidfish", 0);
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             title += " " + pi.versionName;
         } catch (NameNotFoundException ignore) {
         }
@@ -3579,7 +3579,7 @@ public class DroidFish extends AppCompatActivity
                 }
                 sb.append(thinkingStr2);
                 ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                ClipData cd = new ClipData("DroidFish analysis",
+                ClipData cd = new ClipData("Pawncraft analysis",
                                            new String[]{ ClipDescription.MIMETYPE_TEXT_PLAIN },
                                            new ClipData.Item(sb.toString()));
                 clipboard.setPrimaryClip(cd);

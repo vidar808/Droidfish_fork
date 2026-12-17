@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>CPU kullanımı</b>\
 \
-Eğer DroidFish\'i arkaplanda çalıştırır ve <i>Oyun Modu</i>\'nu <i>Analiz</i> veya <i>Bilgisayara karşı bilgisayar</i> ayarlarsanız ya da; <i>Düşünme Süresi</i> çok uzun olursa ya da; <i>düşünme</i> açık bırakılırsa DroidFish çok fazla CPU kullanabilir.\
+Eğer Pawncraft\'i arkaplanda çalıştırır ve <i>Oyun Modu</i>\'nu <i>Analiz</i> veya <i>Bilgisayara karşı bilgisayar</i> ayarlarsanız ya da; <i>Düşünme Süresi</i> çok uzun olursa ya da; <i>düşünme</i> açık bırakılırsa Pawncraft çok fazla CPU kullanabilir.\
 \
-Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları değiştirmenizi veya programı etkin bir şekilde kullanmadığınızda geri düğmesini kullanarak DroidFish\'den çıkmanızı öneririz.
+Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları değiştirmenizi veya programı etkin bir şekilde kullanmadığınızda geri düğmesini kullanarak Pawncraft\'den çıkmanızı öneririz.
     </string>
     <string name="offer_draw">Beraberlik Öner</string>
     <string name="queen">Vezir</string>
@@ -196,7 +196,7 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
     <string name="truncate_variations">Varyasyonları gizle</string>
     <string name="heavy_cpu_usage">Yüksek işlemci kullanımı</string>
     <string name="background_processing">Arkaplan işlemesi</string>
-    <string name="lot_cpu_power">DroidFish yüksek işlemci kullanıyor</string>
+    <string name="lot_cpu_power">Pawncraft yüksek işlemci kullanıyor</string>
     <string name="delete">Sil</string>
     <string name="delete_game">Oyun silinsin mi?</string>
     <string name="delete_file">Dosyayı sil</string>
