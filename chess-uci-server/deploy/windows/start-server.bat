@@ -30,23 +30,6 @@ if not exist "%~dp0config.json" (
     exit /b 1
 )
 
-REM ── Check if already running ──────────────────────────────────
-
-set "PID_FILE=%~dp0chess-uci-server.pid"
-if exist "%PID_FILE%" (
-    set /p OLD_PID=<"%PID_FILE%"
-    tasklist /FI "PID eq !OLD_PID!" 2>nul | find "!OLD_PID!" >nul 2>&1
-    if !errorlevel! equ 0 (
-        echo   Server is already running ^(PID !OLD_PID!^).
-        echo   Use stop-server.bat to stop it first.
-        pause
-        exit /b 1
-    ) else (
-        echo   Removing stale PID file...
-        del /q "%PID_FILE%" >nul 2>&1
-    )
-)
-
 REM ── Start ──────────────────────────────────────────────────────
 
 echo   Starting server...

@@ -616,12 +616,12 @@ def is_process_alive(pid):
             return True  # Process exists but we can't signal it
 
 
-def stop_server(pid_path):
+def stop_server(pid_path, missing_ok=False):
     """Stop only the process lifetime recorded by this server."""
     record = read_pid_record(pid_path)
     if record is None:
         print(f"No valid PID file found at {pid_path}")
-        return False
+        return missing_ok and not os.path.lexists(pid_path)
     pid, expected = record["pid"], record.get("identity")
 
     def remove_record():
@@ -632,7 +632,7 @@ def stop_server(pid_path):
     if (actual is None and not is_process_alive(pid)) or (expected and actual and expected != actual):
         print(f"Process {pid} no longer matches the server PID file")
         remove_record()
-        return False
+        return missing_ok and not os.path.lexists(pid_path)
     if pid == os.getpid() or not expected or actual != expected:
         print(f"Cannot verify server identity for PID {pid}; no signal sent")
         return False
@@ -3817,6 +3817,7 @@ if __name__ == "__main__":
         print("Options:")
         print("  --setup             Interactive setup wizard")
         print("  --stop              Stop a running server (via PID file)")
+        print("  --stop-if-running   Stop a verified server, or succeed if absent")
         print("  --add-engine PATH   Add an engine to config.json")
         print("    --name NAME       Custom engine name (with --add-engine)")
         print("    --port PORT       Custom port number (with --add-engine)")
@@ -3834,7 +3835,7 @@ if __name__ == "__main__":
         run_add_engine(sys.argv)
         sys.exit(0)
 
-    if "--stop" in sys.argv:
+    if "--stop" in sys.argv or "--stop-if-running" in sys.argv:
         # Load config just to get pid_file path
         try:
             with open("config.json") as f:
@@ -3842,7 +3843,7 @@ if __name__ == "__main__":
         except (FileNotFoundError, json.JSONDecodeError):
             _cfg = {}
         pid_path = _cfg.get("pid_file", "chess-uci-server.pid")
-        success = stop_server(pid_path)
+        success = stop_server(pid_path, missing_ok="--stop-if-running" in sys.argv)
         sys.exit(0 if success else 1)
 
     # Normal server startup: load config

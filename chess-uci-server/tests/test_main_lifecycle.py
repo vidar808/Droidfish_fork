@@ -107,3 +107,13 @@ def test_stop_cli_signals_verified_daemon(tmp_path):
         if process.poll() is None:
             process.kill()
         process.wait(timeout=5)
+
+
+def test_stop_if_running_succeeds_when_absent_and_refuses_live_legacy_pid(tmp_path):
+    command = [sys.executable, str(SCRIPT), "--stop-if-running"]
+    assert subprocess.run(command, cwd=tmp_path, timeout=5).returncode == 0
+
+    path = tmp_path / "chess-uci-server.pid"
+    path.write_text(str(os.getpid()))
+    assert subprocess.run(command, cwd=tmp_path, timeout=5).returncode == 1
+    assert path.read_text() == str(os.getpid())

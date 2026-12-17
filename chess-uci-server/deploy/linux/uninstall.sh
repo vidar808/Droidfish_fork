@@ -29,24 +29,9 @@ echo ""
 
 # ── Step 1: Stop the server ─────────────────────────────────────
 
-PID_FILE="$SCRIPT_DIR/chess-uci-server.pid"
-if [ -f "$PID_FILE" ]; then
-    OLD_PID=$(cat "$PID_FILE" 2>/dev/null)
-    if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-        echo "  [1/5] Stopping server (PID $OLD_PID)..."
-        python3 "$SCRIPT_DIR/chess.py" --stop 2>/dev/null || kill "$OLD_PID" 2>/dev/null || true
-        sleep 1
-        # Force kill if still alive
-        if kill -0 "$OLD_PID" 2>/dev/null; then
-            kill -9 "$OLD_PID" 2>/dev/null || true
-        fi
-        echo "         Server stopped."
-    else
-        echo "  [1/5] Server not running (stale PID file)."
-        rm -f "$PID_FILE"
-    fi
-else
-    echo "  [1/5] Server not running ........... OK"
+if ! (cd "$SCRIPT_DIR" && python3 chess.py --stop-if-running); then
+    echo "  Could not verify shutdown. Stop the server using its supervisor and rerun uninstall."
+    exit 1
 fi
 
 # ── Step 2: Remove systemd service ──────────────────────────────
