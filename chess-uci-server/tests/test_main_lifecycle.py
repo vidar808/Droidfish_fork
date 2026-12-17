@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import shutil
 import socket
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "chess.py"
 
 
-def launch(tmp_path, own_pid=False, existing_pid=None):
+def launch(tmp_path, own_pid=False, existing_pid=None, wrapper=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -34,9 +35,15 @@ def launch(tmp_path, own_pid=False, existing_pid=None):
     if own_pid:
         code += f"pathlib.Path({str(pid_path)!r}).write_text(str(os.getpid())); "
     code += f"runpy.run_path({str(SCRIPT)!r}, run_name='__main__')"
+    command = [sys.executable, "-c", code]
+    if wrapper:
+        shutil.copyfile(SCRIPT, tmp_path / "chess.py")
+        shutil.copyfile(SCRIPT.parent / "deploy/linux/start-server.sh",
+                        tmp_path / "start-server.sh")
+        command = ["bash", "start-server.sh"]
     log_path = tmp_path / "console.log"
     with log_path.open("wb") as log:
-        process = subprocess.Popen([sys.executable, "-c", code], cwd=tmp_path,
+        process = subprocess.Popen(command, cwd=tmp_path,
                                    stdout=log, stderr=subprocess.STDOUT)
     return process, port, pid_path, log_path
 
@@ -86,7 +93,7 @@ def test_other_live_pid_is_refused_without_removing_its_file(tmp_path):
 
 @pytest.mark.skipif(os.name != "posix", reason="Real Unix --stop acceptance")
 def test_stop_cli_signals_verified_daemon(tmp_path):
-    process, port, pid_path, log = launch(tmp_path)
+    process, port, pid_path, log = launch(tmp_path, wrapper=True)
     try:
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
@@ -98,6 +105,11 @@ def test_stop_cli_signals_verified_daemon(tmp_path):
                 time.sleep(.05)
         else:
             pytest.fail("server never listened: " + log.read_text())
+        original = pid_path.read_bytes()
+        duplicate = subprocess.run(["bash", "start-server.sh"], cwd=tmp_path,
+                                   capture_output=True, timeout=10)
+        assert duplicate.returncode == 1
+        assert pid_path.read_bytes() == original
         result = subprocess.run([sys.executable, str(SCRIPT), "--stop"],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=12)
         assert result.returncode == 0, result.stdout + result.stderr
