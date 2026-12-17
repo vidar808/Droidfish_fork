@@ -29,8 +29,8 @@ Scan the QR code from DroidFish: **Network Engines > Scan QR** — done.
 - Engines in the `engines/` folder are auto-discovered (no config editing)
 - All engines multiplexed on a single port (9998)
 - mDNS advertises the server on your local network
-- UPnP maps the port through your router (no port forwarding needed)
-- Any connecting client is auto-trusted (no IP whitelisting needed)
+- Only devices on your own network (or your Tailscale network) can connect
+- The installer creates an access token, which the QR code passes to the app
 - QR code displayed for instant mobile pairing
 
 ## Features
@@ -38,7 +38,7 @@ Scan the QR code from DroidFish: **Network Engines > Scan QR** — done.
 - **Auto-discovery** — drop engines in a folder, they're found automatically
 - **Single-port mode** — all engines on one port, no multi-port setup
 - **mDNS discovery** — clients find the server automatically on LAN
-- **UPnP port mapping** — router configured automatically
+- **UPnP port mapping** — optional direct internet access; needs a token or PSK
 - **QR code pairing** — scan to connect from DroidFish
 - **Connection files** — `.chessuci` files for zero-config client setup
 - **Relay server** — NAT traversal for remote access without port forwarding

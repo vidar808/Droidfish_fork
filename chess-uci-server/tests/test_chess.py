@@ -2286,7 +2286,7 @@ class TestNewConfigKeys:
         """New UPnP config keys should have defaults."""
         errors = chess.validate_config(minimal_config)
         assert errors == []
-        assert minimal_config.get("enable_upnp") is True
+        assert minimal_config.get("enable_upnp") is False
         assert minimal_config.get("upnp_lease_duration") == 3600
 
     def test_relay_defaults_applied(self, minimal_config):
@@ -3074,7 +3074,7 @@ for line in sys.stdin:
         print("id name Fake"); print("uciok", flush=True)
     elif c == "isready":
         print("readyok", flush=True)
-    elif c == "pid":
+    elif c == "register pid":
         print("info string pid %d" % os.getpid(), flush=True)
     elif c.startswith("go"):
         print("info depth 1 score cp 20 pv e2e4", flush=True)
@@ -3082,7 +3082,7 @@ for line in sys.stdin:
             print("bestmove e2e4", flush=True)
     elif c == "stop":
         threading.Timer(0.2, late_bestmove).start()
-    elif c in ("quit", "die"):
+    elif c in ("quit", "register die"):
         break
 '''
 
@@ -3165,7 +3165,7 @@ class _Client:
         return await self.read_until(lambda l: l == "uciok")
 
     async def pid(self):
-        await self.send("pid")
+        await self.send("register pid")
         lines = await self.read_until(lambda l: l.startswith("info string pid"))
         return int(lines[-1].split()[-1])
 
@@ -3371,7 +3371,7 @@ class TestEngineLifetime:
         try:
             c = await _Client.connect(port)
             await c.handshake()
-            await c.send("die")
+            await c.send("register die")
             assert await c.is_eof(timeout=3)
         finally:
             server.close()
@@ -3406,7 +3406,7 @@ class TestEngineLifetime:
             await asyncio.sleep(0.6)          # several heartbeats
             await c.send("isready")
             lines = await c.read_until(lambda l: l == "readyok")
-            await c.send("pid")               # marker: nothing extra queued
+            await c.send("register pid")               # marker: nothing extra queued
             lines += await c.read_until(lambda l: l.startswith("info string pid"))
             assert lines.count("readyok") == 1
             await c.close()
@@ -3837,9 +3837,11 @@ class TestMultiwordOptionOverrides:
         # The sentinel means the same thing at global level
         assert chess.apply_option_override(cmd, {}, {"Skill Level": "override"}) == cmd
 
-    def test_names_match_case_sensitively(self):
+    def test_names_match_ignoring_case(self):
+        """Engines ignore case, so "skill level" must not escape a fixed value."""
         cmd = "setoption name skill level value 1"
-        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == cmd
+        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == \
+            "setoption name skill level value 20"
 
     def test_button_option_passes_through(self):
         cmd = "setoption name Clear Hash"
@@ -3862,13 +3864,22 @@ import sys
 for line in sys.stdin:
     c = line.strip()
     if c == "uci":
-        print("id name Echo"); print("uciok", flush=True)
+        print("id name Echo")
+        print("option name Skill Level type spin default 20 min 0 max 20")
+        print("option name Move Overhead type spin default 10 min 0 max 5000")
+        print("option name Syzygy Path type string default <empty>")
+        print("option name Debug Log File type string default")
+        print("option name Clear Hash type button")
+        print("option name UCI Elo type spin default 1320 min 1320 max 3190")
+        print("uciok", flush=True)
     elif c.startswith("setoption"):
         print("info string got " + c, flush=True)
     elif c == "isready":
         print("readyok", flush=True)
     elif c == "quit":
         break
+    else:
+        print("info string other " + c, flush=True)
 '''
 
 
@@ -3896,6 +3907,11 @@ class TestClientHandlerAppliesOverrides:
                         "setoption name Move Overhead value 50",
                         "setoption name Syzygy Path value /client/tb",
                         "setoption name Clear Hash",
+                        "setoption name Debug Log File value /tmp/x",
+                        "setoption x Debug Log File value /tmp/x",
+                        "setoption name debug  log file value /tmp/x",
+                        "setoption name No Such Option value 1",
+                        "export_net /tmp/x",
                         "setoption name UCI Elo value 1500"):
                 await client.send(cmd)
             await client.send("isready")
@@ -3907,14 +3923,145 @@ class TestClientHandlerAppliesOverrides:
             await server_env.shutdown_all()
         got = [l[len("info string got "):] for l in lines
                if l.startswith("info string got ")]
+        assert not [l for l in lines if "/tmp/x" in l or "No Such" in l]
         assert got == [
-            "setoption name Skill Level value 20",       # startup
+            "setoption name Syzygy Path value /srv/tb",  # global, at startup
+            "setoption name Skill Level value 20",       # per-engine, at startup
             "setoption name Skill Level value 20",       # per-engine override
             "setoption name Move Overhead value 50",     # sentinel: client value
             "setoption name Syzygy Path value /srv/tb",  # global override
             "setoption name Clear Hash",                 # button
             "setoption name UCI Elo value 1500",         # no override
         ]
+
+
+class TestClientCommandFilter:
+    """A client may play and analyse, not reach the server's files."""
+
+    OPTIONS = {"hash": "spin", "clear hash": "button", "debug log file": "string",
+               "syzygypath": "string", "uci_opponent": "string", "ponder": "check"}
+
+    def _filter(self, command, engine_customs=None, global_customs=None):
+        return chess.filter_client_command(command, self.OPTIONS,
+                                           engine_customs or {}, global_customs or {})
+
+    @pytest.mark.parametrize("command", [
+        "uci", "isready", "ucinewgame", "stop", "ponderhit", "quit", "debug on",
+        "go wtime 300000 btime 300000", "go infinite",
+        "position startpos moves e2e4 e7e5",
+        "setoption name Hash value 64", "setoption name hash value 64",
+        "setoption name Clear Hash", "setoption name Ponder value true",
+        "setoption name UCI_Opponent value GM 2800 human Magnus",
+    ])
+    def test_play_and_analysis_commands_pass_unchanged(self, command):
+        assert self._filter(command) == command
+
+    @pytest.mark.parametrize("command", [
+        "setoption name Debug Log File value /home/user/.profile",
+        "setoption name debug log file value /home/user/.profile",
+        "setoption  name  Debug   Log\tFile  value /home/user/.profile",
+        "setoption x Debug Log File value /home/user/.profile",
+        "setoption NAME Debug Log File value /home/user/.profile",
+        "setoption name Debug Log File VALUE /home/user/.profile",
+        "setoption name Debug Log File",
+        "setoption name SyzygyPath value /etc",
+        "setoption name Undeclared value 1",
+        "setoption", "setoption name value 3",
+        "SetOption name Hash value 64",
+        "export_net /home/user/.profile", "bench", "speedtest", "!ls", "",
+        "isready\rsetoption name Debug Log File value /tmp/x",
+        "isready\x0bsetoption name Debug Log File value /tmp/x",
+    ])
+    def test_everything_else_is_dropped(self, command):
+        assert self._filter(command) is None
+
+    def test_server_owner_can_allow_or_fix_a_string_option(self):
+        command = "setoption name syzygypath value /client"
+        assert self._filter(command, {"SyzygyPath": "override"}) == command
+        assert self._filter(command, {}, {"SyzygyPath": "/srv/tb"}) == \
+            "setoption name syzygypath value /srv/tb"
+
+    @pytest.mark.parametrize("line, expected", [
+        ("option name Hash type spin default 16 min 1 max 1024", ("Hash", "spin")),
+        ("option name Debug Log File type string default", ("Debug Log File", "string")),
+        ("option name Clear Hash type button", ("Clear Hash", "button")),
+        ("option name Broken type", None), ("option name type spin", None),
+        ("id name Stockfish", None), ("uciok", None), ("", None),
+    ])
+    def test_option_declarations(self, line, expected):
+        assert chess.parse_option_declaration(line) == expected
+
+
+class TestUpnpNeedsAuthentication:
+    @pytest.mark.parametrize("settings, allowed", [
+        ({"enable_upnp": True, "auth_method": "none"}, False),
+        ({"enable_upnp": True, "auth_method": "none", "auth_token": "t"}, False),
+        ({"enable_upnp": True, "auth_method": "token", "auth_token": ""}, False),
+        ({"enable_upnp": True, "auth_method": "token", "auth_token": "t"}, True),
+        ({"enable_upnp": True, "auth_method": "psk", "psk_key": "k"}, True),
+        ({"enable_upnp": False, "auth_method": "token", "auth_token": "t"}, False),
+        ({"auth_token": "t"}, False),
+    ])
+    def test_rule(self, settings, allowed):
+        assert chess.upnp_allowed(settings) is allowed
+
+    def test_pairing_opens_no_port_without_credentials(self, monkeypatch):
+        cfg = _minimal_config()
+        cfg.update(enable_upnp=True, auth_token="", enable_single_port=True)
+        mapping = AsyncMock(return_value=("203.0.113.5", 9998))
+        monkeypatch.setattr(chess, "try_upnp_mapping", mapping)
+        assert asyncio.run(chess._resolve_endpoints(cfg)) == (None, None)
+        mapping.assert_not_called()
+        cfg["auth_token"] = "secret"
+        assert asyncio.run(chess._resolve_endpoints(cfg))[0] == {
+            "_server": ("203.0.113.5", 9998)}
+
+
+class TestSetupWizard:
+    @pytest.fixture
+    def wizard(self, tmp_path, monkeypatch):
+        engines = tmp_path / "engines"
+        engines.mkdir()
+        for name in ("Stockfish", "Rodent"):
+            (engines / name).write_text("#!/bin/sh\n")
+            (engines / name).chmod(0o755)
+        monkeypatch.chdir(tmp_path)
+        # Never touch the machine's real firewall.
+        monkeypatch.setattr(chess.subprocess, "run",
+                            MagicMock(return_value=MagicMock(returncode=1, stderr="")))
+        monkeypatch.setattr(chess, "generate_tls_certs",
+                            lambda cert_dir="./certs": ("/c.crt", "/c.key", "AA:BB"))
+
+        def run(engines="", connectivity="", tls="", auth=""):
+            answers = iter(["127.0.0.1", "", "", engines, connectivity, tls, auth])
+            monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+            chess.run_setup_wizard()
+            return json.loads((tmp_path / "config.json").read_text())
+        return run
+
+    def test_lan_only_opens_nothing_to_the_internet(self, wizard):
+        cfg = wizard()
+        assert cfg["enable_upnp"] is False
+        assert cfg["enable_trusted_sources"] is True
+        assert cfg["enable_tls"] is True and cfg["auth_token"]
+
+    def test_internet_access_replaces_the_address_list_with_tls_and_token(self, wizard):
+        cfg = wizard(connectivity="2", tls="n", auth="3")  # declined both
+        assert cfg["enable_tls"] is True and cfg["tls_cert_path"] == "/c.crt"
+        assert chess.auth_credentials(cfg)
+        assert cfg["enable_trusted_sources"] is False and cfg["enable_upnp"] is True
+
+    def test_internet_access_without_a_certificate_stays_lan_only(self, wizard, monkeypatch):
+        def fail(cert_dir="./certs"):
+            raise FileNotFoundError("openssl")
+        monkeypatch.setattr(chess, "generate_tls_certs", fail)
+        cfg = wizard(connectivity="2")
+        assert cfg["enable_trusted_sources"] is True and cfg["enable_upnp"] is False
+
+    def test_only_selected_engines_are_served(self, wizard):
+        cfg = wizard(engines="stockfish")
+        assert list(cfg["engines"]) == ["Stockfish"]
+        assert cfg["engine_directory"] == ""
 
 
 # ===========================================================================

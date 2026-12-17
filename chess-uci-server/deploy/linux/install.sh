@@ -109,6 +109,7 @@ fi
 if [ ! -f "$SCRIPT_DIR/config.json" ]; then
     python3 - "$SCRIPT_DIR" "${SYSTEM_SF:-}" <<'PYTHON'
 import json
+import os
 from pathlib import Path
 import runpy
 import secrets
@@ -117,7 +118,9 @@ import sys
 root = Path(sys.argv[1])
 with (root / "example_config.json").open() as template:
     config = json.load(template)
-if sys.argv[2] and not any((root / "engines").glob("*")):
+# The folder ships with a README, so look for executables.
+if sys.argv[2] and not any(p.is_file() and os.access(p, os.X_OK)
+                           for p in (root / "engines").glob("*")):
     config["engines"] = {"Stockfish": {"path": sys.argv[2], "port": 9998}}
 if not config.get("auth_token"):
     config["auth_token"] = secrets.token_hex(16)
@@ -145,11 +148,32 @@ except: print(9998)
 echo ""
 echo "  [5/5] Connectivity"
 echo "  How will clients connect?"
-echo "    1) LAN only     - mDNS + UPnP auto-discovery (default)"
-echo "    2) Open firewall - Auto-opens port $BASE_PORT for external access"
+echo "    1) LAN only     - mDNS auto-discovery, private addresses only (default)"
+echo "    2) Internet     - Opens port $BASE_PORT here and on the router; uses TLS and a token"
 echo "    3) Relay mode    - No port forwarding needed"
 read -p "  Select [1]: " conn_choice
 conn_choice=${conn_choice:-1}
+
+if [ "$conn_choice" = "2" ] && ! python3 - "$SCRIPT_DIR" <<'PYTHON'
+import json
+from pathlib import Path
+import runpy
+import sys
+
+root = Path(sys.argv[1])
+path = root / "config.json"
+server = runpy.run_path(str(root / "chess.py"))
+config = json.loads(path.read_text())
+try:
+    server["allow_internet_clients"](config, str(root / "certs"))
+except Exception as error:
+    raise SystemExit(f"  ERROR: could not create a TLS certificate: {error}")
+server["write_private_json"](config, path)
+PYTHON
+then
+    echo "  Keeping LAN-only access. Install openssl and run install.sh again."
+    conn_choice=1
+fi
 
 if [ "$conn_choice" = "2" ]; then
     # Open firewall port
@@ -246,6 +270,9 @@ ExecStart=$(which python3) $SCRIPT_DIR/chess.py
 ExecStop=$(which python3) $SCRIPT_DIR/chess.py --stop
 Restart=on-failure
 RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

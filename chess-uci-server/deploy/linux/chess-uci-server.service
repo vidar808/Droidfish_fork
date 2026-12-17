@@ -11,6 +11,10 @@ ExecStart=/usr/bin/python3 /opt/chess-uci-server/chess.py
 ExecStop=/usr/bin/python3 /opt/chess-uci-server/chess.py --stop
 Restart=on-failure
 RestartSec=5
+# An engine bug or option must not reach the rest of the system.
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
 StandardOutput=journal
 StandardError=journal
 

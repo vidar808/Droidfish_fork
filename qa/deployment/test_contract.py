@@ -1,9 +1,12 @@
 """Deployment contracts that can run without a Docker daemon or installed service."""
 import configparser
+import ipaddress
 import json
+import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -51,6 +54,57 @@ def test_deployed_sources_match_canonical_server():
     for name in ("chess.py", "relay_server.py", "requirements.txt"):
         assert (LINUX / name).read_bytes() == (SERVER / name).read_bytes(), name
     assert (SERVER / "deploy/windows/chess.py").read_bytes() == (SERVER / "chess.py").read_bytes()
+
+
+def test_example_configs_are_safe_and_identical():
+    """Users copy these files, so they must not expose the server."""
+    def load(path):
+        config = json.loads(path.read_text())
+        config.pop("_comment")
+        return config
+    root = load(SERVER / "example_config.json")
+    assert load(LINUX / "example_config.json") == root
+    assert load(SERVER / "deploy/windows/example_config.json") == root
+    assert root["enable_upnp"] is False
+    assert root["enable_auto_trust"] is False
+    assert root["enable_trusted_sources"] is True
+    private = [ipaddress.ip_network(s) for s in root["trusted_subnets"]]
+    assert private and all(net.is_private for net in private)
+
+
+def run_linux_installer(tmp_path, answers):
+    """Run the real install.sh with sudo, pip and a system Stockfish stubbed."""
+    install = tmp_path / "server"
+    shutil.copytree(LINUX, install)  # follows the chess.py symlink
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name in ("sudo", "pip3", "ufw", "stockfish"):
+        (stubs / name).write_text("#!/bin/sh\nexit 0\n")
+        (stubs / name).chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(install / "install.sh")], input=answers, text=True,
+        capture_output=True, timeout=60,
+        env=dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads((install / "config.json").read_text()), str(stubs / "stockfish")
+
+
+def test_installer_default_is_private_and_serves_the_system_engine(tmp_path):
+    config, stockfish = run_linux_installer(tmp_path, "1\nn\nn\n")
+    assert config["engines"] == {"Stockfish": {"path": stockfish, "port": 9998}}
+    assert config["auth_method"] == "token" and len(config["auth_token"]) >= 32
+    assert config["enable_trusted_sources"] is True
+    assert config["enable_upnp"] is False
+
+
+def test_installer_internet_option_requires_tls_and_token(tmp_path):
+    config, _ = run_linux_installer(tmp_path, "2\nn\nn\n")
+    assert config["enable_tls"] is True
+    assert Path(config["tls_cert_path"]).is_file() and Path(config["tls_key_path"]).is_file()
+    assert Path(config["tls_key_path"]).stat().st_mode & 0o077 == 0
+    assert config["auth_method"] == "token" and config["auth_token"]
+    assert config["enable_trusted_sources"] is False
+    assert config["enable_upnp"] is True
 
 
 def test_service_start_stop_and_working_directory_agree():

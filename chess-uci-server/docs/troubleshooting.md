@@ -25,6 +25,10 @@ The server auto-discovers engines in the `engine_directory` (default: `deploy/<p
 - Docker containers need `network_mode: host` for mDNS to work
 - Alternative: use QR code pairing (`--pair`) which doesn't rely on mDNS for discovery
 
+### The engine ignores an option set in the app
+
+The server drops options that name files on the server, such as `SyzygyPath` and `Debug Log File`, and logs "Ignored command". Set them in `custom_variables` instead: see [Options clients may set](configuration.md#options-clients-may-set).
+
 ### UPnP port mapping failed
 
 - Not all routers support UPnP or have it enabled
@@ -39,7 +43,7 @@ The server auto-discovers engines in the `engine_directory` (default: `deploy/<p
 
 The automated deployment handles LAN connections. For remote access:
 
-1. **UPnP** (automatic if router supports it) — check server logs for "UPnP: Mapped" message
+1. **UPnP** — choose *Internet* in the installer or `--setup`, which turns on TLS, a token and `enable_upnp`. Check server logs for a "UPnP: Mapped" message. UPnP is refused if no token or PSK is set
 2. **Relay server** — set `relay_server_url` and `relay_server_port` in config, deploy `relay_server.py` on a VPS
 3. **Manual port forwarding** — forward port 9998 TCP on your router to the server's LAN IP
 

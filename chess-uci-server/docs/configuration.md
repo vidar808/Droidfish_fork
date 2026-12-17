@@ -32,7 +32,7 @@ To tighten security for production use, see [Advanced: Security](#security) belo
 | `host` | string | **required** | Bind address. Use `"0.0.0.0"` for all interfaces. |
 | `base_port` | int | `9998` | Preferred port for single-port mode. If in use, the server automatically selects the next available port. |
 | `max_connections` | int | **required** | Maximum concurrent client connections. |
-| `enable_upnp` | bool | `true` | Automatically map port on the router via UPnP. |
+| `enable_upnp` | bool | `false` | Ask the router for a public port via UPnP. Ignored unless a token or PSK is configured. Turn on TLS too. |
 | `upnp_lease_duration` | int | `3600` | UPnP lease renewal interval (seconds). |
 
 ### Engines
@@ -41,7 +41,7 @@ To tighten security for production use, see [Advanced: Security](#security) belo
 |-----|------|---------|-------------|
 | `engines` | object | `{}` | Explicit engine definitions (see below). Can be empty if using `engine_directory`. |
 | `engine_directory` | string | `""` | Directory to scan for engine executables. All executables found are added automatically. |
-| `custom_variables` | object | `{}` | UCI options sent to all engines (e.g., `{"Hash": "256"}`). |
+| `custom_variables` | object | `{}` | UCI options set on every engine that has them (e.g., `{"Hash": "256"}`). See [Options clients may set](#options-clients-may-set). |
 | `enable_single_port` | bool | `false` | Multiplex all engines on one port. |
 | `default_engine` | string | `""` | Default engine in single-port mode (first engine if empty). |
 
@@ -71,6 +71,15 @@ Each engine is a key-value pair in `engines`. Only needed if you want explicit c
 - **Auto-discovery** (`engine_directory`): The server scans the directory for executable files and assigns sequential ports. Engine names come from filenames (without extension). Best for quick deployment.
 - **Manual** (`engines`): You specify exact paths, ports, and per-engine options. Best when you need specific port assignments or custom UCI options per engine.
 - **Both**: You can use both. Auto-discovered engines are added alongside manually configured ones (without overriding them).
+
+#### Options clients may set
+
+Clients can send only standard UCI commands, and can set only options the engine declares. Text options such as Stockfish's `Debug Log File`, `SyzygyPath` and `EvalFile` name files on the server, so client values for them are ignored.
+
+`custom_variables` (global or per engine; names ignore case) changes what a client can do with an option:
+
+- A fixed value, such as `"SyzygyPath": "/srv/tablebases"`, is sent to the engine and replaces whatever the client sends.
+- `"override"` lets the client's value through, including for text options. Use it for a file option only if you trust every client with your files.
 
 ### Discovery & Connectivity
 
@@ -227,6 +236,8 @@ This is what the install scripts generate. No manual engine paths needed — eng
 
 ### Secure Remote Access
 
+TLS and the token protect this server instead of an address list, which would refuse clients outside your network. Option 2 of the setup wizard or installer creates this setup.
+
 ```json
 {
   "host": "0.0.0.0",
@@ -241,15 +252,17 @@ This is what the install scripts generate. No manual engine paths needed — eng
   "auth_method": "token",
   "auth_token": "your-secret-token",
   "enable_auto_trust": false,
-  "enable_trusted_sources": true,
-  "trusted_sources": ["127.0.0.1"],
-  "trusted_subnets": ["192.168.1.0/24"],
+  "enable_trusted_sources": false,
+  "trusted_sources": [],
+  "trusted_subnets": [],
   "engine_directory": "deploy/linux/engines",
   "engines": {}
 }
 ```
 
 ### Relay Server (Access From Anywhere)
+
+An empty `server_secret` is generated and saved at the first start. If you set your own, use at least 32 characters.
 
 ```json
 {
@@ -258,10 +271,10 @@ This is what the install scripts generate. No manual engine paths needed — eng
   "max_connections": 10,
   "enable_single_port": true,
   "enable_mdns": true,
-  "enable_upnp": true,
+  "enable_upnp": false,
   "relay_server_url": "relay.example.com",
   "relay_server_port": 19000,
-  "server_secret": "a-random-secret-string",
+  "server_secret": "",
   "auth_method": "token",
   "auth_token": "your-secret-token",
   "engine_directory": "deploy/linux/engines",
@@ -279,9 +292,9 @@ This is what the install scripts generate. No manual engine paths needed — eng
   "max_connections": 10,
   "enable_single_port": false,
   "enable_mdns": true,
-  "enable_upnp": true,
-  "enable_auto_trust": true,
-  "enable_trusted_sources": false,
+  "enable_upnp": false,
+  "enable_auto_trust": false,
+  "enable_trusted_sources": true,
   "auth_method": "none",
   "engines": {
     "Stockfish": {
@@ -294,7 +307,7 @@ This is what the install scripts generate. No manual engine paths needed — eng
       "port": 9999
     }
   },
-  "trusted_sources": [],
-  "trusted_subnets": []
+  "trusted_sources": ["127.0.0.1"],
+  "trusted_subnets": ["192.168.1.0/24"]
 }
 ```

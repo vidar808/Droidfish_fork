@@ -97,13 +97,19 @@ if not defined BASE_PORT set BASE_PORT=9998
 echo.
 echo   [4/4] Connectivity
 echo   How will clients connect?
-echo     1^) LAN only     - mDNS + UPnP auto-discovery ^(default^)
-echo     2^) Open firewall - Auto-opens port %BASE_PORT% for external access
+echo     1^) LAN only     - mDNS auto-discovery, private addresses only ^(default^)
+echo     2^) Internet     - Opens port %BASE_PORT% here and on the router; uses TLS and a token
 echo     3^) Relay mode    - No port forwarding needed
 set /p CONN_CHOICE="  Select [1]: "
 if not defined CONN_CHOICE set CONN_CHOICE=1
 
 if "!CONN_CHOICE!"=="2" (
+    python -c "import json, pathlib, runpy, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); server=runpy.run_path(str(root/'chess.py')); server['allow_internet_clients'](cfg, str(root/'certs')); server['write_private_json'](cfg, path)" "%~dp0."
+    if errorlevel 1 (
+        echo   ERROR: could not create a TLS certificate. Install OpenSSL and run install.bat again.
+        echo   Keeping LAN-only access.
+        goto :conn_lan
+    )
     echo   Opening port %BASE_PORT% in Windows Firewall...
     netsh advfirewall firewall add rule name="Chess UCI Server" dir=in action=allow protocol=TCP localport=%BASE_PORT% >nul 2>&1
     if !errorlevel! equ 0 (

@@ -62,7 +62,7 @@ python3 chess.py --setup    # choose engines, connectivity, TLS and authenticati
 python3 chess.py --pair     # start the server and show the pairing QR code
 ```
 
-In the app, open the network engine settings and scan the QR code. Setup turns on TLS and token authentication unless you decline. Keep both on: the default LAN option can also open a port on your router through UPnP.
+In the app, open the network engine settings and scan the QR code. Setup turns on TLS and token authentication unless you decline. Keep both on. By default, only devices on your own network can connect.
 
 For Windows and Docker, see the [Windows](chess-uci-server/deploy/windows/README.md) and [Linux](chess-uci-server/deploy/linux/README.md) guides.
 

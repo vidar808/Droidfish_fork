@@ -72,7 +72,7 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "enable_mdns": False,
     "engine_directory": "",
     "base_port": 9998,
-    "enable_upnp": True,
+    "enable_upnp": False,
     "upnp_lease_duration": 3600,
     "relay_server_url": "",
     "relay_server_port": 19000,
@@ -132,6 +132,15 @@ def auth_credentials(config):
     if method in ("psk", "both") and config.get("psk_key"):
         credentials["psk"] = config["psk_key"]
     return credentials
+
+
+def upnp_allowed(config):
+    """True if the server may ask the router for a public port.
+
+    Without credentials a mapped port would let anyone on the internet use
+    the engines, so enable_upnp is ignored unless authentication is set up.
+    """
+    return bool(config.get("enable_upnp", False)) and bool(auth_credentials(config))
 
 
 def valid_port(port):
@@ -1347,9 +1356,8 @@ def parse_setoption(command):
 def apply_option_override(command, engine_customs, global_customs):
     """Return the command to forward to the engine after server overrides.
 
-    Option names are matched exactly as the custom_variables keys are
-    written in config.json (case-sensitive; use the engine's own spelling,
-    which is what GUIs echo back). Precedence:
+    Option names are matched ignoring case, as UCI engines do; otherwise
+    "hash" would get past a fixed "Hash". Precedence:
       1. per-engine custom_variables: "override" passes the client value
          through (even if a global value exists), any other value replaces it
       2. global custom_variables: same rules
@@ -1363,15 +1371,78 @@ def apply_option_override(command, engine_customs, global_customs):
     name, value = parsed
     if value is None:
         return command
-    if name in engine_customs:
-        forced = engine_customs[name]
-    elif name in global_customs:
-        forced = global_customs[name]
-    else:
-        return command
-    if forced == OVERRIDE_SENTINEL:
+    forced = configured_option(name, engine_customs, global_customs)
+    if forced is None or forced == OVERRIDE_SENTINEL:
         return command
     return f"setoption name {name} value {forced}"
+
+
+def configured_option(name, engine_customs, global_customs):
+    """custom_variables value for an option (per-engine first), or None."""
+    wanted = name.casefold()
+    for customs in (engine_customs, global_customs):
+        for key, value in customs.items():
+            if key.casefold() == wanted:
+                return value
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Client command filter
+# ---------------------------------------------------------------------------
+
+# GUI-to-engine commands defined by the UCI protocol. Engines accept others
+# that act on the server's files, such as Stockfish's "export_net <path>".
+CLIENT_UCI_COMMANDS = frozenset((
+    "uci", "debug", "isready", "setoption", "register", "ucinewgame",
+    "position", "go", "stop", "ponderhit", "quit"))
+
+# Text options that only describe the game. Every other "type string" option
+# is treated as naming a file on the server ("Debug Log File", "SyzygyPath",
+# "EvalFile", "LogFile", ...).
+SAFE_STRING_OPTIONS = frozenset(("uci_opponent", "uci_engineabout"))
+
+
+def parse_option_declaration(line):
+    """Parse an engine's ``option name <id> type <t> ...`` line.
+
+    Returns (name, type), or None if the line is something else.
+    """
+    tokens = line.split()
+    if tokens[:2] != ["option", "name"] or "type" not in tokens[3:]:
+        return None
+    type_idx = tokens.index("type", 3)
+    if type_idx + 1 >= len(tokens):
+        return None
+    return " ".join(tokens[2:type_idx]), tokens[type_idx + 1]
+
+
+def filter_client_command(command, options, engine_customs, global_customs):
+    """Return the command to send to the engine, or None to drop it.
+
+    A client may play and analyse, not touch the server's files. Only UCI
+    commands pass, and setoption only for options the engine declared
+    (options maps casefolded name to type). String options are dropped
+    unless the server's custom_variables set them to "override".
+    """
+    if any(ch < " " and ch != "\t" for ch in command):
+        return None
+    tokens = command.split()
+    if not tokens or tokens[0] not in CLIENT_UCI_COMMANDS:
+        return None
+    if tokens[0] != "setoption":
+        return command
+    parsed = parse_setoption(command)
+    if parsed is None:
+        return None
+    name = parsed[0]
+    kind = options.get(name.casefold())
+    if kind is None:
+        return None
+    if (kind == "string" and name.casefold() not in SAFE_STRING_OPTIONS
+            and configured_option(name, engine_customs, global_customs) is None):
+        return None
+    return apply_option_override(command, engine_customs, global_customs)
 
 
 # ---------------------------------------------------------------------------
@@ -1880,11 +1951,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
         # UCI initialization
         await process_command("uci")
 
-        # Send per-engine custom variables
-        for opt_name, opt_value in ALL_ENGINES.get(engine_name, {}).get("custom_variables", {}).items():
-            if opt_value == OVERRIDE_SENTINEL:
-                continue   # client decides; nothing to send at startup
-            await process_command(f"setoption name {opt_name} value {opt_value}")
+        # Options the engine declares; clients may set only these.
+        engine_options = {}
 
         # Read until uciok (with 30-second timeout to avoid hanging on
         # broken engines that never respond, which would block the relay)
@@ -1907,6 +1975,9 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             if not data:
                 break
             decoded = data.decode(errors="replace").strip()
+            declared = parse_option_declaration(decoded)
+            if declared:
+                engine_options[declared[0].casefold()] = declared[1]
             writer.write(data)
             await writer.drain()
             if config["enable_uci_log"]:
@@ -1925,6 +1996,19 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             writer.close()
             return
 
+        # Apply the server's custom variables: global ones where the engine
+        # has the option, then per-engine ones.
+        engine_customs = ALL_ENGINES.get(engine_name, {}).get("custom_variables", {})
+        overridden = {name.casefold() for name in engine_customs}
+        startup_options = {
+            name: value for name, value in CUSTOM_VARIABLES.items()
+            if name.casefold() in engine_options and name.casefold() not in overridden}
+        startup_options.update(engine_customs)
+        for opt_name, opt_value in startup_options.items():
+            if opt_value == OVERRIDE_SENTINEL:
+                continue   # client decides; nothing to send at startup
+            await process_command(f"setoption name {opt_name} value {opt_value}")
+
         # Start heartbeat (sends isready to engine, not ping to client).
         # Each heartbeat isready produces a readyok the client never asked
         # for; count them so process_engine_responses() can swallow them.
@@ -1941,6 +2025,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
 
         async def process_client_commands():
             nonlocal last_activity_time, searching
+            ignored_commands = 0
             while True:
                 try:
                     data = await asyncio.wait_for(reader.readline(), timeout=60)
@@ -1956,15 +2041,18 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         if not command:
                             continue
 
-                        if command == "go" or command.startswith("go "):
-                            searching = True
+                        allowed = filter_client_command(
+                            command, engine_options, engine_customs, CUSTOM_VARIABLES)
+                        if allowed is None:
+                            ignored_commands += 1
+                            if ignored_commands <= 5:  # a client must not fill the log
+                                logging.warning(f"Ignored command from {client_ip}: "
+                                                f"{command[:80]!r}")
+                            continue
 
-                        if command.startswith('setoption'):
-                            engine_customs = ALL_ENGINES.get(engine_name, {}).get("custom_variables", {})
-                            await process_command(apply_option_override(
-                                command, engine_customs, CUSTOM_VARIABLES))
-                        else:
-                            await process_command(command)
+                        if allowed.split(None, 1)[0] == "go":
+                            searching = True
+                        await process_command(allowed)
 
                 except asyncio.TimeoutError:
                     continue  # Timeout is normal, keep waiting
@@ -2490,8 +2578,10 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
             upnp_str = f"{ext_ip}:{ext_port}{label}"
         else:
             upnp_str = "FAILED (no mappings created)"
-    elif config.get("enable_upnp", False):
+    elif upnp_allowed(config):
         upnp_str = "FAILED (miniupnpc unavailable)"
+    elif config.get("enable_upnp", False):
+        upnp_str = "refused (no authentication configured)"
     else:
         upnp_str = "disabled"
 
@@ -2639,7 +2729,13 @@ async def main():
     # UPnP port mapping
     upnp_results = {}
     upnp_mappings = {}
-    if config.get("enable_upnp", False):
+    if config.get("enable_upnp", False) and not upnp_allowed(config):
+        logging.error("UPnP is enabled without authentication. Not opening a "
+                      "router port: set auth_token (and enable_tls) first.")
+    elif upnp_allowed(config):
+        if not config.get("enable_tls", False):
+            logging.warning("UPnP is opening a router port without TLS: "
+                            "credentials and games cross the internet unencrypted.")
         local_ip = get_local_ip()
         lease = config.get("upnp_lease_duration", 3600)
         if single_port:
@@ -3129,7 +3225,7 @@ async def _resolve_endpoints(cfg):
     Returns (upnp_results_or_None, relay_sessions_or_None).
     """
     upnp = {}
-    if cfg.get("enable_upnp", False):
+    if upnp_allowed(cfg):
         local_ip = get_local_ip()
         lease = cfg.get("upnp_lease_duration", 3600)
         if cfg.get("enable_single_port", False):
@@ -3436,6 +3532,21 @@ def generate_tls_certs(cert_dir="./certs"):
     return os.path.abspath(cert_path), os.path.abspath(key_path), fingerprint
 
 
+def allow_internet_clients(cfg, cert_dir="./certs"):
+    """Configure direct access from outside the private network.
+
+    TLS and credentials replace the LAN address list, so both are created
+    if missing. Raises if a certificate cannot be generated, leaving cfg
+    unchanged.
+    """
+    if not (cfg.get("enable_tls") and cfg.get("tls_cert_path") and cfg.get("tls_key_path")):
+        cert_path, key_path, _ = generate_tls_certs(cert_dir)
+        cfg.update(enable_tls=True, tls_cert_path=cert_path, tls_key_path=key_path)
+    if not auth_credentials(cfg):
+        cfg.update(auth_method="token", auth_token=generate_auth_token())
+    cfg.update(enable_trusted_sources=False, enable_auto_trust=False, enable_upnp=True)
+
+
 def write_private_json(value, path):
     """Replace JSON atomically using an owner-only temporary file."""
     path = os.path.realpath(path)
@@ -3491,14 +3602,16 @@ def run_setup_wizard():
     if engines_list:
         names = [e[0] for e in engines_list]
         print(f"  Found: {', '.join(names)}")
-        selection = input("  Select engines to enable [all]: ").strip().lower() or "all"
-        if selection == "all":
+        selection = input("  Select engines to enable [all]: ").strip() or "all"
+        if selection.lower() == "all":
             engines_config = assign_ports(engines_list, base_port)
         else:
-            selected = [s.strip() for s in selection.split(",")]
-            filtered = [(n, p) for n, p in engines_list if n in selected]
+            selected = [s.strip().casefold() for s in selection.split(",")]
+            filtered = [(n, p) for n, p in engines_list if n.casefold() in selected]
             if filtered:
                 engines_config = assign_ports(filtered, base_port)
+                # Auto-discovery would add the engines that were left out.
+                engine_dir = ""
             else:
                 print("  No matching engines found.")
     else:
@@ -3517,12 +3630,11 @@ def run_setup_wizard():
     # Step 3: Connectivity
     print("\nStep 3/5: Connectivity")
     print("  How will clients connect?")
-    print("    1) LAN only     - mDNS + UPnP auto-discovery (default)")
-    print("    2) Open firewall - Auto-opens port for direct external access")
+    print("    1) LAN only     - mDNS auto-discovery, private addresses only (default)")
+    print("    2) Internet     - Opens the port here and on the router; needs TLS and a token")
     print("    3) Relay mode    - No port forwarding needed")
     conn_choice = input("  Select [1]: ").strip() or "1"
 
-    enable_upnp = True
     relay_server_url = ""
     relay_server_port = DEFAULT_RELAY_PORT
     server_secret = ""
@@ -3569,7 +3681,6 @@ def run_setup_wizard():
                     print(f"  WARNING: Failed to add iptables rule (may need sudo)")
     elif conn_choice == "3":
         # Relay mode
-        enable_upnp = False
         enable_single_port = True
         default_url = DEFAULT_RELAY_URL
         custom = input(f"  Relay server URL [{default_url}]: ").strip()
@@ -3586,7 +3697,7 @@ def run_setup_wizard():
         print(f"  Server secret generated (for deterministic relay sessions)")
     else:
         # LAN only (default)
-        print("  LAN mode: mDNS + UPnP auto-discovery enabled")
+        print("  LAN mode: mDNS auto-discovery enabled")
 
     # Step 4: Security
     print("\nStep 4/5: Security")
@@ -3642,7 +3753,7 @@ def run_setup_wizard():
         "engine_directory": engine_dir,
         "base_port": base_port,
         "enable_mdns": True,
-        "enable_upnp": enable_upnp,
+        "enable_upnp": False,
         "enable_single_port": enable_single_port,
         "enable_server_log": True,
         "relay_server_url": relay_server_url,
@@ -3650,9 +3761,14 @@ def run_setup_wizard():
         "server_secret": server_secret,
     }
 
-    conn_mode = "LAN only" if conn_choice == "1" else (
-        "Firewall (port opened)" if conn_choice == "2" else "Relay mode"
-    )
+    conn_mode = "Relay mode" if conn_choice == "3" else "LAN only"
+    if conn_choice == "2":
+        try:
+            allow_internet_clients(cfg)
+            conn_mode = "Internet (TLS and authentication required)"
+        except Exception as e:
+            print(f"  WARNING: Internet access needs a TLS certificate: {e}")
+            print("  Keeping LAN-only access. Install OpenSSL and run --setup again.")
 
     print("\nStep 5/5: Review")
     print(f"  Host: {host}")
@@ -3662,8 +3778,8 @@ def run_setup_wizard():
     print(f"  Connectivity: {conn_mode}")
     if relay_server_url:
         print(f"  Relay: {relay_server_url}:{relay_server_port}")
-    print(f"  TLS: {enable_tls}")
-    print(f"  Auth: {auth_method}")
+    print(f"  TLS: {cfg['enable_tls']}")
+    print(f"  Auth: {cfg['auth_method']}")
     print()
 
     write_config(cfg)

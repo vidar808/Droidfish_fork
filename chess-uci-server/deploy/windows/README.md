@@ -19,11 +19,11 @@ Scan the QR code from DroidFish (Network Engines > Scan QR) and you're playing.
 - Engines in `engines\` are auto-discovered
 - All engines are multiplexed on a single port (9998)
 - mDNS advertises the server on your local network
-- UPnP maps the port through your router
-- Any connecting client is auto-trusted
+- Only devices on your own network (or your Tailscale network) can connect
+- An access token is created, which the QR code passes to the app
 - A QR code is displayed for instant DroidFish pairing
 
-No config editing, port forwarding, firewall rules, or IP whitelisting required.
+No config editing is needed on your own network. For access from elsewhere, use [Tailscale](../../docs/tailscale.md), or choose *Internet* in the installer, which sets up TLS and asks the router for a port.
 
 ## Alternative: Standalone Executable
 

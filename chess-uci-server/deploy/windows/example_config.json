@@ -1,5 +1,5 @@
 {
-  "_comment": "Quick-deploy config. Drop engines into deploy\\windows\\engines\\ and run: python chess.py --pair",
+  "_comment": "Quick-deploy config. Drop engines into deploy\\windows\\engines\\ and run: python chess.py --pair. Safe defaults: only localhost and private LAN ranges may connect, and UPnP (which opens a port on your router) is off. For access from the internet, set auth_token (or run install.bat, which generates one), enable_tls, then enable_upnp or use the relay.",
 
   "host": "0.0.0.0",
   "base_port": 9998,
@@ -7,9 +7,10 @@
 
   "enable_single_port": true,
   "enable_mdns": true,
-  "enable_upnp": true,
-  "enable_auto_trust": true,
-  "enable_trusted_sources": false,
+  "enable_upnp": false,
+  "enable_auto_trust": false,
+  "enable_tailscale": true,
+  "enable_trusted_sources": true,
 
   "engine_directory": "engines",
   "engines": {},
@@ -33,8 +34,8 @@
   "relay_server_url": "",
   "relay_server_port": 19000,
 
-  "trusted_sources": [],
-  "trusted_subnets": [],
+  "trusted_sources": ["127.0.0.1", "::1"],
+  "trusted_subnets": ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "fe80::/10", "fd00::/8"],
 
   "custom_variables": {},
   "inactivity_timeout": 900,
