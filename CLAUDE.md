@@ -85,6 +85,7 @@ This workspace integrates two complementary open-source chess projects to create
 - Connect order: mDNS → host (LAN) → Tailscale host → external (UPnP/WAN) → relay; tries every resolved address of a name
 - Connection retries with exponential backoff (up to 5 attempts, initial connect)
 - Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times
+- `ConnectionWatchdog` notices a silent, dead connection: it probes with `isready` during a search, but only counts silence against engines that answered before (Rodent IV drops `isready` while searching)
 - Uses `LocalPipe` for thread-safe command buffering
 
 ### DroidFish Built-in Engines

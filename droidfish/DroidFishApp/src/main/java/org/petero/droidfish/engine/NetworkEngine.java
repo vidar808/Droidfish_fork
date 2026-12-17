@@ -83,6 +83,7 @@ public class NetworkEngine extends UCIEngineBase {
     private volatile boolean isError;
     private volatile boolean authNegotiationDone;  // true after auth + engine negotiation complete
     private final AtomicBoolean errorReported = new AtomicBoolean(false);
+    ConnectionWatchdog watchdog = new ConnectionWatchdog(); // Replaced by tests
 
     // Config read from file
     private String host;
@@ -122,6 +123,7 @@ public class NetworkEngine extends UCIEngineBase {
     private static final long MAX_BACKOFF_MS = 30000;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int STARTUP_TIMEOUT_MS = 10000;
+    private static final int WATCHDOG_INTERVAL_MS = 1000;
     private static final int LAN_TIMEOUT_MS = 2000;
     private static final int UPNP_TIMEOUT_MS = 5000;
     private static final int TAILSCALE_TIMEOUT_MS = 4000;
@@ -129,7 +131,7 @@ public class NetworkEngine extends UCIEngineBase {
     private static final long MDNS_TIMEOUT_MS = 1500;
     /** Read timeout for the TLS handshake, relay, auth and engine negotiation phase.
      *  Reset to 0 (no timeout) once connected, since an engine may be silent for
-     *  a long time, e.g. during "go infinite". */
+     *  a long time, e.g. during "go infinite". ConnectionWatchdog takes over. */
     private static final int HANDSHAKE_TIMEOUT_MS = 15000;
     /** How long to wait for an AUTH_REQUIRED greeting when credentials are configured.
      *  A server without auth sends nothing until the client sends a command. */
@@ -189,7 +191,7 @@ public class NetworkEngine extends UCIEngineBase {
         tailscaleHost = "";
         selectedEngine = "";
 
-        if (!EngineUtil.isNetEngine(fileName))
+        if (!NetworkEngineFiles.isNetworkEngine(fileName))
             return;
 
         try {
@@ -906,15 +908,32 @@ public class NetworkEngine extends UCIEngineBase {
 
     @Override
     protected void startProcess() {
-        // Start thread to check for startup error
+        // Start thread to check for startup error and lost connection
         startupThread = new Thread(() -> {
-            try {
-                Thread.sleep(STARTUP_TIMEOUT_MS);
-            } catch (InterruptedException e) {
-                return;
-            }
-            if (startedOk && isRunning && !isUCI) {
-                reportError(context.getString(R.string.uci_protocol_error));
+            boolean startupChecked = false;
+            long startTime = monotonicTime();
+            while (!shutdownRequested && !isError) {
+                try {
+                    Thread.sleep(WATCHDOG_INTERVAL_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                long now = monotonicTime();
+                if (!startupChecked && now - startTime >= STARTUP_TIMEOUT_MS) {
+                    startupChecked = true;
+                    if (startedOk && isRunning && !isUCI)
+                        reportError(context.getString(R.string.uci_protocol_error));
+                }
+                switch (watchdog.check(now)) {
+                case SEND_PROBE:
+                    guiToEngine.addLine(ConnectionWatchdog.PROBE);
+                    break;
+                case CONNECTION_LOST:
+                    connectionLost();
+                    return;
+                default:
+                    break;
+                }
             }
         });
         startupThread.start();
@@ -972,8 +991,10 @@ public class NetworkEngine extends UCIEngineBase {
                         reportError(context.getString(R.string.auth_required_mismatch));
                         return;
                     }
+                    boolean forward = watchdog.received(line, monotonicTime());
                     synchronized (engineToGui) {
-                        engineToGui.addLine(line);
+                        if (forward)
+                            engineToGui.addLine(line);
                         if (first) {
                             startedOk = true;
                             isRunning = true;
@@ -1017,9 +1038,12 @@ public class NetworkEngine extends UCIEngineBase {
                 while ((line = guiToEngine.readLine()) != null) {
                     if (Thread.currentThread().isInterrupted())
                         return;
-                    line += "\n";
-                    socket.getOutputStream().write(line.getBytes());
-                    socket.getOutputStream().flush();
+                    if (watchdog.sending(line, monotonicTime())) {
+                        sendLine(line);
+                        line = ConnectionWatchdog.PROBE;
+                        watchdog.sending(line, monotonicTime());
+                    }
+                    sendLine(ConnectionWatchdog.PROBE.equals(line) ? "isready" : line);
                 }
             } catch (IOException e) {
                 if (isRunning && !shutdownRequested) {
@@ -1036,6 +1060,28 @@ public class NetworkEngine extends UCIEngineBase {
             }
         });
         stdOutThread.start();
+    }
+
+    private void sendLine(String line) throws IOException {
+        OutputStream os = socket.getOutputStream();
+        os.write((line + "\n").getBytes());
+        os.flush();
+    }
+
+    /** Time in ms that, unlike GameClock, stops while the device sleeps. */
+    private static long monotonicTime() {
+        return System.nanoTime() / 1000000;
+    }
+
+    /** The server stopped answering. Closing the socket ends the read thread,
+     *  which makes the computer player restart an interrupted search. */
+    private void connectionLost() {
+        if (shutdownRequested)
+            return;
+        fileLog.e(TAG, "No answer from server, closing connection");
+        reportError(context.getString(R.string.net_config_test_timeout));
+        closeQuietly(rawSocket); // First, since closing a TLS socket may wait for a write
+        closeQuietly(socket);
     }
 
     /** Report a connection failure from the read thread with a specific message. */
