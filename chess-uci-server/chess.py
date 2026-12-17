@@ -2825,13 +2825,13 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         if fp:
             payload["fingerprint"] = fp
 
-    # Add UPnP external IP if available
+    # QR pairs one public host with an optional external port per engine.
     if upnp_results:
-        # All engines share the same external IP
-        for _, (ext_ip, _) in upnp_results.items():
-            if ext_ip:
-                payload["external_host"] = ext_ip
-                break
+        for eng in engines_list:
+            key = "_server" if single_port else eng["name"]
+            ext_ip, ext_port = upnp_results.get(key, ("", 0))
+            if ext_ip and ext_ip == payload.setdefault("external_host", ext_ip):
+                eng["external_port"] = ext_port
 
     # Fallback: use WAN IP if no UPnP external IP
     if "external_host" not in payload:
@@ -2876,7 +2876,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print(f"  Tailscale: {payload['tailscale_host']}")
     for eng in engines_list:
         tls_tag = " (TLS)" if payload["tls"] else ""
-        auth_tag = " (AUTH)" if payload["token"] else ""
+        auth_tag = " (AUTH)" if credentials else ""
         if not single_port:
             print(f"  Engine: {eng['name']} on port {eng['port']}{tls_tag}{auth_tag}")
         else:

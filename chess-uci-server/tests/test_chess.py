@@ -1031,6 +1031,20 @@ class TestPairing:
         assert "Pairing" in captured.out
         assert "chess-uci-server" in captured.out
 
+    def test_qr_includes_distinct_mapped_port(self, minimal_config, monkeypatch):
+        dump = json.dumps
+        captured = []
+
+        def capture(value, **kwargs):
+            captured.append(value)
+            return dump(value, **kwargs)
+
+        monkeypatch.setattr(chess.json, "dumps", capture)
+        chess.generate_pairing_qr(minimal_config, {"TestEngine": ("198.51.100.1", 18998)})
+        assert captured[0]["external_host"] == "198.51.100.1"
+        assert captured[0]["engines"][0]["port"] == 9998
+        assert captured[0]["engines"][0]["external_port"] == 18998
+
     def test_pairing_payload_structure(self, minimal_config, capsys):
         chess.generate_pairing_qr(minimal_config)
         captured = capsys.readouterr()
