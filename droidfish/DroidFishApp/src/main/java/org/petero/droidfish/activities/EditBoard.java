@@ -108,16 +108,47 @@ public class EditBoard extends Activity {
 
         Util.setFullScreenMode(this, settings);
 
-        Intent i = getIntent();
-        Position pos;
-        try {
-            pos = TextIO.readFEN(i.getAction());
-        } catch (ChessParseError e) {
-            pos = e.pos;
-        }
-        if (pos != null)
+        int[] pieces = savedInstanceState == null ? null : savedInstanceState.getIntArray("draftPieces");
+        if (pieces != null && pieces.length == 64) {
+            Position pos = new Position();
+            for (int sq = 0; sq < pieces.length; sq++)
+                pos.setPiece(sq, pieces[sq]);
+            pos.setWhiteMove(savedInstanceState.getBoolean("draftWhite"));
+            pos.setCastleMask(savedInstanceState.getInt("draftCastling"));
+            pos.setEpSquare(savedInstanceState.getInt("draftEp", -1));
+            pos.halfMoveClock = savedInstanceState.getInt("draftHalfMove");
+            pos.fullMoveCounter = savedInstanceState.getInt("draftFullMove", 1);
             cb.setPosition(pos);
+            setSelection(savedInstanceState.getInt("draftSelection", -1));
+            cb.userSelectedSquare = savedInstanceState.getBoolean("draftUserSelected");
+        } else {
+            try {
+                cb.setPosition(TextIO.readFEN(getIntent().getAction()));
+            } catch (ChessParseError e) {
+                if (e.pos != null)
+                    cb.setPosition(e.pos);
+            }
+        }
         checkValidAndUpdateMaterialDiff();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // A draft may be illegal. Parsing it as FEN can drop pieces or
+        // normalize castling and en passant before the user has finished.
+        Position pos = cb.pos;
+        int[] pieces = new int[64];
+        for (int sq = 0; sq < pieces.length; sq++)
+            pieces[sq] = pos.getPiece(sq);
+        outState.putIntArray("draftPieces", pieces);
+        outState.putBoolean("draftWhite", pos.whiteMove);
+        outState.putInt("draftCastling", pos.getCastleMask());
+        outState.putInt("draftEp", pos.getEpSquare());
+        outState.putInt("draftHalfMove", pos.halfMoveClock);
+        outState.putInt("draftFullMove", pos.fullMoveCounter);
+        outState.putInt("draftSelection", cb.selectedSquare);
+        outState.putBoolean("draftUserSelected", cb.userSelectedSquare);
     }
 
     @Override
