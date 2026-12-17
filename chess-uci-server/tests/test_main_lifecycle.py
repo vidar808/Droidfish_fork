@@ -92,7 +92,11 @@ def test_other_live_pid_is_refused_without_removing_its_file(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Real Unix --stop acceptance")
-def test_stop_cli_signals_verified_daemon(tmp_path):
+@pytest.mark.parametrize("stop_command, duplicate_args", [
+    ("--stop", []),
+    ("--stop-if-running", ["--background"]),
+])
+def test_stop_cli_signals_verified_daemon(tmp_path, stop_command, duplicate_args):
     process, port, pid_path, log = launch(tmp_path, wrapper=True)
     try:
         deadline = time.monotonic() + 15
@@ -106,11 +110,11 @@ def test_stop_cli_signals_verified_daemon(tmp_path):
         else:
             pytest.fail("server never listened: " + log.read_text())
         original = pid_path.read_bytes()
-        duplicate = subprocess.run(["bash", "start-server.sh"], cwd=tmp_path,
+        duplicate = subprocess.run(["bash", "start-server.sh", *duplicate_args], cwd=tmp_path,
                                    capture_output=True, timeout=10)
         assert duplicate.returncode == 1
         assert pid_path.read_bytes() == original
-        result = subprocess.run([sys.executable, str(SCRIPT), "--stop"],
+        result = subprocess.run([sys.executable, str(SCRIPT), stop_command],
                                 cwd=tmp_path, capture_output=True, text=True, timeout=12)
         assert result.returncode == 0, result.stdout + result.stderr
         assert process.wait(timeout=4) == 0, log.read_text()
