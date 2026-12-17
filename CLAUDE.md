@@ -81,7 +81,7 @@ This workspace integrates two complementary open-source chess projects to create
 - **File**: `droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java`
 - Connects via TCP or TLS socket to `host:port`
 - Optional token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK)
-- Reads engine config from a 15-line NETE file (name, host, port, tls, token, fingerprint, auth_method, psk, relay_host, relay_port, relay_session, external_host, mdns_name, selected_engine, tailscale_host); 14-line files still load
+- Reads NETE profiles with a LAN host and port, optional security and fallback routes, and an optional external port. Older profiles use the LAN port for the external endpoint.
 - Connect order: mDNS → host (LAN) → Tailscale host → external (UPnP/WAN) → relay; tries every resolved address of a name
 - Connection retries with exponential backoff (up to 5 attempts, initial connect)
 - Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times

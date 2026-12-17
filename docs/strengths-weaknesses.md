@@ -23,11 +23,11 @@
 4. **~~No reconnection logic~~** - Exponential backoff reconnection added (up to 5 attempts, 1s-30s backoff)
 5. **Hardcoded timeouts** - Startup timeout (10s) and connect timeout (15s) are constants; not yet user-configurable
 6. **Limited network error handling** - Errors report to user; position tracking added for future recovery
-7. **~~Config via flat files~~** - Extended to 14-line NETE format (name, host, port, tls, token, fingerprint, auth_method, psk, relay, external_host, mdns_name, selected_engine) with UI support
+7. **~~Config via flat files~~** - NETE profiles support TLS, authentication, route fallback and multiplexed engine selection
 8. **~~EngineServer is minimal~~** - Removed; replaced by Chess-UCI-Server with TLS, auth, session management
 9. **~~Single client per engine~~** - Chess-UCI-Server supports session management and connection queuing
 10. **~~No engine discovery~~** - mDNS auto-discovery via NsdManager + QR code scanning via ZXing added
-11. **~~Outdated Gradle plugin~~** - Updated to AGP 8.2.0 / Gradle 8.4
+11. **~~Outdated Gradle plugin~~** - Updated to AGP 8.13.2 / Gradle 8.14.3
 12. **Limited testing** - JVM unit tests and emulator instrumentation cover gameplay, storage, networking and other app behavior
 13. **~~No Quick Play flow~~** - QuickPlayDialog added with ELO slider, time presets, color selection
 14. **~~No lifecycle persistence~~** - GameViewModel (AndroidX ViewModel) holds controller across config changes
@@ -85,7 +85,7 @@
 | **Security** | TLS + token auth | IP-based + TLS + token auth |
 | **Discovery** | NsdManager (mDNS) + QR scan + file import | Zeroconf (mDNS) + QR pairing |
 | **Logging** | Logcat (debug level) | Comprehensive file logging |
-| **Configuration** | 14-line NETE files | JSON (validated) |
+| **Configuration** | NETE profiles | JSON (validated) |
 | **Error Handling** | Reconnection backoff, position tracking | SessionManager, OutputThrottler |
 | **Testing** | JVM unit tests and emulator instrumentation | pytest suites |
 | **Documentation** | Good README + detailed docs | Good README, no code docs |
