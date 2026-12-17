@@ -1522,7 +1522,8 @@ public class GameTree {
                         str = str.substring(1);
                     if (!str.matches("[0-9]+"))
                         return -1;
-                    return Integer.parseInt(str);
+                    int value = Integer.parseInt(str);
+                    return value <= 255 ? value : -1; // PGN 8.2.4
                 } catch (NumberFormatException nfe) {
                     return -1;
                 }

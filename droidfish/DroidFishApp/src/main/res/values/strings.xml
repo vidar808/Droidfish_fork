@@ -225,7 +225,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="comment_game">Game comment</string>
     <string name="comment_annotation">Annotation</string>
     <string name="annotation_hint">!, ?, !?, or a code like $14</string>
-    <string name="annotation_error">Use a symbol like !, a number, or leave blank to clear.</string>
+    <string name="annotation_error">Use !, ?! or a number from 1 to 255. Leave blank or enter 0 to clear.</string>
     <string name="comment_before">Before move</string>
     <string name="comment_move">Move:</string>
     <string name="comment_after">After move</string>

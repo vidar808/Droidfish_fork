@@ -3,15 +3,15 @@ import pytest
 from qa.android.capability_support import instrumentation
 
 
-# Allow installation and the 180-second instrumentation call to finish
-# inside the suite's 240-second limit, including the expanded history cases.
+# The board, editing and mate cases took 175s together on a busy emulator.
+# Leave room for installation inside the pytest and 240s suite deadlines.
 @pytest.mark.timeout(220)
 def test_board_accessibility_keyboard_animation_and_final_mate_line():
     classes = ["org.petero.droidfish." + name for name in
                ("BoardAccessibilityTest", "BoardAnimationTest", "MateAnalysisDisplayTest",
                 "GameContinuityTest", "GameRecoveryTest", "PgnRecoveryTest", "MoveHistoryTest",
                 "GameEditingTest")]
-    receipt = instrumentation("android-ui", classes, timeout=180)
+    receipt = instrumentation("android-ui", classes, timeout=200)
     expected = {
         (classes[0], name) for name in (
             "squaresSelectionLegalMovesAndFlip", "keyboardMovesFollowBothOrientations",

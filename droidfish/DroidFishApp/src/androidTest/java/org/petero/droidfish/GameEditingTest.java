@@ -78,7 +78,7 @@ public class GameEditingTest extends BoardTestFixture {
         selected(E5);
         onView(withId(R.id.ed_comments_nag)).check(matches(withText("!")));
         write(R.id.ed_comments_pre, "Before e5");
-        write(R.id.ed_comments_nag, "1$4");
+        write(R.id.ed_comments_nag, "$256");
         write(R.id.ed_comments_post, "After e5");
         choose(R.string.pgn_save);
         onView(withId(R.id.annotation_error)).check(matches(isDisplayed()));
@@ -88,22 +88,22 @@ public class GameEditingTest extends BoardTestFixture {
         });
         selected(E5);
         onView(withId(R.id.ed_comments_post)).check(matches(withText("After e5")));
-        write(R.id.ed_comments_nag, "$14");
+        write(R.id.ed_comments_nag, "$255");
         finish(R.string.pgn_save);
         main(() -> {
             CommentInfo saved = activity.ctrl.getComments();
             assertEquals("Before e5", saved.preComment);
             assertEquals("After e5", saved.postComment);
-            assertEquals(14, saved.nag);
+            assertEquals(255, saved.nag);
             String pgn = activity.ctrl.getPGN();
-            assertTrue(pgn, pgn.contains("Before e5") && pgn.contains("After e5") && pgn.contains("$14"));
+            assertTrue(pgn, pgn.contains("Before e5") && pgn.contains("After e5") && pgn.contains("$255"));
             activity.ctrl.changeVariation(1);
             assertEquals("Caro-Kann draft", activity.ctrl.getComments().postComment);
             assertEquals(0, activity.ctrl.getComments().nag);
         });
         load(activity.ctrl.getPGN());
         CommentInfo reopened = activity.ctrl.getComments();
-        assertEquals(14, reopened.nag);
+        assertEquals(255, reopened.nag);
         assertEquals("Before e5", reopened.preComment);
         assertEquals("After e5", reopened.postComment);
     }
@@ -187,16 +187,22 @@ public class GameEditingTest extends BoardTestFixture {
         String kept = activity.ctrl.getPGN();
         assertFalse(kept, kept.contains(" c6") || kept.contains("Caro-Kann draft"));
         assertTrue(kept, kept.contains("Open game") && kept.contains("Nc6"));
-        main(() -> activity.ctrl.undoMove());
+        load("[Event \"Two starts\"]\n[White \"Ada\"]\n\n1. e4 (1. d4 d5) e5 *");
+        main(() -> activity.ctrl.gotoMove(0));
+        String both = activity.ctrl.getPGN();
+        assertTrue(both, both.contains("e4") && both.contains("d4"));
         menu("Starting position");
         choose(R.string.delete_all_moves);
         onView(withId(android.R.id.message)).inRoot(isDialog()).check(matches(withText(R.string.delete_all_question)));
         finish(R.string.cancel);
-        assertEquals(kept, activity.ctrl.getPGN());
+        assertEquals(both, activity.ctrl.getPGN());
         menu("Starting position");
         choose(R.string.delete_all_moves);
         finish(R.string.delete);
         assertNull(activity.ctrl.editTarget().node.getFirstChild());
+        String cleared = activity.ctrl.getPGN();
+        assertTrue(cleared, cleared.contains("[Event \"Two starts\"]") && cleared.contains("[White \"Ada\"]"));
+        assertFalse(cleared, cleared.contains("e4") || cleared.contains("d4"));
     }
 
     @Test public void keyboardHeightChangesKeepAFieldAndBothActionsReachable() {

@@ -661,7 +661,10 @@ public class GameTest extends TestCase {
             assertEquals(0, GameTree.Node.strToNag(empty));
         for (String number : new String[]{" 201 ", "$201"})
             assertEquals(201, GameTree.Node.strToNag(number));
-        for (String bad : new String[]{"??!", "-1", "1$4", "$", "$$1", "+1", "$2147483648"})
+        for (String limit : new String[]{"255", "$255"})
+            assertEquals(255, GameTree.Node.strToNag(limit));
+        for (String bad : new String[]{"??!", "-1", "1$4", "$", "$$1", "+1", "256", "$256",
+                                        "$2147483647", "$2147483648"})
             assertEquals(-1, GameTree.Node.strToNag(bad));
     }
 
