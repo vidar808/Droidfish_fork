@@ -673,7 +673,7 @@ def check_internet(cfg, port, engines):
 def load_clients(cfg, since=0.0):
     """The last clients the server saw, oldest first."""
     try:
-        with open(chess.client_events_path(cfg), encoding="utf-8") as f:
+        with chess.while_in_use(open, chess.client_events_path(cfg)) as f:
             events = json.load(f)
         return [e for e in events if isinstance(e, dict) and e.get("time", 0) > since]
     except (OSError, ValueError, TypeError):

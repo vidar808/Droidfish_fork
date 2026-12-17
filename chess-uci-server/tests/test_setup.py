@@ -327,6 +327,22 @@ def test_relay_route_is_tested_through_the_real_relay(server):
     assert checks["Relay"]["status"] == "fail" and "relay_server.py" in checks["Relay"]["fix"]
 
 
+def test_files_in_use_are_tried_again_on_windows(monkeypatch):
+    failures = [PermissionError(), PermissionError()]
+
+    def action(result):
+        if failures:
+            raise failures.pop()
+        return result
+    monkeypatch.setattr(chess.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(chess.os, "name", "nt")
+    assert chess.while_in_use(action, "done") == "done"
+    monkeypatch.setattr(chess.os, "name", "posix")
+    failures.append(PermissionError())
+    with pytest.raises(PermissionError):
+        chess.while_in_use(action, "done")
+
+
 def test_invalid_config_is_reported_as_json(server):
     server.configure(max_connections="many")
     result, _ = server.json("doctor")

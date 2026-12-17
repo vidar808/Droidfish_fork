@@ -678,10 +678,24 @@ def write_pid_file(path, ports=None):
     return record
 
 
+def while_in_use(action, *args):
+    """Call action, again for a moment if Windows refuses because another
+    process has the file open. The server, "up", "doctor" and the window read
+    and replace the same small files."""
+    for _ in range(40):
+        try:
+            return action(*args)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(0.05)
+    return action(*args)
+
+
 def read_pid_record(path):
     """Read the current PID record or a legacy numeric PID file."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with while_in_use(open, path) as f:
             record = json.load(f)
     except (FileNotFoundError, ValueError):
         return None
@@ -709,7 +723,7 @@ def record_is_running(record):
 def remove_pid_file(path):
     """Delete PID file if it exists."""
     try:
-        os.remove(path)
+        while_in_use(os.remove, path)
     except FileNotFoundError:
         pass
 
@@ -4071,7 +4085,7 @@ def write_private_json(value, path):
             output.write("\n")
             output.flush()
             os.fsync(output.fileno())
-        os.replace(pending, path)
+        while_in_use(os.replace, pending, path)
     finally:
         if os.path.exists(pending):
             os.unlink(pending)
