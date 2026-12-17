@@ -35,6 +35,7 @@ import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.tb.Probe;
 import org.petero.droidfish.tb.ProbeResult;
+import org.petero.droidfish.view.BoardMenus;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
 import android.annotation.SuppressLint;
@@ -59,11 +60,9 @@ import android.text.TextUtils;
 import android.util.Pair;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.View.OnClickListener;
 import android.view.View.OnTouchListener;
 import android.view.Window;
 import android.widget.ArrayAdapter;
@@ -130,14 +129,13 @@ public class EditBoard extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         ChessBoardEdit oldCB = cb;
-        int focused = oldCB.keyboardFocus();
-        int explored = oldCB.accessibilityFocus();
+        ChessBoardEdit.Focus focus = oldCB.saveFocus();
         String statusStr = status.getText().toString();
         initUI();
         cb.setPosition(oldCB.pos);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
-        cb.restoreFocus(focused, explored);
+        cb.restoreFocus(focus);
         status.setText(statusStr);
         checkValidAndUpdateMaterialDiff();
     }
@@ -146,7 +144,6 @@ public class EditBoard extends Activity {
         setContentView(R.layout.editboard);
         Util.overrideViewAttribs(findViewById(R.id.main));
 
-        View firstTitleLine = findViewById(R.id.first_title_line);
         View secondTitleLine = findViewById(R.id.second_title_line);
         cb = findViewById(R.id.eb_chessboard);
         cb.setFlipped(boardFlipped);
@@ -179,9 +176,9 @@ public class EditBoard extends Activity {
 
         initDrawers();
 
-        OnClickListener listener = v -> drawerLayout.openDrawer(Gravity.LEFT);
-        firstTitleLine.setOnClickListener(listener);
-        secondTitleLine.setOnClickListener(listener);
+        whiteFigText.setFocusable(false);
+        blackFigText.setFocusable(false);
+        new BoardMenus(drawerLayout).bind(secondTitleLine, Gravity.LEFT, R.string.board_editor_menu, 0);
 
         okButton.setOnClickListener(v -> sendBackResult());
         cancelButton.setOnClickListener(v -> {
@@ -355,9 +352,8 @@ public class EditBoard extends Activity {
     }
 
     @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        drawerLayout.openDrawer(Gravity.LEFT);
-        return false;
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
 
     private void setSelection(int sq) {
@@ -436,6 +432,10 @@ public class EditBoard extends Activity {
     }
 
     private void sendBackResult() {
+        if (drawerLayout.isDrawerVisible(Gravity.LEFT)) {
+            drawerLayout.closeDrawer(Gravity.LEFT);
+            return;
+        }
         if (checkValidAndUpdateMaterialDiff()) {
             setPosFields();
             String fen = TextIO.toFEN(cb.pos);
@@ -599,8 +599,8 @@ public class EditBoard extends Activity {
                     DroidFishApp.toast(R.string.invalid_number_format, Toast.LENGTH_SHORT);
                 }
             };
-            builder.setPositiveButton("Ok", (dialog, which) -> setCounters.run());
-            builder.setNegativeButton("Cancel", null);
+            builder.setPositiveButton(android.R.string.ok, (dialog, which) -> setCounters.run());
+            builder.setNegativeButton(android.R.string.cancel, null);
 
             final Dialog dialog = builder.create();
 

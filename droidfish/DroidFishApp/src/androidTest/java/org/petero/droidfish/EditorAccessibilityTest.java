@@ -22,6 +22,12 @@ import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.TextIO;
 
+import static androidx.test.espresso.Espresso.onData;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.replaceText;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.hamcrest.Matchers.hasToString;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
@@ -50,6 +56,25 @@ public class EditorAccessibilityTest {
         MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, x, y, 0);
         try { return board.eventToSquare(event); }
         finally { event.recycle(); }
+    }
+
+    @Test public void counterLabelsIdentifyFieldsAndCancelLeavesPositionIntact() {
+        TestWindows.awaitFocus(instrumentation, activity);
+        int half = board.pos.halfMoveClock;
+        int full = board.pos.fullMoveCounter;
+        instrumentation.runOnMainSync(() -> activity.findViewById(R.id.second_title_line).performClick());
+        onData(hasToString(activity.getString(R.string.move_counters)))
+                .inAdapterView(withId(R.id.left_drawer)).perform(androidx.test.espresso.action.ViewActions.click());
+        onView(withText(R.string.halfmove)).check((v, e) -> assertEquals(R.id.ed_cnt_halfmove, v.getLabelFor()));
+        onView(withText(R.string.fullmove)).check((v, e) -> assertEquals(R.id.ed_cnt_fullmove, v.getLabelFor()));
+        onView(withId(R.id.ed_cnt_halfmove)).perform(replaceText("12"));
+        onView(withId(R.id.ed_cnt_fullmove)).perform(replaceText("28"));
+        onView(withId(android.R.id.button2)).perform(androidx.test.espresso.action.ViewActions.click());
+        TestWindows.awaitFocus(instrumentation, activity);
+        instrumentation.runOnMainSync(() -> {
+            assertEquals(half, board.pos.halfMoveClock);
+            assertEquals(full, board.pos.fullMoveCounter);
+        });
     }
 
     @Test public void allCellsMatchTouchTargetsAfterResizeAndFlip() {

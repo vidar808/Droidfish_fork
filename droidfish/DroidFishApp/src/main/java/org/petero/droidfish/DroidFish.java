@@ -55,6 +55,7 @@ import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.UserBookFiles;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import org.petero.droidfish.view.BoardMenus;
 import org.petero.droidfish.view.ExplorerSummary;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
@@ -127,11 +128,8 @@ import android.text.TextWatcher;
 import android.util.Pair;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.View.OnClickListener;
-import android.view.View.OnTouchListener;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.ArrayAdapter;
@@ -892,6 +890,7 @@ public class DroidFish extends AppCompatActivity
     /** Re-initialize UI when layout should change because of rotation or handedness change. */
     private void reInitUI() {
         ChessBoardPlay oldCB = cb;
+        ChessBoardPlay.Focus focus = oldCB.saveFocus();
         String statusStr = status.getText().toString();
         initUI();
         readPrefs(true);
@@ -904,6 +903,7 @@ public class DroidFish extends AppCompatActivity
         cb.setBlindMode(oldCB.blindMode);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        cb.restoreFocus(focus);
         setStatusString(statusStr);
         moveList.setOnLinkClickListener(gameTextListener);
         moveListUpdated();
@@ -938,7 +938,6 @@ public class DroidFish extends AppCompatActivity
         overrideViewAttribs();
 
         // title lines need to be regenerated every time due to layout changes (rotations)
-        View firstTitleLine = findViewById(R.id.first_title_line);
         secondTitleLine = findViewById(R.id.second_title_line);
         whiteTitleText = findViewById(R.id.white_clock);
         whiteTitleText.setSelected(true);
@@ -969,26 +968,22 @@ public class DroidFish extends AppCompatActivity
 
         initDrawers();
 
-        class ClickListener implements OnClickListener, OnTouchListener {
-            private float touchX = -1;
-            @Override
-            public void onClick(View v) {
-                boolean left = touchX <= v.getWidth() / 2.0;
-                drawerLayout.openDrawer(left ? Gravity.LEFT : Gravity.RIGHT);
-                touchX = -1;
-            }
-
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                touchX = event.getX();
-                return false;
-            }
-        }
-        ClickListener listener = new ClickListener();
-        firstTitleLine.setOnClickListener(listener);
-        firstTitleLine.setOnTouchListener(listener);
-        secondTitleLine.setOnClickListener(listener);
-        secondTitleLine.setOnTouchListener(listener);
+        BoardMenus menus = new BoardMenus(drawerLayout);
+        menus.bind(whiteTitleText, Gravity.LEFT, R.string.board_main_menu, R.string.white);
+        menus.bind(blackTitleText, Gravity.RIGHT, R.string.board_game_menu, R.string.black);
+        // Keep the optional material strip as a touch shortcut. The named
+        // clock buttons above are the two keyboard and TalkBack targets.
+        whiteFigText.setFocusable(false);
+        blackFigText.setFocusable(false);
+        secondTitleLine.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                v.setTag(R.id.second_title_line, event.getX() <= v.getWidth() / 2f);
+            return false;
+        });
+        secondTitleLine.setOnClickListener(v -> drawerLayout.openDrawer(
+                Boolean.FALSE.equals(v.getTag(R.id.second_title_line)) ? Gravity.RIGHT : Gravity.LEFT));
+        secondTitleLine.setFocusable(false);
+        secondTitleLine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         cb = findViewById(R.id.chessboard);
         cb.setFocusable(true);
@@ -1548,9 +1543,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        drawerLayout.openDrawer(Gravity.LEFT);
-        return false;
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
 
     private void openExplorer() {

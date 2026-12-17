@@ -23,7 +23,7 @@ import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
-import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.AccessibleChessBoard;
 
 import android.content.Context;
 import android.content.res.Configuration;
@@ -33,19 +33,16 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.util.AttributeSet;
-import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
 
-import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
 import java.util.List;
 
 /** Chess board widget suitable for edit mode. */
-public class ChessBoardEdit extends ChessBoard {
+public class ChessBoardEdit extends AccessibleChessBoard {
     private final boolean landScape;
     private final EditorAccessibility accessibility;
     private final Paint focusPaint = new Paint();
@@ -67,8 +64,7 @@ public class ChessBoardEdit extends ChessBoard {
         Configuration config = getResources().getConfiguration();
         landScape = (config.orientation == Configuration.ORIENTATION_LANDSCAPE);
         accessibility = new EditorAccessibility();
-        ViewCompat.setAccessibilityDelegate(this, accessibility);
-        setFocusableInTouchMode(true);
+        setCells(accessibility);
         focusPaint.setStyle(Paint.Style.STROKE);
         focusPaint.setColor(Color.CYAN);
     }
@@ -307,44 +303,6 @@ public class ChessBoardEdit extends ChessBoard {
         post(() -> {
             updatePending = false;
             accessibility.invalidateRoot();
-        });
-    }
-
-    @Override public boolean dispatchHoverEvent(MotionEvent event) {
-        return accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
-    }
-
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers() && keyboardFocus() >= 0) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                return accessibility.activate(keyboardFocus());
-            return true;
-        }
-        return accessibility.dispatchKeyEvent(event) || super.dispatchKeyEvent(event);
-    }
-
-    @Override protected void onFocusChanged(boolean gainFocus, int direction, Rect previous) {
-        super.onFocusChanged(gainFocus, direction, previous);
-        if (accessibility != null)
-            accessibility.onFocusChanged(gainFocus, direction, previous);
-    }
-
-    public int keyboardFocus() {
-        return accessibility.getKeyboardFocusedVirtualViewId();
-    }
-
-    public int accessibilityFocus() {
-        return accessibility.getAccessibilityFocusedVirtualViewId();
-    }
-
-    /** The editor replaces the board on rotation. Re-focus the same logical
-     *  cell after the replacement has been attached and measured. */
-    public void restoreFocus(int keyboard, int explored) {
-        post(() -> {
-            if (!isAttachedToWindow()) return;
-            if (keyboard >= 0) accessibility.requestKeyboardFocusForVirtualView(keyboard);
-            if (explored >= 0) getAccessibilityNodeProvider().performAction(explored,
-                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
         });
     }
 

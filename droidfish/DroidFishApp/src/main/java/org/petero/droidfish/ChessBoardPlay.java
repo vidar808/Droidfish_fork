@@ -26,7 +26,7 @@ import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
-import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.AccessibleChessBoard;
 import org.petero.droidfish.view.MoveListView;
 
 import android.content.Context;
@@ -38,20 +38,17 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.util.AttributeSet;
 import android.util.Pair;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
 /** Chess board widget suitable for play mode. */
-public class ChessBoardPlay extends ChessBoard {
+public class ChessBoardPlay extends AccessibleChessBoard {
     private PGNOptions pgnOptions = null;
     boolean oneTouchMoves;
     private final BoardAccessibility accessibility;
@@ -68,8 +65,7 @@ public class ChessBoardPlay extends ChessBoard {
         super(context, attrs);
         oneTouchMoves = false;
         accessibility = new BoardAccessibility();
-        ViewCompat.setAccessibilityDelegate(this, accessibility);
-        setFocusableInTouchMode(true);
+        setCells(accessibility);
         keyboardFocusPaint.setStyle(Paint.Style.STROKE);
         keyboardFocusPaint.setColor(Color.CYAN);
     }
@@ -126,28 +122,6 @@ public class ChessBoardPlay extends ChessBoard {
         sqSize = Math.min(w, h) / 8;
         computeOrigin(w, h);
         onBoardStateChanged();
-    }
-
-    @Override public boolean dispatchHoverEvent(MotionEvent event) {
-        return accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
-    }
-
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers()) {
-            int square = accessibility.getKeyboardFocusedVirtualViewId();
-            if (square >= 0) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                    return activateAccessibleSquare(square);
-                return true;
-            }
-        }
-        return accessibility.dispatchKeyEvent(event) || super.dispatchKeyEvent(event);
-    }
-
-    @Override protected void onFocusChanged(boolean gainFocus, int direction, Rect previous) {
-        super.onFocusChanged(gainFocus, direction, previous);
-        if (accessibility != null)
-            accessibility.onFocusChanged(gainFocus, direction, previous);
     }
 
     private boolean activateAccessibleSquare(int square) {
@@ -309,7 +283,7 @@ public class ChessBoardPlay extends ChessBoard {
 
     @Override
     protected void drawExtraSquares(Canvas canvas) {
-        int square = accessibility.getKeyboardFocusedVirtualViewId();
+        int square = keyboardFocus();
         if (isFocused() && !isInTouchMode() && square >= 0) {
             XYCoord p = sqToPix(Position.getX(square), Position.getY(square));
             float inset = Math.max(2, sqSize / 24f);
