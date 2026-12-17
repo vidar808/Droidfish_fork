@@ -228,6 +228,54 @@ class TestRelayServer:
         calls = writer.write.call_args_list
         assert any("ERROR max sessions" in str(call) for call in calls)
 
+    @staticmethod
+    async def _register(session_id, address):
+        """Register a server and return (task, writer) once it was answered."""
+        writer = mock_writer()
+        writer.get_extra_info = lambda key: (address, 5000) if key == "peername" else None
+        task = asyncio.create_task(relay_server.handle_server_role(
+            session_id, asyncio.StreamReader(), writer))
+        for _ in range(100):
+            if writer.write.called:
+                break
+            await asyncio.sleep(0.01)
+        return task, writer
+
+    @pytest.mark.asyncio
+    async def test_one_address_cannot_use_up_all_sessions(self, monkeypatch):
+        monkeypatch.setattr(relay_server, "MAX_SESSIONS_PER_ADDRESS", 3)
+        results = [await self._register(f"flood{i}", "198.51.100.7") for i in range(5)]
+        assert [written(w).split()[0] for _, w in results] == \
+            [b"REGISTERED"] * 3 + [b"ERROR"] * 2
+        other = await self._register("other", "203.0.113.9")
+        assert written(other[1]) == b"REGISTERED\n"
+        for task, _ in results + [other]:
+            task.cancel()
+        await asyncio.gather(*(t for t, _ in results + [other]), return_exceptions=True)
+        assert relay_server.sessions == {}
+        # A closed session makes room again
+        task, writer = await self._register("flood9", "198.51.100.7")
+        assert written(writer) == b"REGISTERED\n"
+        task.cancel()
+
+    @pytest.mark.parametrize("peer, expected", [
+        ("198.51.100.7", "198.51.100.7"), ("::ffff:198.51.100.7", "198.51.100.7"),
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"), (None, None),
+    ])
+    def test_address(self, peer, expected):
+        writer = mock_writer()
+        writer.get_extra_info = lambda key: peer and (peer, 1)
+        assert relay_server._address(writer) == expected
+
+    @pytest.mark.asyncio
+    async def test_session_id_is_not_logged(self, caplog):
+        caplog.set_level("DEBUG")
+        secret = "0123456789abcdef01234567"
+        task, _ = await self._register(secret, "198.51.100.7")
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert "012345..." in caplog.text and secret not in caplog.text
+
     @pytest.mark.asyncio
     async def test_stale_cleanup(self):
         """Stale sessions should be cleaned up."""

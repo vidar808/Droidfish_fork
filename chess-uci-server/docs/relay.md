@@ -83,6 +83,7 @@ message from any connection within 10 seconds, or the connection is closed.
 | Message                          | Cause                                            |
 |----------------------------------|--------------------------------------------------|
 | `ERROR max sessions reached\n`   | Session limit exceeded (default 100)             |
+| `ERROR max sessions per address reached\n` | One address registered too many servers (default 20) |
 | `ERROR session already registered\n` | Server registration refused: a live server already owns this session (see 7.2) |
 | `ERROR session busy\n`           | Client refused: the session is already paired with another client |
 | `ERROR unknown session\n`        | Client requested a session ID with no registered (live) server |
@@ -139,13 +140,14 @@ to content -- it simply copies bytes in both directions.
 ### 4.1 Command-Line Usage
 
 ```bash
-python3 relay_server.py [--port PORT] [--max-sessions N]
+python3 relay_server.py [--port PORT] [--max-sessions N] [--max-sessions-per-address N]
 ```
 
 | Flag              | Default | Description                        |
 |-------------------|---------|------------------------------------|
 | `--port`          | 19000   | TCP port to listen on              |
 | `--max-sessions`  | 100     | Maximum concurrent sessions        |
+| `--max-sessions-per-address` | 20 | Maximum sessions registered from one address (IPv6: one /64 network) |
 
 The server listens on `0.0.0.0` (all interfaces) and logs to stdout with
 timestamps.
@@ -472,7 +474,9 @@ Mitigations without TLS:
 
 ### 8.3 Denial of Service
 
-- The `--max-sessions` limit (default 100) prevents session exhaustion.
+- The `--max-sessions` limit (default 100) bounds resource use, and `--max-sessions-per-address` (default 20) keeps one address from taking all sessions.
+- Logs contain only the start of a session ID, since the whole ID gives access to the session.
+- `deploy-relay.sh` runs the relay as a temporary user without privileges. Run the script again to update an existing relay, including one installed as root by an older version.
 - The 10-second protocol timeout on initial connection prevents slowloris
   attacks.
 - Stale session cleanup prevents abandoned sessions from accumulating;

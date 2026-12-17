@@ -7,6 +7,15 @@ Type=simple
 ExecStart=/usr/bin/python3 /opt/chess-relay/relay_server.py --port 19000
 Restart=on-failure
 RestartSec=5
+# The relay needs no files and no privileges, so run it as a temporary user.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
 StandardOutput=journal
 StandardError=journal
 

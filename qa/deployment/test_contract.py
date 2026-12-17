@@ -107,6 +107,17 @@ def test_installer_internet_option_requires_tls_and_token(tmp_path):
     assert config["enable_upnp"] is True
 
 
+def test_relay_service_is_unprivileged_and_matches_the_deploy_script():
+    unit = (SERVER / "deploy/relay/chess-relay.service").read_text()
+    script = (SERVER / "deploy/relay/deploy-relay.sh").read_text()
+    assert "DynamicUser=yes" in unit
+    generated = script.split("<<EOF\n", 1)[1].split("\nEOF\n", 1)[0] + "\n"
+    for variable, value in (("$RELAY_DIR", "/opt/chess-relay"), ("$RELAY_PORT", "19000")):
+        generated = generated.replace(variable, value)
+    assert generated == unit
+    assert "systemctl restart chess-relay" in script
+
+
 def test_service_start_stop_and_working_directory_agree():
     unit = configparser.ConfigParser(interpolation=None)
     unit.read(LINUX / "chess-uci-server.service")

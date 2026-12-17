@@ -23,6 +23,7 @@ License: GPL-3.0
 
 import argparse
 import asyncio
+import ipaddress
 import logging
 import socket
 import time
@@ -34,6 +35,9 @@ sessions = {}
 sessions_lock = asyncio.Lock()
 
 MAX_SESSIONS = 100
+# Registration needs no password, so one address must not use up all sessions.
+# A server in single-port mode needs one session, otherwise one per engine.
+MAX_SESSIONS_PER_ADDRESS = 20
 STALE_TIMEOUT = 3600  # 1 hour; applies to unpaired registrations only
 
 # An unpaired registration older than this may be replaced by a new server
@@ -48,6 +52,27 @@ REPLACE_UNPAIRED_AFTER = 600
 TCP_KEEPIDLE = 60
 TCP_KEEPINTVL = 15
 TCP_KEEPCNT = 4
+
+
+def _log_id(session_id):
+    """Start of a session ID. The whole ID gives access, so it is never logged."""
+    return session_id[:6] + "..."
+
+
+def _address(writer):
+    """Address to count sessions by: an IPv6 network usually is one customer."""
+    peer = writer.get_extra_info("peername")
+    if not peer:
+        return None
+    try:
+        ip = ipaddress.ip_address(peer[0])
+    except ValueError:
+        return peer[0]
+    if ip.version == 6:
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return str(ip)
 
 
 def _enable_keepalive(writer):
@@ -133,8 +158,8 @@ async def relay_pair(session_id, server_reader, server_writer,
                      client_reader, client_writer):
     """Pipe both directions; when either ends, tear down the other as well."""
     tasks = [
-        asyncio.ensure_future(pipe(server_reader, client_writer, f"{session_id} s->c")),
-        asyncio.ensure_future(pipe(client_reader, server_writer, f"{session_id} c->s")),
+        asyncio.ensure_future(pipe(server_reader, client_writer, f"{_log_id(session_id)} s->c")),
+        asyncio.ensure_future(pipe(client_reader, server_writer, f"{_log_id(session_id)} c->s")),
     ]
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -187,12 +212,13 @@ async def handle_server_role(session_id, reader, writer):
     "ERROR session already registered".
     """
     peer = writer.get_extra_info("peername")
+    address = _address(writer)
     async with sessions_lock:
         old = sessions.get(session_id)
         if old is not None:
             if not _registration_replaceable(old):
                 logging.warning(
-                    f"Session {session_id}: rejected server registration from "
+                    f"Session {_log_id(session_id)}: rejected server registration from "
                     f"{peer}: a live server already owns this session "
                     f"({'paired' if _is_paired(old) else 'waiting'})")
                 writer.write(b"ERROR session already registered\n")
@@ -209,7 +235,7 @@ async def handle_server_role(session_id, reader, writer):
             old_event = old.get("paired_event")
             if old_event and not old_event.is_set():
                 old_event.set()  # wake old handler so it can exit cleanly
-            logging.info(f"Session {session_id}: server reconnected (replaced old)")
+            logging.info(f"Session {_log_id(session_id)}: server reconnected (replaced old)")
 
         elif len(sessions) >= MAX_SESSIONS:
             writer.write(b"ERROR max sessions reached\n")
@@ -217,8 +243,18 @@ async def handle_server_role(session_id, reader, writer):
             writer.close()
             return
 
+        elif address is not None and MAX_SESSIONS_PER_ADDRESS <= sum(
+                s.get("address") == address for s in sessions.values()):
+            logging.warning(f"Rejected server registration from {address}: "
+                            f"already has {MAX_SESSIONS_PER_ADDRESS} sessions")
+            writer.write(b"ERROR max sessions per address reached\n")
+            await writer.drain()
+            writer.close()
+            return
+
         paired_event = asyncio.Event()
         my_session = {
+            "address": address,
             "server_reader": reader,
             "server_writer": writer,
             "registered_at": time.time(),
@@ -233,12 +269,12 @@ async def handle_server_role(session_id, reader, writer):
     try:
         writer.write(b"REGISTERED\n")
         await writer.drain()
-        logging.info(f"Session {session_id}: server registered")
+        logging.info(f"Session {_log_id(session_id)}: server registered")
 
         # Wait for a client to pair, watching for the server going away
         if not await _wait_for_pair_or_server_loss(reader, paired_event):
             my_session["server_dead"] = True
-            logging.info(f"Session {session_id}: server disconnected before pairing")
+            logging.info(f"Session {_log_id(session_id)}: server disconnected before pairing")
             return
 
         # Check if we were superseded by a newer server reconnection
@@ -252,10 +288,10 @@ async def handle_server_role(session_id, reader, writer):
 
         writer.write(b"PAIRED\n")
         await writer.drain()
-        logging.info(f"Session {session_id}: paired, starting data relay")
+        logging.info(f"Session {_log_id(session_id)}: paired, starting data relay")
 
         await relay_pair(session_id, reader, writer, client_reader, client_writer)
-        logging.info(f"Session {session_id}: relay ended")
+        logging.info(f"Session {_log_id(session_id)}: relay ended")
     finally:
         # Whatever happened, release this registration completely: remove it
         # (unless a newer server already replaced it), close both ends, and
@@ -282,7 +318,7 @@ async def handle_client_role(session_id, reader, writer):
             writer.close()
             return
         if _is_paired(session):
-            logging.warning(f"Session {session_id}: rejected client from "
+            logging.warning(f"Session {_log_id(session_id)}: rejected client from "
                             f"{writer.get_extra_info('peername')}: already paired")
             writer.write(b"ERROR session busy\n")
             await writer.drain()
@@ -298,7 +334,7 @@ async def handle_client_role(session_id, reader, writer):
         session["paired_event"].set()
         writer.write(b"CONNECTED\n")
 
-    logging.info(f"Session {session_id}: client connected")
+    logging.info(f"Session {_log_id(session_id)}: client connected")
     try:
         await writer.drain()
     except (ConnectionError, OSError):
@@ -375,13 +411,14 @@ async def cleanup_stale_sessions():
                 event = session.get("paired_event")
                 if event is not None and not event.is_set():
                     event.set()  # wake the server handler so it exits
-                logging.info(f"Session {sid}: cleaned up (stale)")
+                logging.info(f"Session {_log_id(sid)}: cleaned up (stale)")
 
 
-async def run_server(port, max_sessions):
+async def run_server(port, max_sessions, max_per_address=MAX_SESSIONS_PER_ADDRESS):
     """Start the relay server."""
-    global MAX_SESSIONS
+    global MAX_SESSIONS, MAX_SESSIONS_PER_ADDRESS
     MAX_SESSIONS = max_sessions
+    MAX_SESSIONS_PER_ADDRESS = max_per_address
 
     server = await asyncio.start_server(handle_connection, "0.0.0.0", port)
     addr = server.sockets[0].getsockname()
@@ -403,6 +440,9 @@ def main():
                         help="TCP port to listen on (default: 19000)")
     parser.add_argument("--max-sessions", type=int, default=100,
                         help="Maximum concurrent sessions (default: 100)")
+    parser.add_argument("--max-sessions-per-address", type=int,
+                        default=MAX_SESSIONS_PER_ADDRESS,
+                        help="Maximum sessions registered from one address (default: %(default)s)")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -410,7 +450,7 @@ def main():
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
 
-    asyncio.run(run_server(args.port, args.max_sessions))
+    asyncio.run(run_server(args.port, args.max_sessions, args.max_sessions_per_address))
 
 
 if __name__ == "__main__":

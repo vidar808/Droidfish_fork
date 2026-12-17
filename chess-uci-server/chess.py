@@ -2540,7 +2540,7 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
     while True:
         try:
             logging.info(f"Relay: Connecting to {relay_host}:{relay_port} "
-                         f"for {engine_name} (session {session_id})")
+                         f"for {engine_name} (session {session_id[:6]}...)")
             if ssl_ctx is not None:
                 reader, writer = await _open_relay_connection(relay_host, relay_port)
             else:
@@ -2560,7 +2560,7 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
             if resp_text != "REGISTERED":
                 raise ConnectionError(f"Unexpected relay response: {resp_text}")
 
-            logging.info(f"Relay: Registered session {session_id} for {engine_name}")
+            logging.info(f"Relay: Registered session {session_id[:6]}... for {engine_name}")
 
             # Wait for PAIRED (client connected), with keepalive timeout.
             # If no client pairs within RELAY_KEEPALIVE_SEC, disconnect and
@@ -2918,7 +2918,7 @@ async def main():
                         tasks.append(relay_task)
                         logging.info(
                             f"Relay: Listening for {engine_name} via "
-                            f"{relay_url}:{relay_port} (session {relay_sessions[engine_name]})"
+                            f"{relay_url}:{relay_port} (session {relay_sessions[engine_name][:6]}...)"
                         )
 
         listeners = list(tasks)  # Everything through which clients can connect

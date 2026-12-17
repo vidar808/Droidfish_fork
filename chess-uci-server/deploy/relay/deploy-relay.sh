@@ -2,9 +2,9 @@
 # Deploy Chess UCI Relay Server on a public VPS
 # Usage: scp this script + relay_server.py to VPS, then run
 #
-# Example deployment to spacetosurf.com:
-#   scp deploy-relay.sh relay_server.py root@62.72.26.179:/tmp/
-#   ssh root@62.72.26.179 'bash /tmp/deploy-relay.sh'
+# Example (run it again to update the relay):
+#   scp deploy-relay.sh ../../relay_server.py root@relay.example.com:/tmp/
+#   ssh root@relay.example.com 'bash /tmp/deploy-relay.sh'
 #
 # The relay server listens on TCP port 19000 and pairs chess servers
 # with DroidFish clients that cannot connect directly (NAT/firewall).
@@ -66,6 +66,15 @@ Type=simple
 ExecStart=/usr/bin/python3 $RELAY_DIR/relay_server.py --port $RELAY_PORT
 Restart=on-failure
 RestartSec=5
+# The relay needs no files and no privileges, so run it as a temporary user.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
 StandardOutput=journal
 StandardError=journal
 
@@ -100,7 +109,8 @@ fi
 # ── Step 5: Start service ─────────────────────────────────────────
 
 echo "  [5/5] Starting relay server..."
-sudo systemctl start chess-relay
+# restart, not start: a running relay would keep the old version
+sudo systemctl restart chess-relay
 
 # Verify it's running
 sleep 1
