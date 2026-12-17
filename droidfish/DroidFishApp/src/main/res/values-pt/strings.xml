@@ -794,4 +794,28 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
         <item>Voz em alemão</item>
         <item>Voz em espanhol</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Explorador de aberturas</string>
+    <string name="explorer_start">Ir ao início</string>
+    <string name="explorer_db_local">Local</string>
+    <string name="explorer_db_imported">Importado</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Usar no jogo</string>
+    <string name="explorer_book_active">Ativo</string>
+    <string name="explorer_import">Importar</string>
+    <string name="explorer_db_masters">Mestres</string>
+    <string name="explorer_db_player">Jogador</string>
+    <string name="explorer_hdr_move">Lance</string>
+    <string name="explorer_hdr_games">Partidas</string>
+    <string name="explorer_draw">Empate</string>
+    <string name="explorer_total">Total</string>
+    <string name="explorer_curated_move">Linha</string>
+    <string name="explorer_share">%1$s das partidas</string>
+    <string name="explorer_line_hint">Linha sem estatísticas de partidas</string>
+    <string name="explorer_no_stats">Sem estatísticas de partidas</string>
+    <string name="explorer_hdr_wdb">Brancas / Empate / Pretas</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partida</item>
+        <item quantity="other">%1$s partidas</item>
+    </plurals>
 </resources>

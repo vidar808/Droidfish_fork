@@ -37,7 +37,8 @@ public final class ExplorerSummary {
         }, 0, text.length(), flags);
         long total = result.totalGames();
         if (total > 0)
-            text.append("  ·  ").append(context.getString(R.string.explorer_source_games, count(total)));
+            text.append("  ·  ").append(context.getResources().getQuantityString(
+                    R.plurals.explorer_source_games, (int)Math.min(total, Integer.MAX_VALUE), count(total)));
         if (result.opening != null && !result.opening.isEmpty())
             text.append('\n').append(result.opening);
         if (total > 0 && !result.moves.isEmpty())

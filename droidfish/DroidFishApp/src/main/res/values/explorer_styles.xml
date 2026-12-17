@@ -25,6 +25,17 @@
         <item name="android:textColor">@color/explorer_action</item>
         <item name="android:background">?android:attr/selectableItemBackground</item>
     </style>
+    <style name="ExplorerBookAction" parent="ExplorerAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:paddingLeft">4dp</item>
+        <item name="android:paddingRight">4dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">7sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
     <style name="ExplorerColumn">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>

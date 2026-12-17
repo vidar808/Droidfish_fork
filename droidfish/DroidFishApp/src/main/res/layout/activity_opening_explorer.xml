@@ -116,21 +116,20 @@
 
             <Button
                 android:id="@+id/explorerSource"
-                style="@style/ExplorerAction"
-                android:layout_width="0dp"
+                style="@style/ExplorerBookAction"
                 android:layout_weight="1"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp"
                 android:text="@string/explorer_info" />
 
             <Button
                 android:id="@+id/btnUseBook"
-                style="@style/ExplorerAction"
+                style="@style/ExplorerBookAction"
+                android:layout_weight="1.65"
                 android:text="@string/explorer_use_for_play" />
 
             <Button
                 android:id="@+id/btnImportBook"
-                style="@style/ExplorerAction"
+                style="@style/ExplorerBookAction"
+                android:layout_weight="1.35"
                 android:text="@string/explorer_import" />
         </LinearLayout>
 

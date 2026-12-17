@@ -794,4 +794,28 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
         <item>Allemand</item>
         <item>Espagnol</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Explorateur d’ouvertures</string>
+    <string name="explorer_start">Au début</string>
+    <string name="explorer_db_local">Local</string>
+    <string name="explorer_db_imported">Importé</string>
+    <string name="explorer_info">Infos</string>
+    <string name="explorer_use_for_play">Activer</string>
+    <string name="explorer_book_active">Actif</string>
+    <string name="explorer_import">Importer</string>
+    <string name="explorer_db_masters">Maîtres</string>
+    <string name="explorer_db_player">Joueur</string>
+    <string name="explorer_hdr_move">Coup</string>
+    <string name="explorer_hdr_games">Parties</string>
+    <string name="explorer_draw">Nulles</string>
+    <string name="explorer_total">Total</string>
+    <string name="explorer_curated_move">Ligne</string>
+    <string name="explorer_share">%1$s des parties</string>
+    <string name="explorer_line_hint">Ligne sans statistiques de parties</string>
+    <string name="explorer_no_stats">Aucune statistique de parties</string>
+    <string name="explorer_hdr_wdb">Blancs / Nulles / Noirs</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partie</item>
+        <item quantity="other">%1$s parties</item>
+    </plurals>
 </resources>

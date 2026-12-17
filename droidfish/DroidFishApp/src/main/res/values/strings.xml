@@ -959,7 +959,10 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="explorer_use_for_play">Use for play</string>
     <string name="explorer_book_active">Active book</string>
     <string name="explorer_play_selected">Opening book selected for computer play</string>
-    <string name="explorer_source_games">%1$s games</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s game</item>
+        <item quantity="other">%1$s games</item>
+    </plurals>
     <string name="explorer_source_lines">%1$s lines</string>
     <string name="explorer_source_moves">%1$d moves</string>
     <string name="explorer_local_description">Offline starter + curated openings. “Line” indicates a curated move without game statistics.</string>

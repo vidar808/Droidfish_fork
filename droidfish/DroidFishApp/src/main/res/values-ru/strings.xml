@@ -794,4 +794,30 @@
         <item>По-немецки</item>
         <item>По-испански</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">База дебютов</string>
+    <string name="explorer_start">В начало</string>
+    <string name="explorer_db_local">Локальная</string>
+    <string name="explorer_db_imported">Импортированная</string>
+    <string name="explorer_info">Инфо</string>
+    <string name="explorer_use_for_play">Включить</string>
+    <string name="explorer_book_active">Активна</string>
+    <string name="explorer_import">Импорт</string>
+    <string name="explorer_db_masters">Мастера</string>
+    <string name="explorer_db_player">Игрок</string>
+    <string name="explorer_hdr_move">Ход</string>
+    <string name="explorer_hdr_games">Партии</string>
+    <string name="explorer_draw">Ничья</string>
+    <string name="explorer_total">Всего</string>
+    <string name="explorer_curated_move">Вариант</string>
+    <string name="explorer_share">%1$s партий</string>
+    <string name="explorer_line_hint">Вариант без статистики партий</string>
+    <string name="explorer_no_stats">Нет статистики партий</string>
+    <string name="explorer_hdr_wdb">Белые / Ничья / Чёрные</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s партия</item>
+        <item quantity="few">%1$s партии</item>
+        <item quantity="many">%1$s партий</item>
+        <item quantity="other">%1$s партии</item>
+    </plurals>
 </resources>

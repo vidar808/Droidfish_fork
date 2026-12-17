@@ -806,7 +806,10 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="explorer_use_for_play">Aktivieren</string>
     <string name="explorer_book_active">Aktiv</string>
     <string name="explorer_play_selected">Eröffnungsbuch für den Computer ausgewählt</string>
-    <string name="explorer_source_games">%1$s Partien</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s Partie</item>
+        <item quantity="other">%1$s Partien</item>
+    </plurals>
     <string name="explorer_source_lines">%1$s Varianten</string>
     <string name="explorer_source_moves">%1$d Züge</string>
     <string name="explorer_local_description">Offline-Buch mit ausgewählten Eröffnungen. „Variante“ kennzeichnet einen empfohlenen Zug ohne Partiestatistik.</string>

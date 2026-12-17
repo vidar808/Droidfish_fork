@@ -794,4 +794,27 @@
         <item>德语语音</item>
         <item>西班牙语音</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">开局浏览器</string>
+    <string name="explorer_start">回到起点</string>
+    <string name="explorer_db_local">本地</string>
+    <string name="explorer_db_imported">已导入</string>
+    <string name="explorer_info">详情</string>
+    <string name="explorer_use_for_play">用于对弈</string>
+    <string name="explorer_book_active">使用中</string>
+    <string name="explorer_import">导入</string>
+    <string name="explorer_db_masters">大师</string>
+    <string name="explorer_db_player">棋手</string>
+    <string name="explorer_hdr_move">着法</string>
+    <string name="explorer_hdr_games">对局</string>
+    <string name="explorer_draw">和棋</string>
+    <string name="explorer_total">合计</string>
+    <string name="explorer_curated_move">变化</string>
+    <string name="explorer_share">占对局总数的 %1$s</string>
+    <string name="explorer_line_hint">无对局统计的精选变化</string>
+    <string name="explorer_no_stats">无对局统计</string>
+    <string name="explorer_hdr_wdb">白方 / 和棋 / 黑方</string>
+    <plurals name="explorer_source_games">
+        <item quantity="other">%1$s 局</item>
+    </plurals>
 </resources>

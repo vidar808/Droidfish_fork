@@ -798,4 +798,27 @@ Pawncraft는 백그라운드에 실행 중인 상태에서 다음과 같이 설�
         <item>독일어 말하기</item>
         <item>스페인어 말하기</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">오프닝 탐색기</string>
+    <string name="explorer_start">처음으로</string>
+    <string name="explorer_db_local">로컬</string>
+    <string name="explorer_db_imported">가져온 책</string>
+    <string name="explorer_info">정보</string>
+    <string name="explorer_use_for_play">대국에 사용</string>
+    <string name="explorer_book_active">사용 중</string>
+    <string name="explorer_import">가져오기</string>
+    <string name="explorer_db_masters">마스터</string>
+    <string name="explorer_db_player">플레이어</string>
+    <string name="explorer_hdr_move">수</string>
+    <string name="explorer_hdr_games">대국</string>
+    <string name="explorer_draw">무승부</string>
+    <string name="explorer_total">합계</string>
+    <string name="explorer_curated_move">변화</string>
+    <string name="explorer_share">전체 대국의 %1$s</string>
+    <string name="explorer_line_hint">대국 통계가 없는 추천 수순</string>
+    <string name="explorer_no_stats">대국 통계 없음</string>
+    <string name="explorer_hdr_wdb">화이트 / 무승부 / 블랙</string>
+    <plurals name="explorer_source_games">
+        <item quantity="other">%1$s국</item>
+    </plurals>
 </resources>

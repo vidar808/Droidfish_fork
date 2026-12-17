@@ -77,7 +77,7 @@ public final class LocalExplorerBook implements IOpeningBook, OpeningExplorer {
                     String lines = db.metadata("lines");
                     android.content.Context app = DroidFishApp.getContext();
                     description = db.metadata("source") + " · " +
-                            app.getString(R.string.explorer_source_games, db.metadata("games")) +
+                            app.getString(R.string.explorer_hdr_games) + " " + db.metadata("games") +
                             (lines.isEmpty() || "0".equals(lines) ? "" :
                                     " · " + app.getString(R.string.explorer_source_lines, lines)) +
                             " · " + app.getString(R.string.explorer_source_moves,

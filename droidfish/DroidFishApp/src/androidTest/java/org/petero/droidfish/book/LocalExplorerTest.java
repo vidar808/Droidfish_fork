@@ -94,7 +94,7 @@ public class LocalExplorerTest {
         android.text.Spanned text = (android.text.Spanned)org.petero.droidfish.view.ExplorerSummary
                 .build(context, result, () -> opened.set(true));
         assertTrue(text.toString().contains("C50: Italian Game"));
-        assertTrue(text.toString().contains(context.getString(R.string.explorer_source_games, "200")));
+        assertTrue(text.toString().contains(context.getResources().getQuantityString(R.plurals.explorer_source_games, 200, "200")));
         assertTrue(text.toString().contains(context.getString(R.string.explorer_hdr_wdb)));
         assertTrue(text.toString().contains("50% / 30% / 20%  100  ~2650"));
         android.text.style.ClickableSpan[] links = text.getSpans(0, text.length(), android.text.style.ClickableSpan.class);

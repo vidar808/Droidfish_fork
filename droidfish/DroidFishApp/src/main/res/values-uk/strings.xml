@@ -794,4 +794,30 @@
         <item>Німецька вимова</item>
         <item>Іспанська вимова</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">База дебютів</string>
+    <string name="explorer_start">На початок</string>
+    <string name="explorer_db_local">Локальна</string>
+    <string name="explorer_db_imported">Імпортована</string>
+    <string name="explorer_info">Інфо</string>
+    <string name="explorer_use_for_play">Увімкнути</string>
+    <string name="explorer_book_active">Активна</string>
+    <string name="explorer_import">Імпорт</string>
+    <string name="explorer_db_masters">Майстри</string>
+    <string name="explorer_db_player">Гравець</string>
+    <string name="explorer_hdr_move">Хід</string>
+    <string name="explorer_hdr_games">Партії</string>
+    <string name="explorer_draw">Нічия</string>
+    <string name="explorer_total">Усього</string>
+    <string name="explorer_curated_move">Варіант</string>
+    <string name="explorer_share">%1$s партій</string>
+    <string name="explorer_line_hint">Варіант без статистики партій</string>
+    <string name="explorer_no_stats">Немає статистики партій</string>
+    <string name="explorer_hdr_wdb">Білі / Нічия / Чорні</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s партія</item>
+        <item quantity="few">%1$s партії</item>
+        <item quantity="many">%1$s партій</item>
+        <item quantity="other">%1$s партії</item>
+    </plurals>
 </resources>

@@ -794,4 +794,28 @@ Si está usted utilizando la batería, se recomienda que cambie los ajustes para
         <item>Texto hablado en alemán</item>
         <item>Texto hablado en español</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Explorador de aperturas</string>
+    <string name="explorer_start">Ir al inicio</string>
+    <string name="explorer_db_local">Local</string>
+    <string name="explorer_db_imported">Importado</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Usar al jugar</string>
+    <string name="explorer_book_active">Activo</string>
+    <string name="explorer_import">Importar</string>
+    <string name="explorer_db_masters">Maestros</string>
+    <string name="explorer_db_player">Jugador</string>
+    <string name="explorer_hdr_move">Jugada</string>
+    <string name="explorer_hdr_games">Partidas</string>
+    <string name="explorer_draw">Tablas</string>
+    <string name="explorer_total">Total</string>
+    <string name="explorer_curated_move">Línea</string>
+    <string name="explorer_share">%1$s de las partidas</string>
+    <string name="explorer_line_hint">Línea sin estadísticas de partidas</string>
+    <string name="explorer_no_stats">Sin estadísticas de partidas</string>
+    <string name="explorer_hdr_wdb">Blancas / Tablas / Negras</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partida</item>
+        <item quantity="other">%1$s partidas</item>
+    </plurals>
 </resources>

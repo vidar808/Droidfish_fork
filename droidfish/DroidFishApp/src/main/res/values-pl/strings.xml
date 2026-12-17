@@ -794,4 +794,30 @@ Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzani
         <item>Mowa niemiecka</item>
         <item>Mowa hiszpańska</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Baza debiutów</string>
+    <string name="explorer_start">Na początek</string>
+    <string name="explorer_db_local">Lokalna</string>
+    <string name="explorer_db_imported">Importowana</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Włącz</string>
+    <string name="explorer_book_active">Aktywna</string>
+    <string name="explorer_import">Importuj</string>
+    <string name="explorer_db_masters">Mistrzowie</string>
+    <string name="explorer_db_player">Gracz</string>
+    <string name="explorer_hdr_move">Ruch</string>
+    <string name="explorer_hdr_games">Partie</string>
+    <string name="explorer_draw">Remis</string>
+    <string name="explorer_total">Razem</string>
+    <string name="explorer_curated_move">Wariant</string>
+    <string name="explorer_share">%1$s partii</string>
+    <string name="explorer_line_hint">Wariant bez statystyk partii</string>
+    <string name="explorer_no_stats">Brak statystyk partii</string>
+    <string name="explorer_hdr_wdb">Białe / Remis / Czarne</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partia</item>
+        <item quantity="few">%1$s partie</item>
+        <item quantity="many">%1$s partii</item>
+        <item quantity="other">%1$s partii</item>
+    </plurals>
 </resources>

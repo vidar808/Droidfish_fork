@@ -794,4 +794,28 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
         <item>German Speech</item>
         <item>Spanish Speech</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Openingsverkenner</string>
+    <string name="explorer_start">Naar het begin</string>
+    <string name="explorer_db_local">Lokaal</string>
+    <string name="explorer_db_imported">Geïmporteerd</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Activeren</string>
+    <string name="explorer_book_active">Actief</string>
+    <string name="explorer_import">Importeren</string>
+    <string name="explorer_db_masters">Meesters</string>
+    <string name="explorer_db_player">Speler</string>
+    <string name="explorer_hdr_move">Zet</string>
+    <string name="explorer_hdr_games">Partijen</string>
+    <string name="explorer_draw">Remise</string>
+    <string name="explorer_total">Totaal</string>
+    <string name="explorer_curated_move">Lijn</string>
+    <string name="explorer_share">%1$s van de partijen</string>
+    <string name="explorer_line_hint">Lijn zonder partijstatistieken</string>
+    <string name="explorer_no_stats">Geen partijstatistieken</string>
+    <string name="explorer_hdr_wdb">Wit / Remise / Zwart</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partij</item>
+        <item quantity="other">%1$s partijen</item>
+    </plurals>
 </resources>

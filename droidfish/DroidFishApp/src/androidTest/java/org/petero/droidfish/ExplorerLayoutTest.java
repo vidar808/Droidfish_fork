@@ -55,7 +55,9 @@ public class ExplorerLayoutTest {
     @Test public void localizedLabelsAndRealResultsFitAtDoubleTextSize() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-            for (Locale locale : new Locale[]{Locale.GERMAN, Locale.ENGLISH}) {
+            for (String lang : new String[]{"de", "en", "be", "es", "fr", "it", "ko", "nl",
+                    "pl", "pt", "ru", "tr", "uk", "zh-CN"}) {
+                Locale locale = Locale.forLanguageTag(lang);
                 Configuration config = new Configuration(context.getResources().getConfiguration());
                 config.fontScale = 2f;
                 config.setLocale(locale);
