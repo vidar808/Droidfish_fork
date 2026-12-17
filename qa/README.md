@@ -121,7 +121,7 @@ Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence
 .venv-qa/bin/python -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
 ```
 
-`android-ui` runs `BoardAccessibilityTest`, `BoardAnimationTest` and `MateAnalysisDisplayTest`. Keyboard moves are injected through Android; the final-animation check compares the displayed board before/after an unrelated invalidate, and mate analysis must finish on the controller's latest complete line. These establish particular regressions, not a physical-device FPS budget.
+`android-ui` runs `BoardAccessibilityTest`, `BoardAnimationTest`, `MateAnalysisDisplayTest`, `GameContinuityTest` and `GameRecoveryTest`. Recovery cases recreate the editor with an unfinished position and exercise the controller against missing, truncated and superseded snapshots. Test real process termination separately with GAME-04 and DATA-02 in [the manual checks](manual-checks.md). Keyboard moves are injected through Android; the final-animation check compares the displayed board before/after an unrelated invalidate, and mate analysis must finish on the controller's latest complete line. These establish particular regressions, not a physical-device FPS budget.
 
 Actual TalkBack is opt-in because prepared emulators may not include it. On a disposable emulator with Google's TalkBack package installed, run:
 

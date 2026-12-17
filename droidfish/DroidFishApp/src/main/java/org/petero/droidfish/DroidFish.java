@@ -198,6 +198,7 @@ public class DroidFish extends AppCompatActivity
 
     private SharedPreferences settings;
     private ObjectCache cache;
+    private GameStateStore gameState;
 
     boolean dragMoveEnabled;
     float scrollSensitivity;
@@ -555,6 +556,7 @@ public class DroidFish extends AppCompatActivity
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
         settings = PreferenceManager.getDefaultSharedPreferences(this);
         cache = new ObjectCache();
+        gameState = new GameStateStore(settings, cache);
 
         setWakeLock(false);
 
@@ -590,25 +592,9 @@ public class DroidFish extends AppCompatActivity
         tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
         ctrl.newGame(gameMode, tcData);
         setAutoMode(AutoMode.OFF);
-        {
-            byte[] data = null;
-            int version = 1;
-            if (savedInstanceState != null) {
-                byte[] token = savedInstanceState.getByteArray("gameStateT");
-                if (token != null)
-                    data = cache.retrieveBytes(token);
-                version = savedInstanceState.getInt("gameStateVersion", version);
-            } else {
-                String dataStr = settings.getString("gameState", null);
-                version = settings.getInt("gameStateVersion", version);
-                if (dataStr != null)
-                    data = strToByteArr(dataStr);
-            }
-            if (data != null)
-                ctrl.fromByteArray(data, version);
-        }
+        // Do not charge the human player for rebuilding a hidden Activity.
         ctrl.setGuiPaused(true);
-        ctrl.setGuiPaused(false);
+        gameState.restore(savedInstanceState, ctrl);
         ctrl.startGame();
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
@@ -854,33 +840,6 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private byte[] strToByteArr(String str) {
-        if (str == null)
-            return null;
-        int nBytes = str.length() / 2;
-        byte[] ret = new byte[nBytes];
-        for (int i = 0; i < nBytes; i++) {
-            int c1 = str.charAt(i * 2) - 'A';
-            int c2 = str.charAt(i * 2 + 1) - 'A';
-            ret[i] = (byte)(c1 * 16 + c2);
-        }
-        return ret;
-    }
-
-    private String byteArrToString(byte[] data) {
-        if (data == null)
-            return null;
-        StringBuilder ret = new StringBuilder(32768);
-        for (int b : data) {
-            if (b < 0) b += 256;
-            char c1 = (char)('A' + (b / 16));
-            char c2 = (char)('A' + (b & 15));
-            ret.append(c1);
-            ret.append(c2);
-        }
-        return ret.toString();
-    }
-
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
@@ -1044,19 +1003,15 @@ public class DroidFish extends AppCompatActivity
         });
     }
 
-    private static final int serializeVersion = Game.STATE_VERSION;
-
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (ctrl != null) {
             byte[] data = ctrl.toByteArray();
-            byte[] token = data == null ? null : cache.storeBytes(data);
-            outState.putByteArray("gameStateT", token);
-            outState.putInt("gameStateVersion", serializeVersion);
-            // Also save in ViewModel for process death recovery
-            if (gameViewModel != null)
-                gameViewModel.setSavedGameState(data, serializeVersion);
+            if (data != null) {
+                gameState.saveInstance(outState, data);
+                gameViewModel.setSavedGameState(data, Game.STATE_VERSION);
+            }
         }
     }
 
@@ -1087,12 +1042,7 @@ public class DroidFish extends AppCompatActivity
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
-            byte[] data = ctrl.toByteArray();
-            Editor editor = settings.edit();
-            String dataStr = byteArrToString(data);
-            editor.putString("gameState", dataStr);
-            editor.putInt("gameStateVersion", serializeVersion);
-            editor.apply();
+            gameState.persist(ctrl.toByteArray());
         }
         cpuUsageWarning.onHidden();
         super.onPause();
@@ -1101,6 +1051,7 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onDestroy() {
         thermalMonitor.stop();
+        handlerTimer.removeCallbacks(r);
         setAutoMode(AutoMode.OFF);
         if (ctrl != null)
             ctrl.shutdownEngine();
@@ -4113,6 +4064,10 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void movePlayed(Position pos, Move move, boolean computerMove) {
+        // The engine can finish while the app is in the background, after
+        // Android has already taken its snapshot of the previous turn.
+        if (computerMove && ctrl.isGuiPaused() && !isFinishing() && !isDestroyed())
+            gameState.persist(ctrl.toByteArray());
         cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);

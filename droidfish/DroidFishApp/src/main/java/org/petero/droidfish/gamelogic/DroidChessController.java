@@ -157,7 +157,6 @@ public class DroidChessController {
         return new int[]{5*60*1000, 60, 0};
     }
 
-    /** The chess clocks are stopped when the GUI is paused. */
     /** Pause or resume infinite analysis without changing the game mode. */
     public final synchronized void setAnalysisPaused(boolean paused) {
         if (analysisPaused == paused)
@@ -171,6 +170,11 @@ public class DroidChessController {
         return analysisPaused;
     }
 
+    public final synchronized boolean isGuiPaused() {
+        return guiPaused;
+    }
+
+    /** Pause human thinking time while allowing an engine reply to finish. */
     public final synchronized void setGuiPaused(boolean paused) {
         guiPaused = paused;
         updateGameMode();
@@ -324,14 +328,22 @@ public class DroidChessController {
             updateGUI();
     }
 
-    /** De-serialize from byte array. */
-    public final synchronized void fromByteArray(byte[] data, int version) {
-        try (ByteArrayInputStream bais = new ByteArrayInputStream(data);
-             DataInputStream dis = new DataInputStream(bais)) {
-            game.readFromStream(dis, version);
-            game.tree.translateMoves();
-        } catch (IOException|ChessParseError ignore) {
+    /** Only replace the game after reading a complete snapshot. */
+    public final synchronized boolean fromByteArray(byte[] data, int version) {
+        if (version < 1 || version > Game.STATE_VERSION)
+            return false;
+        try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
+            // Formats before v3 relied on the configured time control.
+            TimeControlData tc = version < 3 ? game.timeController.tcData : new TimeControlData();
+            Game restored = new Game(gameTextListener, tc);
+            restored.readFromStream(dis, version);
+            restored.tree.translateMoves();
+            game = restored;
+        } catch (IOException | ChessParseError | IndexOutOfBoundsException | IllegalArgumentException e) {
+            return false;
         }
+        updateGameMode();
+        return true;
     }
 
     /** Serialize to byte array. */
