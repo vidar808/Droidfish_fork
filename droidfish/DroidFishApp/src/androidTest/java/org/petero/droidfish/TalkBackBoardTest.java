@@ -81,6 +81,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             }
             checkGameActions();
             editWithTalkBack();
+            navigateHistory();
             android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
         } finally {
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services);
@@ -90,7 +91,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         }
     }
 
-    private void rotatePlayBoard() {
+    private void rotateActivity() {
         ChessBoardPlay old = board;
         boolean portrait = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         main(() -> activity.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -103,12 +104,66 @@ public class TalkBackBoardTest extends BoardTestFixture {
         board = activity.findViewById(R.id.chessboard);
         assertNotSame(old, board);
         awaitWindow(board);
+    }
+
+    private void rotatePlayBoard() {
+        rotateActivity();
         main(() -> {
             assertEquals(sq("e2"), board.accessibilityFocus());
             assertEquals(sq("e2"), board.selectedSquare);
         });
         awaitExploration(windowId(board), cellBounds(board, sq("e2")), "e2,");
         android.util.Log.i("BoardGesture", "Rotation kept e2 selection and TalkBack focus");
+    }
+
+    private void navigateHistory() {
+        main(() -> {
+            try {
+                activity.ctrl.setFENOrPGN("1. e4 e5 (1... c6 {Caro-Kann draft} 2. Nf3) 2. Nf3 *", true);
+                activity.ctrl.gotoMove(2);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        awaitWindow(board);
+        String label = "Start of variation, level 1, Move 1, Black, c6, Caro-Kann draft";
+        explore(windowId(board), moveBounds(label), label);
+        main(() -> assertEquals(Piece.BPAWN, board.pos.getPiece(sq("e5"))));
+        rotateActivity();
+        Rect bounds = moveBounds(label);
+        awaitExploration(windowId(board), bounds, label);
+        doubleTapAndWait(windowId(board), bounds, label);
+        main(() -> {
+            assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6")));
+            assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e5")));
+        });
+        android.util.Log.i("BoardGesture", "TalkBack followed annotated c6 through rotation and activated it");
+    }
+
+    private Rect moveBounds(String label) {
+        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        assertNotNull(root);
+        Rect bounds = findMove(root, label);
+        root.recycle();
+        assertNotNull("Missing visible move " + label, bounds);
+        return bounds;
+    }
+
+    private Rect findMove(AccessibilityNodeInfo node, String label) {
+        if (label.equals(String.valueOf(node.getContentDescription())) &&
+                node.isVisibleToUser() && node.isClickable()) {
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            return bounds;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            Rect bounds = findMove(child, label);
+            child.recycle();
+            if (bounds != null) return bounds;
+        }
+        return null;
     }
 
     private void checkGameActions() {
@@ -313,7 +368,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
         Rect bounds = cellBounds(target, id);
         int window = windowId(target);
         explore(window, bounds, label);
-        // Send exactly one double tap. Wait for the virtual cell's click event
+        doubleTapAndWait(window, bounds, label);
+    }
+
+    private void doubleTapAndWait(int window, Rect bounds, String label) {
+        // Send exactly one double tap. Wait for the virtual target's click event
         // rather than sampling game state at a fixed time after injecting it.
         long start = SystemClock.uptimeMillis();
         try {
@@ -322,7 +381,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     && event.getWindowId() == window && event.getContentDescription() != null
                     && event.getContentDescription().toString().startsWith(label), 4000);
             click.recycle();
-            android.util.Log.i("BoardGesture", "Clicked " + id + " " + label + " after " +
+            android.util.Log.i("BoardGesture", "Clicked " + label + " after " +
                     (SystemClock.uptimeMillis() - start) + " ms from first tap");
         } catch (TimeoutException e) {
             throw new AssertionError("Double tap produced no matching click on " + label +
