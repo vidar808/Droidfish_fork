@@ -1029,24 +1029,10 @@ class TestPairing:
         captured = capsys.readouterr()
         assert "Chess UCI Server" in captured.out
         assert "Pairing" in captured.out
-        assert "chess-uci-server" in captured.out
+        assert "Payload (for manual import" not in captured.out
 
-    def test_pairing_payload_structure(self, minimal_config, capsys):
-        chess.generate_pairing_qr(minimal_config)
-        captured = capsys.readouterr()
-        # Extract JSON payload from the line after the "Payload" header
-        lines = captured.out.split("\n")
-        payload = None
-        for i, line in enumerate(lines):
-            if "Payload" in line:
-                # JSON is on the next line
-                if i + 1 < len(lines):
-                    try:
-                        payload = json.loads(lines[i + 1].strip())
-                        break
-                    except json.JSONDecodeError:
-                        pass
-        assert payload is not None, "Payload JSON not found in output"
+    def test_pairing_payload_structure(self, minimal_config):
+        payload = chess.generate_pairing_qr(minimal_config)
         assert payload["type"] == "chess-uci-server"
         assert "host" in payload
         assert "engines" in payload
@@ -2447,6 +2433,15 @@ class TestPidFile:
         """is_process_alive returns False for non-existent PID."""
         assert chess.is_process_alive(99999999) is False
 
+    def test_stop_refuses_reused_live_pid(self, tmp_path):
+        path = tmp_path / "server.pid"
+        path.write_text(json.dumps({"pid": os.getppid(), "identity": "old-process"}))
+        with patch("chess.process_identity", return_value="new-process"), \
+                patch.object(chess.os, "kill") as kill:
+            assert not chess.stop_server(path)
+        kill.assert_not_called()
+        assert not path.exists()
+
     def test_stop_server_no_pid_file(self):
         """stop_server returns False when PID file doesn't exist."""
         assert chess.stop_server("/nonexistent/pid/file.pid") is False
@@ -3525,22 +3520,18 @@ class TestAdvertisedTLS:
         with open(cfg["connection_file_path"]) as f:
             return json.load(f)
 
-    def _qr_payload(self, cfg, capsys):
+    def _qr_payload(self, cfg):
         with patch("chess.get_wan_ip", return_value=None):
-            chess.generate_pairing_qr(cfg)
-        lines = capsys.readouterr().out.split("\n")
-        i = next(i for i, l in enumerate(lines) if "Payload" in l)
-        return json.loads(lines[i + 1].strip())
+            return chess.generate_pairing_qr(cfg)
 
-    def test_broken_cert_advertises_plaintext(self, minimal_config, tmp_path,
-                                              capsys, caplog):
+    def test_broken_cert_advertises_plaintext(self, minimal_config, tmp_path, caplog):
         minimal_config.update(enable_tls=True, tls_cert_path="/nonexistent/c.pem",
                               tls_key_path="/nonexistent/k.pem")
         with pytest.raises(chess.TLSInitError):
             chess.create_ssl_context(minimal_config)
         with caplog.at_level("ERROR"):
             data = self._read_conn_file(minimal_config, tmp_path)
-            payload = self._qr_payload(minimal_config, capsys)
+            payload = self._qr_payload(minimal_config)
         # Generated without a server: reports the problem, never claims TLS
         assert "refuse to start" in caplog.text
         assert "/nonexistent/c.pem" in caplog.text
@@ -3548,13 +3539,13 @@ class TestAdvertisedTLS:
         assert data["security"]["fingerprint"] == ""
         assert payload["tls"] is False
 
-    def test_working_cert_advertises_tls(self, minimal_config, tmp_path, capsys):
+    def test_working_cert_advertises_tls(self, minimal_config, tmp_path):
         cert, key = _make_self_signed_cert(str(tmp_path))
         minimal_config.update(enable_tls=True, tls_cert_path=cert, tls_key_path=key)
         data = self._read_conn_file(minimal_config, tmp_path)
         assert data["security"]["tls"] is True
         assert data["security"]["fingerprint"]
-        payload = self._qr_payload(minimal_config, capsys)
+        payload = self._qr_payload(minimal_config)
         assert payload["tls"] is True
         assert payload["fingerprint"]
 
@@ -3949,9 +3940,9 @@ class TestTailscale:
     def test_pairing_payload_and_connection_file_include_tailscale(self, minimal_config, capsys, monkeypatch):
         monkeypatch.setattr(chess, "tailscale_advertised_host", lambda cfg: "100.101.102.103")
         monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
-        chess.generate_pairing_qr(minimal_config)
+        payload = chess.generate_pairing_qr(minimal_config)
         out = capsys.readouterr().out
-        assert '"tailscale_host":"100.101.102.103"' in out
+        assert payload["tailscale_host"] == "100.101.102.103"
         assert "Tailscale: 100.101.102.103" in out
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "test.chessuci")
@@ -3964,5 +3955,53 @@ class TestTailscale:
 
     def test_no_tailscale_fields_without_tailscale(self, minimal_config, capsys, monkeypatch):
         monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
-        chess.generate_pairing_qr(minimal_config)
-        assert "tailscale_host" not in capsys.readouterr().out
+        payload = chess.generate_pairing_qr(minimal_config)
+        assert "tailscale_host" not in payload
+
+
+@pytest.mark.parametrize("key, value", [
+    ("heartbeat_time", -1), ("inactivity_timeout", float("nan")),
+    ("watchdog_timer_interval", "0"), ("max_connection_attempts", False),
+    ("connection_attempt_period", 0), ("base_port", 65536),
+    ("relay_server_port", 0),
+])
+def test_invalid_configuration_bounds(minimal_config, key, value):
+    minimal_config[key] = value
+    assert any(key in error for error in chess.validate_config(minimal_config))
+
+
+def test_find_available_port_does_not_wrap_above_65535():
+    with pytest.raises(OSError, match="65535"):
+        chess.find_available_port("127.0.0.1", 65535, exclude={65535})
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix permissions")
+def test_secret_json_paths_are_private(minimal_config, tmp_path):
+    config = tmp_path / "config.json"
+    config.write_text("{}")
+    config.chmod(0o644)
+    chess.write_config(minimal_config, config)
+    assert config.stat().st_mode & 0o777 == 0o600
+
+    connection = tmp_path / "connection.chessuci"
+    minimal_config["connection_file_path"] = str(connection)
+    with patch("chess.get_wan_ip", return_value=None):
+        chess.generate_connection_file(minimal_config)
+    assert connection.stat().st_mode & 0o777 == 0o600
+    assert json.loads(connection.read_text())["type"] == "chess-uci-server"
+
+
+@pytest.mark.asyncio
+async def test_zero_timers_keep_client_connected(fake_engine, server_env):
+    cfg = _integration_config(inactivity_timeout=0, heartbeat_time=0)
+    with patch("chess.heartbeat", new_callable=AsyncMock) as heartbeat:
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            client = await _Client.connect(port)
+            await client.handshake()
+            assert not await client.is_eof(timeout=0.15)
+            await client.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+    heartbeat.assert_not_awaited()

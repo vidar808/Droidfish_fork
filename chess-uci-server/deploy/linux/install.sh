@@ -38,7 +38,7 @@ if pip3 install -q -r "$SCRIPT_DIR/requirements.txt" 2>/dev/null; then
     echo "  [2/5] Python dependencies ........... OK"
 else
     # Bulk install failed — check each dependency individually
-    for dep in qrcode zeroconf miniupnpc; do
+    for dep in qrcode zeroconf miniupnpc psutil; do
         if ! python3 -c "import $dep" 2>/dev/null; then
             if ! pip3 install -q "$dep" 2>/dev/null; then
                 DEP_FAIL=$((DEP_FAIL + 1))
@@ -57,6 +57,7 @@ else
                 qrcode)   echo "          - qrcode: QR pairing display unavailable" ;;
                 zeroconf) echo "          - zeroconf: mDNS auto-discovery disabled" ;;
                 miniupnpc) echo "          - miniupnpc: UPnP port mapping disabled" ;;
+                psutil)   echo "          - psutil: verified stop requires Linux pidfd support" ;;
             esac
         done
         echo "        Install manually: pip3 install$MISSING_DEPS"
@@ -106,32 +107,24 @@ fi
 # ── Step 4: Generate config.json ──────────────────────────────────
 
 if [ ! -f "$SCRIPT_DIR/config.json" ]; then
-    cp "$SCRIPT_DIR/example_config.json" "$SCRIPT_DIR/config.json"
-
-    # If system stockfish found but no engines in engines/, add it to config
-    if [ -n "$SYSTEM_SF" ] && [ ! -d "$ENGINES_DIR" ] || [ "$(ls -A "$ENGINES_DIR" 2>/dev/null | wc -l)" -eq 0 ]; then
-        python3 -c "
+    python3 - "$SCRIPT_DIR" "${SYSTEM_SF:-}" <<'PYTHON'
 import json
-with open('$SCRIPT_DIR/config.json') as f:
-    cfg = json.load(f)
-cfg['engines'] = {'Stockfish': {'path': '$SYSTEM_SF', 'port': 9998}}
-with open('$SCRIPT_DIR/config.json', 'w') as f:
-    json.dump(cfg, f, indent=2)
-" 2>/dev/null || true
-    fi
+from pathlib import Path
+import runpy
+import secrets
+import sys
 
-    # Generate a default auth token for security
-    python3 -c "
-import json, secrets
-with open('$SCRIPT_DIR/config.json') as f:
-    cfg = json.load(f)
-if not cfg.get('auth_token'):
-    cfg['auth_token'] = secrets.token_hex(16)
-    cfg['auth_method'] = 'token'
-    with open('$SCRIPT_DIR/config.json', 'w') as f:
-        json.dump(cfg, f, indent=2)
-    print('  Auth token: ' + cfg['auth_token'])
-" 2>/dev/null || true
+root = Path(sys.argv[1])
+with (root / "example_config.json").open() as template:
+    config = json.load(template)
+if sys.argv[2] and not any((root / "engines").glob("*")):
+    config["engines"] = {"Stockfish": {"path": sys.argv[2], "port": 9998}}
+if not config.get("auth_token"):
+    config["auth_token"] = secrets.token_hex(16)
+    config["auth_method"] = "token"
+write = runpy.run_path(str(root / "chess.py"))["write_private_json"]
+write(config, root / "config.json")
+PYTHON
 
     echo "  [4/5] Config generated .............. OK"
 else
@@ -180,20 +173,28 @@ elif [ "$conn_choice" = "3" ]; then
     read -p "  Relay port [19000]: " relay_port
     relay_port=${relay_port:-19000}
 
-    python3 -c "
-import json, secrets
-with open('$SCRIPT_DIR/config.json') as f:
-    cfg = json.load(f)
-cfg['relay_server_url'] = '$relay_url'
-cfg['relay_server_port'] = $relay_port
-cfg['enable_upnp'] = False
-cfg['enable_single_port'] = True
-if not cfg.get('server_secret') or len(cfg.get('server_secret', '')) < 32:
-    cfg['server_secret'] = secrets.token_hex(32)
-with open('$SCRIPT_DIR/config.json', 'w') as f:
-    json.dump(cfg, f, indent=2)
-print(f'  Relay configured: {cfg[\"relay_server_url\"]}:{cfg[\"relay_server_port\"]}')
-" 2>/dev/null || echo "  WARNING: Failed to update config with relay settings"
+    python3 - "$SCRIPT_DIR" "$relay_url" "$relay_port" <<'PYTHON'
+import json
+from pathlib import Path
+import runpy
+import secrets
+import sys
+
+root = Path(sys.argv[1])
+path = root / "config.json"
+with path.open() as source:
+    config = json.load(source)
+port = int(sys.argv[3])
+if not 1 <= port <= 65535:
+    raise SystemExit("Relay port must be in 1..65535")
+config.update(relay_server_url=sys.argv[2], relay_server_port=port,
+              enable_upnp=False, enable_single_port=True)
+if len(config.get("server_secret", "")) < 32:
+    config["server_secret"] = secrets.token_hex(32)
+write = runpy.run_path(str(root / "chess.py"))["write_private_json"]
+write(config, path)
+print(f"  Relay configured: {sys.argv[2]}:{port}")
+PYTHON
     echo "  [5/5] Relay mode .................... OK"
 
 else

@@ -164,6 +164,23 @@ Each engine is a key-value pair in `engines`. Only needed if you want explicit c
 | `display_uci_communication` | bool | `false` | Print UCI traffic to console. |
 | `Log_untrusted_connection_attempts` | bool | `true` | Log untrusted connection details. |
 
+### Private files and process control
+
+New and updated `config.json` and `.chessuci` files are replaced atomically
+with Unix mode `0600`. Run processes that read them as their owning user.
+On Windows files inherit permissions from their directory. For Docker
+single-file mounts, supply a persistent `server_secret` before startup
+when relay is enabled.
+
+Engine, base and relay ports must be between 1 and 65535. Use zero to
+disable inactivity monitoring, heartbeats or the watchdog. Connection
+attempt limits and their time window must be positive.
+
+`--stop` checks the process lifetime stored by the running server. For
+older live servers that wrote only a PID, use the supervisor or terminal
+that started them. Install `psutil` from `requirements.txt` for verified
+stopping where Linux PID handles are unavailable.
+
 ### Timeouts
 
 | Key | Type | Default | Description |

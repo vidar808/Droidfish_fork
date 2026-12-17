@@ -82,3 +82,28 @@ def test_other_live_pid_is_refused_without_removing_its_file(tmp_path):
         if process.poll() is None:
             process.kill()
         process.wait(timeout=5)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Real Unix --stop acceptance")
+def test_stop_cli_signals_verified_daemon(tmp_path):
+    process, port, pid_path, log = launch(tmp_path)
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            assert process.poll() is None, log.read_text()
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                    break
+            except OSError:
+                time.sleep(.05)
+        else:
+            pytest.fail("server never listened: " + log.read_text())
+        result = subprocess.run([sys.executable, str(SCRIPT), "--stop"],
+                                cwd=tmp_path, capture_output=True, text=True, timeout=12)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert process.wait(timeout=4) == 0, log.read_text()
+        assert not pid_path.exists()
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)

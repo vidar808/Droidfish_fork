@@ -18,12 +18,10 @@ services:
       # - "9999:9999"
     volumes:
       - chess-data:/app/data
-      # The image ships a working config.json (Debian's Stockfish at
-      # /usr/games/stockfish). To use your own, mount it. Mount it WRITABLE
-      # if relay_server_url is set and server_secret is empty: the server
-      # then generates server_secret and saves it to config.json. With a
-      # read-only mount, set server_secret (64 hex chars) yourself.
-      # - ./config.json:/app/config.json
+      # The image ships a working config.json with Debian Stockfish. To
+      # use a single-file bind mount, set server_secret before mounting if
+      # relay is enabled. The server replaces files atomically when saving.
+      # - ./config.json:/app/config.json:ro
       # Extra/newer engine binaries (auto-discovered, must be executable):
       # - ./engines:/app/engines:ro
       # TLS certs (if using TLS; set tls_cert_path/tls_key_path to /app/certs/...):

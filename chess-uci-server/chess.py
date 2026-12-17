@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import platform
 import secrets
@@ -20,9 +21,11 @@ import ssl
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import ipaddress
 import re
+import select
 from concurrent.futures import ProcessPoolExecutor
 
 # ---------------------------------------------------------------------------
@@ -112,6 +115,10 @@ def ensure_server_secret(config, config_path="config.json"):
     return secret
 
 
+def valid_port(port):
+    return type(port) is int and 1 <= port <= 65535
+
+
 def validate_config(config):
     """Validate config.json has required keys with correct types.
 
@@ -151,8 +158,10 @@ def validate_config(config):
                     errors.append(f"Engine '{name}' path is not executable: '{path}'")
             if "port" not in details:
                 errors.append(f"Engine '{name}' missing required key 'port'")
-            elif not isinstance(details["port"], int):
+            elif type(details["port"]) is not int:
                 errors.append(f"Engine '{name}' port must be int, got {type(details['port']).__name__}")
+            elif not valid_port(details["port"]):
+                errors.append(f"Engine '{name}' port must be in 1..65535")
             else:
                 port = details["port"]
                 if port in seen_ports:
@@ -176,13 +185,23 @@ def validate_config(config):
         except ValueError:
             errors.append(f"Invalid subnet in trusted_subnets: '{subnet}'")
 
-    # Validate numeric ranges (only if type is correct)
-    max_conn = config.get("max_connections", 1)
-    if isinstance(max_conn, int) and max_conn < 1:
-        errors.append("max_connections must be >= 1")
-    inact_timeout = config.get("inactivity_timeout", 1)
-    if isinstance(inact_timeout, (int, float)) and inact_timeout < 0:
-        errors.append("inactivity_timeout must be >= 0")
+    for key in ("base_port", "relay_server_port"):
+        if not valid_port(config[key]):
+            errors.append(f"{key} must be an integer in 1..65535")
+
+    for key in ("max_connections", "max_connection_attempts",
+                "max_connection_attempts_from_untrusted_subnet"):
+        if key in config and (type(config[key]) is not int or config[key] < 1):
+            errors.append(f"{key} must be a positive integer")
+
+    for key, minimum in (
+            ("inactivity_timeout", 0), ("heartbeat_time", 0),
+            ("watchdog_timer_interval", 0), ("session_keepalive_timeout", 0),
+            ("info_throttle_ms", 0), ("connection_attempt_period", 1)):
+        value = config[key]
+        if (type(value) not in (int, float) or value < minimum
+                or value > sys.maxsize or not math.isfinite(value)):
+            errors.append(f"{key} must be a finite number >= {minimum}")
 
     # Validate TLS config
     if config.get("enable_tls", False):
@@ -519,19 +538,50 @@ def get_firewall_backend(config):
 # ---------------------------------------------------------------------------
 
 
+def process_identity(pid):
+    """Identify this process lifetime, independently of the recyclable PID."""
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/sys/kernel/random/boot_id") as boot, open(f"/proc/{pid}/stat") as stat_file:
+                # comm (in parentheses) may contain spaces and parentheses.
+                fields = stat_file.read().rsplit(")", 1)[1].split()
+                return f"{boot.read().strip()}:{fields[19]}"
+        except (OSError, IndexError):
+            return None
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        return str(psutil.Process(pid).create_time())
+    except psutil.Error:
+        return None
+
+
 def write_pid_file(path):
-    """Write current process PID to file."""
-    with open(path, "w") as f:
-        f.write(str(os.getpid()))
+    pid = os.getpid()
+    record = {"pid": pid, "identity": process_identity(pid)}
+    write_private_json(record, path)
+    return record
+
+
+def read_pid_record(path):
+    """Read the current PID record or a legacy numeric PID file."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            record = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return None
+    if type(record) is int:
+        record = {"pid": record, "identity": None}
+    if isinstance(record, dict) and type(record.get("pid")) is int and 1 <= record["pid"] <= 2**31-1:
+        return record
+    return None
 
 
 def read_pid_file(path):
-    """Read PID from file. Returns int PID or None."""
-    try:
-        with open(path) as f:
-            return int(f.read().strip())
-    except (FileNotFoundError, ValueError):
-        return None
+    record = read_pid_record(path)
+    return record["pid"] if record is not None else None
 
 
 def remove_pid_file(path):
@@ -567,54 +617,85 @@ def is_process_alive(pid):
 
 
 def stop_server(pid_path):
-    """Stop a running server by PID file. Sends SIGTERM, waits, force-kills."""
-    pid = read_pid_file(pid_path)
-    if pid is None:
-        print(f"No PID file found at {pid_path}")
+    """Stop only the process lifetime recorded by this server."""
+    record = read_pid_record(pid_path)
+    if record is None:
+        print(f"No valid PID file found at {pid_path}")
         return False
+    pid, expected = record["pid"], record.get("identity")
 
-    if not is_process_alive(pid):
-        print(f"Process {pid} is not running (stale PID file)")
-        remove_pid_file(pid_path)
-        return False
-
-    print(f"Stopping server (PID {pid})...")
-    if platform.system() == "Windows":
-        try:
-            import ctypes
-            PROCESS_TERMINATE = 0x0001
-            kernel32 = ctypes.windll.kernel32
-            handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
-            if handle:
-                kernel32.TerminateProcess(handle, 1)
-                kernel32.CloseHandle(handle)
-        except Exception as e:
-            print(f"Failed to terminate process: {e}")
-            return False
-    else:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            print(f"Process {pid} already exited")
+    def remove_record():
+        if read_pid_record(pid_path) == record:
             remove_pid_file(pid_path)
-            return True
 
-    # Wait up to 5 seconds for graceful exit
-    for _ in range(50):
-        if not is_process_alive(pid):
-            break
-        time.sleep(0.1)
+    actual = process_identity(pid)
+    if (actual is None and not is_process_alive(pid)) or (expected and actual and expected != actual):
+        print(f"Process {pid} no longer matches the server PID file")
+        remove_record()
+        return False
+    if pid == os.getpid() or not expected or actual != expected:
+        print(f"Cannot verify server identity for PID {pid}; no signal sent")
+        return False
 
-    if is_process_alive(pid):
-        print(f"Process {pid} did not exit gracefully, force-killing...")
-        if platform.system() != "Windows":
+    try:
+        handle = None
+        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
             try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
+                handle = os.pidfd_open(pid)
+            except OSError:
+                # Kernel or permission does not support pidfd here. Try psutil.
                 pass
+        if handle is not None:
+            try:
+                if process_identity(pid) != expected:
+                    return False
+                print(f"Stopping server (PID {pid})...")
+                signal.pidfd_send_signal(handle, signal.SIGTERM)
+                poller = select.poll()
+                poller.register(handle, select.POLLIN)
+                if not poller.poll(5000):
+                    signal.pidfd_send_signal(handle, signal.SIGKILL)
+                    if not poller.poll(5000):
+                        return False
+            finally:
+                os.close(handle)
+        else:
+            if not stop_server_with_psutil(pid, expected):
+                return False
+    except ProcessLookupError:
+        pass
+    except OSError as error:
+        print(f"Failed to stop server: {error}")
+        return False
 
-    remove_pid_file(pid_path)
+    remove_record()
     print("Server stopped")
+    return True
+
+
+def stop_server_with_psutil(pid, expected):
+    # psutil checks process creation time again before terminate/kill.
+    try:
+        import psutil
+    except ImportError:
+        print("Stopping here requires psutil to verify the process identity")
+        return False
+    try:
+        process = psutil.Process(pid)
+        if process_identity(pid) != expected:
+            return False
+        print(f"Stopping server (PID {pid})...")
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except psutil.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+    except psutil.NoSuchProcess:
+        pass
+    except psutil.Error as error:
+        print(f"Failed to stop server: {error}")
+        return False
     return True
 
 
@@ -674,8 +755,10 @@ def find_available_port(host, preferred_port, max_attempts=100, exclude=None):
     """
     if exclude is None:
         exclude = set()
-    for offset in range(max_attempts):
-        port = preferred_port + offset
+    if not valid_port(preferred_port):
+        raise OSError(f"Port outside 1..65535: {preferred_port}")
+    last_port = min(65535, preferred_port + max_attempts - 1)
+    for port in range(preferred_port, last_port + 1):
         if port in exclude:
             continue
         try:
@@ -687,7 +770,7 @@ def find_available_port(host, preferred_port, max_attempts=100, exclude=None):
             continue
     raise OSError(
         f"No available port found in range "
-        f"{preferred_port}-{preferred_port + max_attempts - 1}"
+        f"{preferred_port}-{last_port}"
     )
 
 
@@ -1714,7 +1797,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                 writer.close()
                 return
 
-    inactivity_task = asyncio.create_task(check_inactivity())
+    inactivity_task = (asyncio.create_task(check_inactivity())
+                       if inactivity_timeout > 0 else None)
     heartbeat_task = None
     loop_tasks = []
     engine_process = None
@@ -1819,9 +1903,10 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             nonlocal heartbeat_pending
             heartbeat_pending += 1
 
-        heartbeat_task = asyncio.create_task(
-            heartbeat(writer, engine_process, heartbeat_interval, on_heartbeat)
-        )
+        if heartbeat_interval > 0:
+            heartbeat_task = asyncio.create_task(
+                heartbeat(writer, engine_process, heartbeat_interval, on_heartbeat)
+            )
 
         async def process_client_commands():
             nonlocal last_activity_time, searching
@@ -1920,8 +2005,9 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             asyncio.create_task(process_client_commands()),
             asyncio.create_task(process_engine_responses()),
         ]
-        await asyncio.wait(loop_tasks + [inactivity_task],
-                           return_when=asyncio.FIRST_COMPLETED)
+        if inactivity_task is not None:
+            loop_tasks.append(inactivity_task)
+        await asyncio.wait(loop_tasks, return_when=asyncio.FIRST_COMPLETED)
 
     except ConnectionResetError:
         logging.warning(f"Client {client_ip} disconnected")
@@ -1933,7 +2019,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
         logging.error(f"Error in client_handler for {client_ip}: {e}")
     finally:
         active_engine_clients -= 1
-        inactivity_task.cancel()
+        if inactivity_task is not None:
+            inactivity_task.cancel()
         if heartbeat_task:
             heartbeat_task.cancel()
         for task in loop_tasks:
@@ -2457,18 +2544,18 @@ async def main():
 
     # PID file management
     pid_path = config.get("pid_file", "chess-uci-server.pid")
-    stale_pid = read_pid_file(pid_path)
-    if stale_pid is not None:
-        # A reused PID (notably container PID 1) can only refer to this
-        # new process here, not a different running server instance.
-        if stale_pid != os.getpid() and is_process_alive(stale_pid):
-            logging.error(f"Server already running (PID {stale_pid}). "
-                          f"Use --stop to stop it first.")
+    previous = read_pid_record(pid_path)
+    if previous is not None:
+        previous_pid = previous["pid"]
+        expected = previous.get("identity")
+        actual = process_identity(previous_pid)
+        different_lifetime = expected and actual and expected != actual
+        # Treat a live legacy PID conservatively until that server exits.
+        if previous_pid != os.getpid() and not different_lifetime and is_process_alive(previous_pid):
+            logging.error(f"Server already running (PID {previous_pid}). Use --stop if verified.")
             return 1
-        else:
-            logging.info(f"Removing stale PID file (PID {stale_pid})")
-            remove_pid_file(pid_path)
-    write_pid_file(pid_path)
+        logging.info(f"Replacing stale PID file (PID {previous_pid})")
+    own_record = write_pid_file(pid_path)
     logging.info(f"PID {os.getpid()} written to {pid_path}")
 
     # Build engine registry (explicit + auto-discovered)
@@ -2631,7 +2718,8 @@ async def main():
             renewal_task = asyncio.create_task(upnp_renewal_task(upnp_mappings, config))
             tasks.append(renewal_task)
 
-        watchdog_task = asyncio.create_task(watchdog_timer(watchdog_interval))
+        if watchdog_interval > 0:
+            tasks.append(asyncio.create_task(watchdog_timer(watchdog_interval)))
 
         # Graceful shutdown
         shutdown_event = asyncio.Event()
@@ -2656,7 +2744,6 @@ async def main():
         stop_mdns_advertisement(zc, mdns_services)
         # Cancelling the server/relay tasks closes their client
         # connections (each handler then releases its engine) ...
-        tasks.append(watchdog_task)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -2664,8 +2751,9 @@ async def main():
         await session_manager.shutdown_all()
         logging.info("Server shutdown completed")
     finally:
-        remove_pid_file(pid_path)
-        logging.info(f"PID file {pid_path} removed")
+        if read_pid_record(pid_path) == own_record:
+            remove_pid_file(pid_path)
+            logging.info(f"PID file {pid_path} removed")
 
 
 def get_cert_fingerprint(cert_path):
@@ -2877,9 +2965,8 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print(f"    Network Engines > Add > enter host '{host_ip}' and port"
               f" {payload.get('port', engines_list[0]['port']) if engines_list else '?'}")
 
-    print(f"\n  Payload (for manual import / QR generation):")
-    print(f"  {payload_json}")
     print("=" * 60 + "\n")
+    return payload
 
 
 def generate_connection_file(config, upnp_results=None, relay_sessions=None):
@@ -3001,8 +3088,7 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
         connection["available_engines"] = sorted(engines_source.keys())
 
     file_path = config.get("connection_file_path", "connection.chessuci")
-    with open(file_path, "w") as f:
-        json.dump(connection, f, indent=2)
+    write_private_json(connection, file_path)
 
     logging.info(f"Connection file written to {file_path}")
     return file_path
@@ -3321,10 +3407,27 @@ def generate_tls_certs(cert_dir="./certs"):
     return os.path.abspath(cert_path), os.path.abspath(key_path), fingerprint
 
 
+def write_private_json(value, path):
+    """Replace JSON atomically using an owner-only temporary file."""
+    path = os.path.realpath(path)
+    fd, pending = tempfile.mkstemp(prefix=".chess-uci-", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            if hasattr(os, "fchmod"):
+                os.fchmod(output.fileno(), 0o600)
+            json.dump(value, output, indent=2)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(pending, path)
+    finally:
+        if os.path.exists(pending):
+            os.unlink(pending)
+
+
 def write_config(cfg, path="config.json"):
-    """Write config dict to JSON file with pretty formatting."""
-    with open(path, "w") as f:
-        json.dump(cfg, f, indent=2)
+    """Write the server configuration without exposing its credentials."""
+    write_private_json(cfg, path)
     print(f"Config written to {path}")
 
 
@@ -3483,11 +3586,11 @@ def run_setup_wizard():
     if auth_choice == "1":
         auth_method = "token"
         auth_token = generate_auth_token()
-        print(f"  Generated token: {auth_token}")
+        print("  Generated a new authentication token.")
     elif auth_choice == "2":
         auth_method = "psk"
         psk_key = generate_auth_token(16)
-        print(f"  Generated PSK: {psk_key}")
+        print("  Generated a new pre-shared key.")
     else:
         auth_method = "none"
         print("  No authentication configured.")
@@ -3752,8 +3855,6 @@ if __name__ == "__main__":
             upnp_res, relay_res = await _resolve_endpoints(config)
             path = generate_connection_file(config, upnp_res, relay_res)
             print(f"Connection file written to: {path}")
-            with open(path) as f:
-                print(f.read())
         asyncio.run(_generate_connection())
         sys.exit(0)
 
