@@ -28,7 +28,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -138,7 +137,7 @@ public class RepertoireTrainerActivity extends Activity {
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.CENTER_HORIZONTAL);
+        buttons.setBaselineAligned(false);
         showButton = button(R.string.repertoire_show, v -> reveal());
         nextButton = button(R.string.repertoire_next, v -> {
             if (importAvailable) startImport();
@@ -146,7 +145,7 @@ public class RepertoireTrainerActivity extends Activity {
         });
         colorButton = button(userWhite ? R.string.repertoire_as_black : R.string.repertoire_as_white, v -> switchColor());
         for (Button b : new Button[]{showButton, nextButton, colorButton})
-            buttons.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            buttons.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         side.addView(buttons);
         side.addView(status);
         side.addView(feedback);
