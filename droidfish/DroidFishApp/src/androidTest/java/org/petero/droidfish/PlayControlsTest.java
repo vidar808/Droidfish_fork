@@ -126,7 +126,8 @@ public class PlayControlsTest extends BoardTestFixture {
                 assertTrue(turn.getHeight() >= turn.getLineCount() * turn.getLineHeight() - dp(root, 2));
                 View panel = root.findViewById(R.id.scrollView);
                 View thinking = root.findViewById(R.id.scrollViewBot);
-                assertTrue("Move history space " + scenario, panel.getHeight() - thinking.getHeight() >= moves.getLineHeight());
+                assertEquals("History must stop above analysis " + scenario, thinking.getTop(), panel.getBottom());
+                assertTrue("Move history space " + scenario, panel.getHeight() >= moves.getLineHeight());
                 assertTrue("Analysis space " + scenario + " actual " + thinking.getHeight()
                            + " required " + analysis.getLineHeight(), thinking.getHeight() >= analysis.getLineHeight());
                 checkTargets(bar, R.id.quickPlayButton, R.id.moreShortcuts,

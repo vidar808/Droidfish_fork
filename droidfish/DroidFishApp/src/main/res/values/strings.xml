@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="board_empty">empty</string>
+    <string name="history_move">Move %1$d, %2$s, %3$s</string>
+    <string name="history_variation_start">Start of variation, level %1$d</string>
+    <string name="history_variation">Variation, level %1$d</string>
+    <string name="history_variation_end">End of variation</string>
+    <string-array name="history_annotations">
+        <item>Good move</item>
+        <item>Mistake</item>
+        <item>Brilliant move</item>
+        <item>Blunder</item>
+        <item>Interesting move</item>
+        <item>Dubious move</item>
+    </string-array>
     <string name="board_king">king</string>
     <string name="board_queen">queen</string>
     <string name="board_rook">rook</string>

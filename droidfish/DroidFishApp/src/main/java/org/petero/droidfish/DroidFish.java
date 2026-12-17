@@ -171,7 +171,6 @@ public class DroidFish extends AppCompatActivity
     private boolean discardVariations;
 
     private TextView status;
-    private ScrollView moveListScroll;
     private MoveListView moveList;
     private View thinkingScroll;
     private TextView thinking;
@@ -575,7 +574,6 @@ public class DroidFish extends AppCompatActivity
         initUI();
 
         gameTextListener = new PgnScreenText(this, pgnOptions);
-        moveList.setOnLinkClickListener(gameTextListener);
 
         gameViewModel = new androidx.lifecycle.ViewModelProvider(this).get(GameViewModel.class);
         if (gameViewModel.isInitialized() && gameViewModel.getCtrl() != null) {
@@ -846,6 +844,7 @@ public class DroidFish extends AppCompatActivity
     private void reInitUI() {
         ChessBoardPlay oldCB = cb;
         ChessBoardPlay.Focus focus = oldCB.saveFocus();
+        MoveListView.Focus historyFocus = moveList.saveFocus();
         String statusStr = status.getText().toString();
         initUI();
         readPrefs(true);
@@ -860,8 +859,8 @@ public class DroidFish extends AppCompatActivity
         cb.userSelectedSquare = oldCB.userSelectedSquare;
         cb.restoreFocus(focus);
         setStatusString(statusStr);
-        moveList.setOnLinkClickListener(gameTextListener);
         moveListUpdated();
+        moveList.restoreFocus(historyFocus);
         updateThinkingInfo();
         ctrl.updateRemainingTime();
         ctrl.updateMaterialDiffList();
@@ -910,14 +909,12 @@ public class DroidFish extends AppCompatActivity
         summaryTitleText = findViewById(R.id.title_text_summary);
 
         status = findViewById(R.id.status);
-        moveListScroll = findViewById(R.id.scrollView);
         moveList = findViewById(R.id.moveList);
         thinkingScroll = findViewById(R.id.scrollViewBot);
         thinking = findViewById(R.id.thinking);
         defaultThinkingListTypeFace = thinking.getTypeface();
         status.setFocusable(false);
-        moveListScroll.setFocusable(false);
-        moveList.setFocusable(false);
+        findViewById(R.id.scrollView).setFocusable(false);
         thinking.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         thinking.setFocusable(false);
 
@@ -1491,6 +1488,14 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        // New input takes priority over the pending TalkBack rotation handoff.
+        if (moveList != null)
+            moveList.cancelPendingFocus();
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
@@ -1902,13 +1907,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void moveListUpdated() {
-        moveList.setText(gameTextListener.getText());
-        int currPos = gameTextListener.getCurrPos();
-        int line = moveList.getLineForOffset(currPos);
-        if (line >= 0 && autoScrollMoveList) {
-            int y = moveList.getLineStartY(line - 1);
-            moveListScroll.scrollTo(0, y);
-        }
+        moveList.setMoves(gameTextListener.getText(), gameTextListener.moves(),
+                          gameTextListener.selectedIndex(), autoScrollMoveList);
     }
 
     @Override

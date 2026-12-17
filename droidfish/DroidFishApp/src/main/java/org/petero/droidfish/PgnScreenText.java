@@ -29,34 +29,86 @@ import android.text.style.StyleSpan;
 
 import org.petero.droidfish.gamelogic.GameTree.Node;
 import org.petero.droidfish.gamelogic.PgnToken;
-import org.petero.droidfish.view.MoveListView;
 
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.List;
 
-/** PngTokenReceiver implementation that renders PGN data for screen display. */
-class PgnScreenText implements PgnToken.PgnTokenReceiver,
-                               MoveListView.OnLinkClickListener {
+/** Renders the visible PGN and its move targets in the same token pass. */
+public final class PgnScreenText implements PgnToken.PgnTokenReceiver {
     private SpannableStringBuilder sb = new SpannableStringBuilder();
-    private TreeMap<Integer, Node> offs2Node = new TreeMap<>();
+    private ArrayList<MoveLink> moves = new ArrayList<>();
+    private final HashMap<Node, MoveLink> byNode = new HashMap<>();
+    private int number, periods, nextId;
+    private String pendingComment;
+    private boolean variationStart;
     private int prevType = PgnToken.EOF;
     private int nestLevel = 0;
     private boolean col0 = true;
     private final static int indentStep = 15;
-    private int currPos = 0, endPos = 0;
+    private MoveLink current;
     private boolean upToDate = false;
-    private PGNOptions options;
-    private DroidFish df;
+    private final PGNOptions options;
+    private final DroidFish df;
 
-    private static class NodeInfo {
-        int l0, l1;
-        NodeInfo(int ls, int le) {
-            l0 = ls;
-            l1 = le;
+    /** Character positions are valid only for this rendering. The game node survives reflow. */
+    public final class MoveLink {
+        // A cached accessibility action must never select a move in a newer rendering.
+        public final int id = nextId++;
+        public final Node node;
+        public final int start, end;
+        private final int index = moves.size();
+        private final int moveNumber = number, depth = nestLevel;
+        private final boolean white = periods == 1, starts = variationStart;
+        private final String notation, before = pendingComment;
+        private String after, annotation;
+        private boolean ends;
+
+        private MoveLink(Node node, int start, int end, String notation) {
+            this.node = node;
+            this.start = start;
+            this.end = end;
+            this.notation = notation;
+        }
+
+        public void activate() {
+            if (byNode.get(node) == this)
+                df.goNode(node);
+        }
+
+        public String description() {
+            StringBuilder label = new StringBuilder();
+            if (depth > 0)
+                label.append(df.getString(starts ? R.string.history_variation_start :
+                        R.string.history_variation, depth)).append(", ");
+            if (before != null)
+                label.append(before).append(", ");
+            label.append(df.getString(R.string.history_move, moveNumber,
+                    df.getString(white ? R.string.white : R.string.black), spokenNotation(notation)));
+            if (annotation != null)
+                label.append(", ").append(annotation);
+            if (after != null)
+                label.append(", ").append(after);
+            if (ends)
+                label.append(", ").append(df.getString(R.string.history_variation_end));
+            return label.toString();
         }
     }
-    private HashMap<Node, NodeInfo> nodeToCharPos = new HashMap<>();
+
+    // The figurine font uses private-use characters, which speech engines cannot pronounce.
+    private static final int[] PIECES = {
+        R.string.board_king, R.string.board_queen, R.string.board_rook,
+        R.string.board_bishop, R.string.board_knight, R.string.board_pawn
+    };
+
+    private String spokenNotation(String notation) {
+        for (int i = 0; i < PIECES.length; i++) {
+            char glyph = (char)(PieceFontInfo.NOTATION_KING + i);
+            if (notation.indexOf(glyph) >= 0)
+                notation = notation.replace(Character.toString(glyph), df.getString(PIECES[i]) + " ");
+        }
+        return notation;
+    }
 
     PgnScreenText(DroidFish df, PGNOptions options) {
         this.df = df;
@@ -67,8 +119,12 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
         return sb;
     }
 
-    public final int getCurrPos() {
-        return currPos;
+    List<MoveLink> moves() {
+        return moves;
+    }
+
+    int selectedIndex() {
+        return current == null ? -1 : current.index;
     }
 
     @Override
@@ -108,29 +164,6 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
 
     private boolean pendingNewLine = false;
 
-    private void addMoveLink(Node node, int l0, int l1) {
-        offs2Node.put(l0, node);
-        offs2Node.put(l1, null);
-    }
-
-    @Override
-    public boolean onLinkClick(int offs) {
-        Map.Entry<Integer, Node> e = offs2Node.floorEntry(offs);
-        if (e == null)
-            return false;
-        Node node = e.getValue();
-        if (node == null && e.getKey() == offs) {
-            e = offs2Node.lowerEntry(e.getKey());
-            if (e != null)
-                node = e.getValue();
-        }
-        if (node == null)
-            return false;
-
-        df.goNode(node);
-        return true;
-    }
-
     @Override
     public void processToken(Node node, int type, String token) {
         if (    (prevType == PgnToken.RIGHT_BRACKET) &&
@@ -156,6 +189,10 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
             sb.append('"');
             break;
         case PgnToken.INTEGER:
+            // The walker always numbers White and explicitly numbers Black
+            // at a line start. An unnumbered reply belongs to the same pair.
+            number = Integer.parseInt(token);
+            periods = 0;
             if (    (prevType != PgnToken.LEFT_PAREN) &&
                     (prevType != PgnToken.RIGHT_BRACKET) && !col0)
                 sb.append(' ');
@@ -163,6 +200,7 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
             col0 = false;
             break;
         case PgnToken.PERIOD:
+            periods++;
             sb.append('.');
             col0 = false;
             break;
@@ -170,6 +208,7 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
         case PgnToken.LEFT_BRACKET:  sb.append('[');   col0 = false; break;
         case PgnToken.RIGHT_BRACKET: sb.append("]\n"); col0 = false; break;
         case PgnToken.LEFT_PAREN:
+            variationStart = true;
             nestLevel++;
             if (col0)
                 paraIndent++;
@@ -178,24 +217,39 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
             col0 = false;
             break;
         case PgnToken.RIGHT_PAREN:
+            if (!moves.isEmpty())
+                moves.get(moves.size() - 1).ends = true;
             sb.append(')');
             nestLevel--;
             pendingNewLine = true;
             break;
-        case PgnToken.NAG:
-            sb.append(Node.nagStr(Integer.parseInt(token)));
+        case PgnToken.NAG: {
+            int nag = Integer.parseInt(token);
+            String glyph = Node.nagStr(nag);
+            sb.append(glyph);
+            MoveLink link = byNode.get(node);
+            if (link != null && !glyph.isEmpty())
+                link.annotation = nag >= 1 && nag <= 6
+                        ? df.getResources().getStringArray(R.array.history_annotations)[nag - 1]
+                        : glyph.trim();
             col0 = false;
             break;
+        }
         case PgnToken.SYMBOL: {
             if ((prevType != PgnToken.RIGHT_BRACKET) && (prevType != PgnToken.LEFT_BRACKET) && !col0)
                 sb.append(' ');
             int l0 = sb.length();
             sb.append(token);
             int l1 = sb.length();
-            nodeToCharPos.put(node, new NodeInfo(l0, l1));
-            addMoveLink(node, l0, l1);
-            if (endPos < l0)
-                endPos = l0;
+            // Tag names and the result are symbols too, with no move node.
+            if (node != null) {
+                MoveLink link = new MoveLink(node, l0, l1, token);
+                moves.add(link);
+                byNode.put(node, link);
+                variationStart = false;
+                periods = 0;
+                pendingComment = null;
+            }
             col0 = false;
             if (nestLevel == 0)
                 paraBold = true;
@@ -213,8 +267,14 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
                 }
             }
             int l0 = sb.length();
-            sb.append(token.replaceAll("[ \t\r\n]+", " ").trim());
+            String comment = token.replaceAll("[ \t\r\n]+", " ").trim();
+            sb.append(comment);
             int l1 = sb.length();
+            MoveLink link = byNode.get(node);
+            if (link == null)
+                pendingComment = comment;
+            else
+                link.after = comment;
             int color = ColorTheme.instance().getColor(ColorTheme.PGN_COMMENT);
             sb.setSpan(new ForegroundColorSpan(color), l0, l1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             col0 = false;
@@ -232,13 +292,15 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
     @Override
     public void clear() {
         sb = new SpannableStringBuilder();
-        offs2Node.clear();
+        moves = new ArrayList<>();
+        byNode.clear();
+        current = null;
+        pendingComment = null;
+        variationStart = false;
+        number = periods = 0;
         prevType = PgnToken.EOF;
         nestLevel = 0;
         col0 = true;
-        currPos = 0;
-        endPos = 0;
-        nodeToCharPos.clear();
         paraStart = 0;
         paraIndent = 0;
         paraBold = false;
@@ -252,16 +314,13 @@ class PgnScreenText implements PgnToken.PgnTokenReceiver,
     @Override
     public void setCurrent(Node node) {
         sb.removeSpan(bgSpan);
-        NodeInfo ni = nodeToCharPos.get(node);
-        if ((ni == null) && (node != null) && (node.getParent() != null))
-            ni = nodeToCharPos.get(node.getParent());
-        if (ni != null) {
+        current = byNode.get(node);
+        if (current == null && node != null)
+            current = byNode.get(node.getParent());
+        if (current != null) {
             int color = ColorTheme.instance().getColor(ColorTheme.CURRENT_MOVE);
             bgSpan = new BackgroundColorSpan(color);
-            sb.setSpan(bgSpan, ni.l0, ni.l1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            currPos = ni.l0;
-        } else {
-            currPos = 0;
+            sb.setSpan(bgSpan, current.start, current.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
 }
