@@ -126,8 +126,7 @@ public class QuickPlayDialog {
         // Time control dropdown
         String[] timeLabels = context.getResources().getStringArray(R.array.quick_play_time_labels);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
-            context, android.R.layout.simple_spinner_item, timeLabels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            context, R.layout.quick_play_time_item, timeLabels);
         timeSpinner.setAdapter(adapter);
         int timeIdx = prefs.getInt(PREF_TIME, DEFAULT_TIME_IDX);
         if (timeIdx < 0 || timeIdx >= TIME_VALUES.length || timeIdx >= timeLabels.length)

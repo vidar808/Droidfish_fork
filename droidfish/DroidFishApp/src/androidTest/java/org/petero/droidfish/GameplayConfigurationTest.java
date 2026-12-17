@@ -113,7 +113,10 @@ public class GameplayConfigurationTest {
     @Test public void blackFiveMinutes() { preset(2, true, 300000, 0); }
     @Test public void whiteTenMinutes() { preset(3, false, 600000, 0); }
     @Test public void blackTenMinutes() { preset(3, true, 600000, 0); }
-    @Test public void whiteIncrement() { preset(4, false, 900000, 10000); }
+    @Test public void whiteIncrement() {
+        preset(4, false, 900000, 10000);
+        clockApplied(false, 4, new int[]{900000, 0, 10000});
+    }
     @Test public void blackIncrement() { preset(4, true, 900000, 10000); }
     @Test public void whiteClassical() { preset(5, false, 1800000, 0); }
     @Test public void blackClassical() { preset(5, true, 1800000, 0); }
@@ -163,7 +166,7 @@ public class GameplayConfigurationTest {
         assertArrayEquals(new int[]{300000,0}, result.get());
     }
 
-    private void settingsApplied(boolean black) {
+    private void clockApplied(boolean black, int preset, int[] expected) {
         // Each click opens a menu, dialog or popup: retry the next lookup until it is up.
         // A tap that arrives late on a busy device counts as a long press, which opens
         // the left drawer: close it (Back) and tap again.
@@ -171,16 +174,16 @@ public class GameplayConfigurationTest {
         TestWindows.retry(() -> onView(withText(R.string.quick_play)).perform(click()));
         TestWindows.retry(() -> onView(withId(black ? R.id.quick_play_black : R.id.quick_play_white)).perform(click()));
         TestWindows.retry(() -> onView(withId(R.id.quick_play_time)).perform(click()));
-        TestWindows.retry(() -> onData(anything()).inRoot(isPlatformPopup()).atPosition(6).perform(click()));
+        TestWindows.retry(() -> onData(anything()).inRoot(isPlatformPopup()).atPosition(preset).perform(click()));
         TestWindows.retry(() -> onView(withText(R.string.start_game)).perform(click()));
         AtomicReference<int[]> actual = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> actual.set(activity.ctrl.getTimeLimit()));
-        assertArrayEquals(new int[]{420000,30,2000}, actual.get());
+        assertArrayEquals(expected, actual.get());
         assertEquals(Integer.toString(black ? GameMode.PLAYER_BLACK : GameMode.PLAYER_WHITE), preferences.getString("gameMode", ""));
     }
 
-    @Test public void whiteSettingsClockAppliedByActualController() { settingsApplied(false); }
-    @Test public void blackSettingsClockAppliedByActualController() { settingsApplied(true); }
+    @Test public void whiteSettingsClockAppliedByActualController() { clockApplied(false, 6, new int[]{420000, 30, 2000}); }
+    @Test public void blackSettingsClockAppliedByActualController() { clockApplied(true, 6, new int[]{420000, 30, 2000}); }
 
     @Test public void monotonicGameClockAdvancesDuringSleep() {
         long before = GameClock.now();

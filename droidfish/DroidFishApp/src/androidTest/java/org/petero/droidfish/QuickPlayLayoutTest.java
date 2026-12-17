@@ -1,0 +1,66 @@
+package org.petero.droidfish;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Spinner;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.petero.droidfish.activities.QuickPlayDialog;
+
+import static android.view.View.MeasureSpec.EXACTLY;
+import static android.view.View.MeasureSpec.makeMeasureSpec;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class QuickPlayLayoutTest {
+    @Test public void shortViewportKeepsClockVisibleAndPendingChoicesReachable() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            Dialog dialog = QuickPlayDialog.create(context, context.getSharedPreferences("quick-test", 0),
+                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i) -> { });
+            dialog.create();
+            ScrollView form = dialog.findViewById(R.id.quick_play_choices);
+            // Measure the form independently of the unshown window and its zero-size decor.
+            ((ViewGroup)form.getParent()).removeView(form);
+            Spinner clock = form.findViewById(R.id.quick_play_time);
+            RadioGroup side = form.findViewById(R.id.quick_play_color);
+            SeekBar strength = form.findViewById(R.id.quick_play_elo);
+            resize(form, 260, 320);
+            clock.setSelection(4);
+            side.check(R.id.quick_play_black);
+            strength.setProgress(100);
+            resize(form, 360, 120);
+            assertVisible(clock);
+            assertVisible(clock.getSelectedView());
+            form.scrollTo(0, form.getChildAt(0).getHeight());
+            assertVisible(strength);
+            resize(form, 260, 320);
+            assertEquals(4, clock.getSelectedItemPosition());
+            assertEquals(R.id.quick_play_black, side.getCheckedRadioButtonId());
+            assertEquals(100, strength.getProgress());
+        });
+    }
+
+    private void assertVisible(View view) {
+        Rect rect = new Rect();
+        assertTrue(view.getGlobalVisibleRect(rect));
+        assertEquals(view.getHeight(), rect.height());
+    }
+
+    private void resize(View view, int width, int height) {
+        float density = view.getResources().getDisplayMetrics().density;
+        int w = Math.round(width * density), h = Math.round(height * density);
+        view.measure(makeMeasureSpec(w, EXACTLY), makeMeasureSpec(h, EXACTLY));
+        view.layout(0, 0, w, h);
+    }
+}
