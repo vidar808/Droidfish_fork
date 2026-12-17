@@ -169,6 +169,8 @@ public class NetworkEngine extends UCIEngineBase {
      *  Line 11: external host / UPnP IP (optional, default empty)
      *  Line 12: mDNS service name (optional, default empty)
      *  Line 13: selected remote engine (optional, default empty = use default)
+     *  Line 14: Tailscale host (optional)
+     *  Line 15: external port (optional, defaults to the LAN port)
      */
     private void parseConfig() {
         host = null;
@@ -618,7 +620,21 @@ public class NetworkEngine extends UCIEngineBase {
         // Accumulate per-strategy failure reasons for the error message
         List<String> failures = new ArrayList<>();
 
-        // 0. Try mDNS resolution first (discovers current server IP and port)
+        // 1. Try LAN direct (fast timeout, hardcoded IP)
+        if (hasLan) {
+            checkShutdown();
+            try {
+                Log.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
+                fileLog.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
+                return createSocketTo(host, portNr, LAN_TIMEOUT_MS);
+            } catch (IOException e) {
+                Log.i(TAG, "Strategy: LAN failed: " + e.getMessage());
+                fileLog.w(TAG, "Strategy: LAN failed: " + e.getMessage());
+                failures.add("LAN(" + host + ":" + portNr + "): " + e.getMessage());
+            }
+        }
+
+        // 2. Try mDNS if the saved LAN address has changed.
         if (hasMdns) {
             checkShutdown();
             try {
@@ -647,21 +663,7 @@ public class NetworkEngine extends UCIEngineBase {
             }
         }
 
-        // 1. Try LAN direct (fast timeout, hardcoded IP)
-        if (hasLan) {
-            checkShutdown();
-            try {
-                Log.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
-                fileLog.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
-                return createSocketTo(host, portNr, LAN_TIMEOUT_MS);
-            } catch (IOException e) {
-                Log.i(TAG, "Strategy: LAN failed: " + e.getMessage());
-                fileLog.w(TAG, "Strategy: LAN failed: " + e.getMessage());
-                failures.add("LAN(" + host + ":" + portNr + "): " + e.getMessage());
-            }
-        }
-
-        // 1b. Try the Tailscale address. Reachable from anywhere when the phone's
+        // 3. Try the Tailscale address. Reachable from anywhere when the phone's
         //     Tailscale VPN is on; WireGuard encrypts it end to end.
         if (hasTailscale) {
             checkShutdown();
@@ -676,7 +678,7 @@ public class NetworkEngine extends UCIEngineBase {
             }
         }
 
-        // 2. Try the external endpoint if distinct from the LAN endpoint.
+        // 4. Try the external endpoint if distinct from the LAN endpoint.
         if (hasExternal && (!externalHost.equals(host) || wanPort != portNr)) {
             checkShutdown();
             try {
@@ -690,7 +692,7 @@ public class NetworkEngine extends UCIEngineBase {
             }
         }
 
-        // 3. Try relay
+        // 5. Try relay
         if (hasRelay) {
             checkShutdown();
             try {
@@ -704,7 +706,7 @@ public class NetworkEngine extends UCIEngineBase {
             }
         }
 
-        // 4. Fall back to standard retry on primary host
+        // 6. Fall back to standard retry on primary host
         //    Skip if relay was available — retrying an unreachable host wastes time.
         checkShutdown();
         if (hasRelay || !hasLan) {
