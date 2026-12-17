@@ -1539,6 +1539,20 @@ public class DroidFish extends AppCompatActivity
         return false;
     }
 
+    private void openExplorer() {
+        Intent intent = new Intent(this, OpeningExplorerActivity.class);
+        intent.putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE, ctrl.getExplorerLine());
+        // Keep online lookups opt-in, including when an online book is enabled for play.
+        if ("imported:".equals(bookOptions.filename) &&
+                org.petero.droidfish.book.LocalBookDatabase.importedFile(this).isFile())
+            intent.putExtra("explorerSource", "imported");
+        intent.putExtra("playerName", bookOptions.lichessPlayerName);
+        intent.putExtra("playerColor", bookOptions.lichessPlayerColor);
+        intent.putExtra("lichessApiToken", bookOptions.lichessApiToken);
+        intent.putExtra("flipped", boardFlipped);
+        startActivity(intent);
+    }
+
     /** React to a selection in the left/right drawers. */
     private void handleDrawerSelection(DrawerItemId id) {
         drawerLayout.closeDrawer(Gravity.LEFT);
@@ -1588,16 +1602,9 @@ public class DroidFish extends AppCompatActivity
         case REPERTOIRE_TRAINING:
             startActivity(new Intent(DroidFish.this, RepertoireTrainerActivity.class));
             break;
-        case OPENING_EXPLORER: {
-            Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
-            i.putExtra("lichessDb", bookOptions.lichessExplorerDb);
-            i.putExtra("playerName", bookOptions.lichessPlayerName);
-            i.putExtra("playerColor", bookOptions.lichessPlayerColor);
-            i.putExtra("lichessApiToken", bookOptions.lichessApiToken);
-            i.putExtra("flipped", boardFlipped);
-            startActivity(i);
+        case OPENING_EXPLORER:
+            openExplorer();
             break;
-        }
         case MANAGE_ENGINES:
             reShowDialog(MANAGE_ENGINES_DIALOG);
             break;

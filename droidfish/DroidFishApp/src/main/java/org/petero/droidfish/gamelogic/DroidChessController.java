@@ -350,6 +350,25 @@ public class DroidChessController {
         return TextIO.toFEN(game.tree.currentPos);
     }
 
+    /** Starting FEN and only the moves leading to the current node. Do not
+     * navigate the tree, change its default variation or copy future moves. */
+    public final synchronized ArrayList<String> getExplorerLine() {
+        ArrayList<String> line = new ArrayList<>();
+        for (GameTree.Node node = game.tree.currentNode; node.getParent() != null; node = node.getParent()) {
+            Move move = node.move;
+            // Limit replay work on the UI thread. Null moves are not playable in Explorer.
+            if (line.size() >= 512 || move == null || move.from == move.to) {
+                line.clear();
+                line.add(getFEN());
+                return line;
+            }
+            line.add(TextIO.moveToUCIString(move));
+        }
+        line.add(TextIO.toFEN(game.tree.startPos));
+        java.util.Collections.reverse(line);
+        return line;
+    }
+
     /** Convert current game to PGN format. */
     public final synchronized String getPGN() {
         return game.tree.toPGN(pgnOptions);

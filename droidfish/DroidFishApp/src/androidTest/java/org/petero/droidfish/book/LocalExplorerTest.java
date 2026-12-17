@@ -15,6 +15,7 @@ import org.junit.runner.RunWith;
 import org.petero.droidfish.R;
 import org.petero.droidfish.Util;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
+import org.petero.droidfish.activities.util.ChessBoardExplorer;
 import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.TextIO;
@@ -600,6 +601,36 @@ public class LocalExplorerTest {
                         new java.util.HashSet<>((java.util.Set<String>)value));
             }
             editor.commit();
+        }
+    }
+
+    @Test public void explorerStartsOnSuppliedLineAndRestoresBrowsingIndex() throws Exception {
+        String fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 8";
+        ArrayList<String> line = new ArrayList<>(java.util.Arrays.asList(fen, "c7c5", "g1f3"));
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE, line)
+                .putExtra("flipped", true);
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertTrue(board.flipped);
+                assertFalse(activity.findViewById(R.id.btnForward).isEnabled());
+                assertEquals("8... c5 9. Nf3", ((android.widget.TextView)activity.findViewById(R.id.movePath))
+                        .getText().toString());
+                activity.findViewById(R.id.btnBack).performClick();
+            });
+            scenario.recreate();
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertTrue(board.pos.whiteMove);
+                assertTrue(activity.findViewById(R.id.btnForward).isEnabled());
+                activity.findViewById(R.id.btnBack).performClick();
+                assertEquals(fen, TextIO.toFEN(board.pos));
+                assertFalse(activity.findViewById(R.id.btnBack).isEnabled());
+                activity.findViewById(R.id.btnForward).performClick();
+                assertTrue(board.pos.whiteMove);
+            });
         }
     }
 

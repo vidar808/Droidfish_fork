@@ -949,6 +949,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="repertoire_as_black">Train Black</string>
     <string name="repertoire_status">%1$s repertoire · positions: %2$d · learned: %3$d · due: %4$d</string>
     <string name="opening_explorer_title">Opening Explorer</string>
+    <string name="explorer_start">Go to start</string>
     <string name="explorer_db_local">Local</string>
     <string name="explorer_db_imported">Imported</string>
     <string name="explorer_local_book">Bundled Opening Book (offline)</string>

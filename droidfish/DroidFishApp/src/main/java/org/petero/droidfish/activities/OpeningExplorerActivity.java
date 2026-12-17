@@ -78,6 +78,8 @@ public class OpeningExplorerActivity extends Activity {
     private static final int IMPORT_BOOK = 1701;
     /** Intent extra: open the file picker immediately (from Select opening book). */
     public static final String EXTRA_START_IMPORT = "startBookImport";
+    /** Optional starting FEN followed by the UCI moves to the board position. */
+    public static final String EXTRA_LINE = "explorerLine";
     private boolean importing;
     private ExplorerMoveAdapter adapter;
 
@@ -119,11 +121,14 @@ public class OpeningExplorerActivity extends Activity {
         tabPlayer = findViewById(R.id.tabPlayer);
         openingNameView = findViewById(R.id.openingName);
         movePathView = findViewById(R.id.movePath);
-        findViewById(R.id.explorerLine).setOnClickListener(v ->
-                new AlertDialog.Builder(this).setTitle(openingNameView.getText())
-                        .setMessage(movePathView.getVisibility() == View.VISIBLE
-                                ? movePathView.getText() : sourceInfo)
-                        .setPositiveButton(android.R.string.ok, null).show());
+        findViewById(R.id.explorerLine).setOnClickListener(v -> {
+            AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(openingNameView.getText())
+                    .setMessage(currentIndex > 0 ? movePathView.getText() : sourceInfo)
+                    .setPositiveButton(android.R.string.ok, null);
+            if (currentIndex > 0)
+                dialog.setNeutralButton(R.string.explorer_start, (d, which) -> goTo(0));
+            dialog.show();
+        });
         moveListView = findViewById(R.id.moveList);
         statusText = findViewById(R.id.statusText);
         btnBack = findViewById(R.id.btnBack);
@@ -151,17 +156,7 @@ public class OpeningExplorerActivity extends Activity {
             if (DB_VALUES[i].equals(initialSource)) { selectedDbIndex = i; break; }
         }
 
-        // Always start from standard starting position
-        posHistory = new ArrayList<>();
-        moveHistory = new ArrayList<>();
-        Position startPos;
-        try {
-            startPos = TextIO.readFEN(TextIO.startPosFEN);
-        } catch (ChessParseError e) {
-            startPos = new Position();
-        }
-        posHistory.add(startPos);
-        currentIndex = 0;
+        loadLine(getIntent().getStringArrayListExtra(EXTRA_LINE));
 
         // Database tab buttons
         tabLocal.setOnClickListener(v -> selectDb(0));
@@ -250,6 +245,7 @@ public class OpeningExplorerActivity extends Activity {
 
         // Initial state
         updateBoard();
+        updateMovePath();
         refreshExplorer();
         if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_START_IMPORT, false))
             chooseImport();
@@ -362,6 +358,32 @@ public class OpeningExplorerActivity extends Activity {
         return posHistory.get(currentIndex);
     }
 
+    private void loadLine(ArrayList<String> line) {
+        posHistory = new ArrayList<>();
+        moveHistory = new ArrayList<>();
+        if (line != null && !line.isEmpty()) {
+            try {
+                posHistory.add(TextIO.readFEN(line.get(0)));
+                for (int i = 1; i < line.size(); i++) {
+                    Move m = TextIO.UCIstringToMove(line.get(i));
+                    if (m == null || !new MoveGen().legalMoves(currentPos()).contains(m))
+                        break;
+                    appendMove(m);
+                }
+                if (posHistory.size() == line.size()) return;
+            } catch (ChessParseError ignored) { }
+            // Never present a partially reconstructed line as the requested position.
+            posHistory.clear();
+            moveHistory.clear();
+            currentIndex = 0;
+        }
+        try {
+            posHistory.add(TextIO.readFEN(TextIO.startPosFEN));
+        } catch (ChessParseError e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void applyBoardMove(Move move) {
         Position pos = currentPos();
         ArrayList<Move> legalMoves = new MoveGen().legalMoves(pos);
@@ -386,17 +408,19 @@ public class OpeningExplorerActivity extends Activity {
         while (moveHistory.size() > currentIndex)
             moveHistory.remove(moveHistory.size() - 1);
 
-        Position newPos = new Position(currentPos());
-        UndoInfo ui = new UndoInfo();
-        newPos.makeMove(legalMatch, ui);
-
-        moveHistory.add(legalMatch);
-        posHistory.add(newPos);
-        currentIndex++;
-
+        appendMove(legalMatch);
         updateBoard();
         updateMovePath();
         refreshExplorer();
+    }
+
+    private void appendMove(Move move) {
+        Position next = new Position(currentPos());
+        next.makeMove(move, new UndoInfo());
+        TextIO.fixupEPSquare(next);
+        moveHistory.add(move);
+        posHistory.add(next);
+        currentIndex++;
     }
 
     private void refreshExplorer() {
@@ -540,21 +564,19 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void goBack() {
-        if (currentIndex > 0) {
-            currentIndex--;
-            updateBoard();
-            updateMovePath();
-            refreshExplorer();
-        }
+        goTo(currentIndex - 1);
     }
 
     private void goForward() {
-        if (currentIndex < posHistory.size() - 1) {
-            currentIndex++;
-            updateBoard();
-            updateMovePath();
-            refreshExplorer();
-        }
+        goTo(currentIndex + 1);
+    }
+
+    private void goTo(int index) {
+        if (index < 0 || index >= posHistory.size()) return;
+        currentIndex = index;
+        updateBoard();
+        updateMovePath();
+        refreshExplorer();
     }
 
     private void updateBoard() {
