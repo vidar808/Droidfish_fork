@@ -30,6 +30,7 @@ import org.petero.droidfish.EngineOptions;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.IOpeningBook.BookPosInput;
+import org.petero.droidfish.gamelogic.GameClock;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Position;
@@ -97,7 +98,7 @@ public class DroidComputerPlayer {
     /** Information about current/next engine search task. */
     public static final class SearchRequest {
         int searchId;           // Unique identifier for this search request
-        long startTime;         // System time (milliseconds) when search request was created
+        long startTime;         // GameClock.now() when search request was created
 
         Position prevPos;       // Position at last null move
         ArrayList<Move> mList;  // Moves after prevPos, including ponderMove
@@ -143,7 +144,7 @@ public class DroidComputerPlayer {
         /**
          * Create a search request object.
          * @param id Search ID.
-         * @param now Current system time.
+         * @param now Current time, from GameClock.now().
          * @param mList List of moves to go from the earlier position to the current position.
          *              This list makes it possible for the computer to correctly handle draw
          *              by repetition/50 moves.
@@ -200,7 +201,7 @@ public class DroidComputerPlayer {
                                                    int numPV) {
             SearchRequest sr = new SearchRequest();
             sr.searchId = id;
-            sr.startTime = System.currentTimeMillis();
+            sr.startTime = GameClock.now();
             sr.prevPos = prevPos;
             sr.mList = mList;
             sr.currPos = currPos;
@@ -398,7 +399,7 @@ public class DroidComputerPlayer {
 
         searchRequest.ponderHit();
         if (engineState.state != MainState.PONDER)
-            searchRequest.startTime = System.currentTimeMillis();
+            searchRequest.startTime = GameClock.now();
 
         if (engineState.state == MainState.PONDER) {
             uciEngine.writeLineToEngine("ponderhit");
@@ -645,13 +646,12 @@ public class DroidComputerPlayer {
 
         // Reduce remaining time if there was an engine delay
         if (isSearch) {
-            long now = System.currentTimeMillis();
-            int delay = (int)(now - searchRequest.startTime);
+            long delay = Math.max(0, GameClock.now() - searchRequest.startTime);
             boolean wtm = searchRequest.currPos.whiteMove ^ (searchRequest.ponderMove != null);
             if (wtm)
-                searchRequest.wTime = Math.max(1, searchRequest.wTime - delay);
+                searchRequest.wTime = (int)Math.max(1, searchRequest.wTime - delay);
             else
-                searchRequest.bTime = Math.max(1, searchRequest.bTime - delay);
+                searchRequest.bTime = (int)Math.max(1, searchRequest.bTime - delay);
         }
 
         // Set strength and MultiPV parameters
