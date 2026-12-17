@@ -18,7 +18,10 @@
 
 package org.petero.droidfish;
 
+import android.content.ContentResolver;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
 import android.os.Environment;
 
 import java.io.BufferedReader;
@@ -35,11 +38,32 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.petero.droidfish.engine.EngineManifest;
 
 public class FileUtil {
+    /** Recognize connection files from both document providers and file URIs. */
+    public static boolean isChessUciFile(ContentResolver resolver, Uri uri) {
+        if (uri == null)
+            return false;
+        String name = null;
+        if (ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME},
+                                                 null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (column >= 0)
+                        name = cursor.getString(column);
+                }
+            } catch (IllegalArgumentException | SecurityException ignore) {}
+        }
+        if (name == null)
+            name = uri.getLastPathSegment();
+        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".chessuci");
+    }
+
     /** Root of the DroidFish folder tree (pgn, engines, books, tablebases, logs).
      *  Shared storage when the app may use it: Android 10 and older (legacy storage
      *  permission), or all-files access granted on Android 11+. Otherwise the app's

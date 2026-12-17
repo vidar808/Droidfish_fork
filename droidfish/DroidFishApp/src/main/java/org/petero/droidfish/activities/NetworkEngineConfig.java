@@ -56,9 +56,7 @@ import android.os.Build;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Environment;
@@ -306,9 +304,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         // Save
         findViewById(R.id.net_config_save).setOnClickListener(v -> {
-            saveConfig();
-            setResult(RESULT_OK);
-            finish();
+            if (saveConfig()) {
+                setResult(RESULT_OK);
+                finish();
+            }
         });
 
         // Cancel
@@ -326,9 +325,9 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
     }
 
-    private void saveConfig() {
+    private boolean saveConfig() {
         if (configPath == null || configPath.isEmpty())
-            return;
+            return false;
 
         String host = hostView.getText().toString().trim();
         String port = portView.getText().toString().trim();
@@ -353,13 +352,13 @@ public class NetworkEngineConfig extends AppCompatActivity {
                 existingLines = FileUtil.readFile(configPath);
             } catch (IOException exception) {
                 DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
-                return;
+                return false;
             }
         }
         File folder = file.getParentFile();
         if (folder == null || (!folder.isDirectory() && !folder.mkdirs())) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
-            return;
+            return false;
         }
 
         try (FileWriter fw = new FileWriter(new File(configPath), false)) {
@@ -379,7 +378,9 @@ public class NetworkEngineConfig extends AppCompatActivity {
                 fw.write(existingLines[15] + "\n");
         } catch (IOException e) {
             DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
+            return false;
         }
+        return true;
     }
 
     private void confirmDelete() {
@@ -491,7 +492,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             handleQrScanResult(content);
         } else if (requestCode == REQUEST_IMPORT_FILE && resultCode == RESULT_OK && data != null) {
             Uri uri = data.getData();
-            if (uri != null && isChessUciFile(uri)) {
+            if (FileUtil.isChessUciFile(getContentResolver(), uri)) {
                 Intent result = new Intent();
                 result.setData(uri);
                 setResult(RESULT_IMPORT_FILE, result);
@@ -500,22 +501,6 @@ public class NetworkEngineConfig extends AppCompatActivity {
                 DroidFishApp.toast(getString(R.string.net_config_not_chessuci), Toast.LENGTH_SHORT);
             }
         }
-    }
-
-    private boolean isChessUciFile(Uri uri) {
-        String displayName = null;
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) {
-                    displayName = cursor.getString(idx);
-                }
-            }
-        }
-        if (displayName == null) {
-            displayName = uri.getLastPathSegment();
-        }
-        return displayName != null && displayName.endsWith(".chessuci");
     }
 
     private void handleQrScanResult(String qrContent) {

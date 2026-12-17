@@ -549,14 +549,7 @@ public class DroidFish extends AppCompatActivity
         String intentFilename = null;
         boolean isChessUciImport = false;
         if (savedInstanceState == null) {
-            // Check for .chessuci file import first
-            Uri intentData = getIntent().getData();
-            if (intentData != null) {
-                String path = intentData.getPath();
-                if (path != null && path.toLowerCase(Locale.US).endsWith(".chessuci")) {
-                    isChessUciImport = true;
-                }
-            }
+            isChessUciImport = FileUtil.isChessUciFile(getContentResolver(), getIntent().getData());
             if (!isChessUciImport) {
                 Pair<String,String> pair = getPgnOrFenIntent();
                 intentPgnOrFen = pair.first;
