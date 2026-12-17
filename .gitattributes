@@ -1,0 +1,3 @@
+# The bundled engines and tablebase probers are mostly third-party C/C++.
+# Leave them out of GitHub's language statistics so the repository is listed as Java.
+droidfish/DroidFishApp/src/main/cpp/** linguist-vendored
