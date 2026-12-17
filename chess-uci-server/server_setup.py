@@ -1,4 +1,4 @@
-"""Guided setup and checks: the up, doctor, pair and down commands of chess.py.
+"""Guided setup and checks: the commands of chess.py, such as up and doctor.
 
 up      writes the configuration if there is none, finds or downloads an
         engine, starts the server in the background, runs the checks of
@@ -11,11 +11,13 @@ that scripts and agents can use both. The exit code is 0 if a client can
 connect, else 1.
 """
 
+import base64
 import contextlib
 import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import ssl
@@ -42,15 +44,32 @@ TAILSCALE_INSTALL = {
     "Darwin": "brew install --cask tailscale",
 }.get(platform.system(), "curl -fsSL https://tailscale.com/install.sh | sh")
 
+FIREWALL_RULE = "Chess UCI Server"
+
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
 
-class Check:
-    """One result. command is a fix this program can run if the user agrees."""
+def python_program():
+    """python.exe, also when this runs in pythonw.exe. The server must always
+    run in the same program, because Windows Firewall rules are for a program."""
+    folder, name = os.path.split(sys.executable)
+    if name.lower() == "pythonw.exe":
+        return os.path.join(folder, "python.exe")
+    return sys.executable
 
-    def __init__(self, name, status, message, fix="", command=None, route=None):
+
+class Check:
+    """One result.
+
+    fix says what to do. action is the same for a program, if it can be done
+    for the user: {"label": text for a button} with "commands" (lists of
+    arguments for chess.py), "program" (a command line to run) or "url" (a
+    page to open). Both "program" and "commands" mean one after the other.
+    """
+
+    def __init__(self, name, status, message, fix="", action=None, route=None):
         self.name, self.status, self.message = name, status, message
-        self.fix, self.command, self.route = fix, command, route
+        self.fix, self.action, self.route = fix, action, route
 
     def show(self):
         marker = {OK: "[ ok ]", WARN: "[warn]", FAIL: "[FAIL]", INFO: "[ -- ]"}[self.status]
@@ -62,9 +81,15 @@ class Check:
         result = {"name": self.name, "status": self.status, "message": self.message}
         if self.fix:
             result["fix"] = self.fix
+        if self.action:
+            result["action"] = self.action
         if self.route:
             result["route"] = self.route
         return result
+
+
+def up_action(label, *options):
+    return {"label": label, "commands": [["up", *options]]}
 
 
 class SetupError(Exception):
@@ -390,6 +415,20 @@ def running_record(cfg):
     return record if record and chess.record_is_running(record) else None
 
 
+def is_listening(cfg, record):
+    """True if the server with this PID record accepts connections already."""
+    ports = record.get("ports") or {}
+    port = (ports.get("base_port") if cfg.get("enable_single_port") else
+            next(iter(ports.get("engines", {}).values()), None))
+    if not port:
+        return False
+    try:
+        socket.create_connection((local_address(cfg), port), 2).close()
+        return True
+    except OSError:
+        return False
+
+
 def as_admin(command):
     """The command with the rights to change the system."""
     if IS_WINDOWS or os.geteuid() == 0:
@@ -422,7 +461,8 @@ def check_access(cfg):
     problems = chess.access_problems(cfg)
     if problems:
         return Check("Access", FAIL, " ".join(problems),
-                     chess.command_line("up --connect lan"))
+                     chess.command_line("up --connect lan"),
+                     up_action("Make it safe", "--connect", "lan"))
     mode = chess.current_connect_mode(cfg)
     notes = []
     if not chess.auth_credentials(cfg):
@@ -435,7 +475,8 @@ def check_access(cfg):
     if notes:
         return Check("Access", WARN, f"{message}, but {' and '.join(notes)}",
                      f"{chess.command_line('up --connect ' + mode)}, then pair the app again"
-                     if mode != "relay" else "turn on enable_tls and set auth_token")
+                     if mode != "relay" else "turn on enable_tls and set auth_token",
+                     up_action("Protect", "--connect", mode) if mode != "relay" else None)
     return Check("Access", OK, f"{message}. Encrypted, with an access token")
 
 
@@ -489,7 +530,8 @@ def check_tailscale(cfg, port, engines):
                      "to its Tailscale address" + (" and CONNECT=lan" if required else ""))
     if state == "missing":
         return Check("Tailscale", problem, f"not installed{purpose}",
-                     f"{TAILSCALE_INSTALL}   then run {chess.command_line('up')} again")
+                     f"{TAILSCALE_INSTALL}   then run {chess.command_line('up')} again",
+                     {"label": "Get Tailscale", "url": "https://tailscale.com/download"})
     if state != "Running":
         cli = chess.find_tailscale_cli()
         command = as_admin([cli, "up"])
@@ -499,7 +541,8 @@ def check_tailscale(cfg, port, engines):
                          "sudo systemctl enable --now tailscaled"
                          if shutil.which("systemctl") else "start the Tailscale app")
         return Check("Tailscale", WARN if not required else FAIL,
-                     "installed, but not connected", " ".join(command), command)
+                     "installed, but not connected", " ".join(command),
+                     {"label": "Connect", "program": command})
     host = chess.tailscale_advertised_host(cfg)
     if not host:
         return Check("Tailscale", problem, "connected, but it has no address")
@@ -549,7 +592,7 @@ def check_firewall(cfg, port):
                 return Check("Firewall", OK, f"UFW allows port {port}")
         return Check("Firewall", WARN, f"UFW blocks port {port}" if status else
                      f"UFW is on and may block port {port} (only root can see its rules)",
-                     " ".join(command), command)
+                     " ".join(command), {"label": "Allow", "program": command})
     if shutil.which("firewall-cmd") and _output(["firewall-cmd", "--state"]).strip() == "running":
         if f"{port}/tcp" in _output(["firewall-cmd", "--list-ports"]).split():
             return Check("Firewall", OK, f"firewalld allows port {port}")
@@ -575,11 +618,45 @@ def _ufw_enabled():
         return False
 
 
+def _listening_program():
+    """The program in Windows Firewall rules, quoted for PowerShell. In a
+    virtual environment the original python.exe does the listening."""
+    program = python_program()
+    if sys.prefix != sys.base_prefix:
+        program = os.path.join(os.path.dirname(getattr(sys, "_base_executable", program)),
+                               "python.exe")
+    return program.replace("'", "''")
+
+
+def _windows_firewall_rule(port):
+    return (f"New-NetFirewallRule -DisplayName '{FIREWALL_RULE}' -Direction Inbound "
+            f"-Action Allow -Protocol TCP -LocalPort {port}")
+
+
+def _windows_firewall_script(port):
+    """Open the port, and only this one. Blocking rules, which Windows makes
+    when its question is declined, win over it and must go first."""
+    return f"""
+Get-NetFirewallApplicationFilter -Program '{_listening_program()}' -ErrorAction SilentlyContinue |
+    Get-NetFirewallRule | Where-Object {{ $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' }} |
+    Remove-NetFirewallRule
+Remove-NetFirewallRule -DisplayName '{FIREWALL_RULE}' -ErrorAction SilentlyContinue
+{_windows_firewall_rule(port)}
+"""
+
+
+def _windows_firewall_command(port):
+    """Runs the script after Windows has asked for administrator rights."""
+    encoded = base64.b64encode(_windows_firewall_script(port).encode("utf-16-le")).decode()
+    return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+            "Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList "
+            f"'-NoProfile', '-EncodedCommand', '{encoded}'"]
+
+
 def _check_windows_firewall(port):
     """Windows asks the user when Python first listens, and remembers the
     answer as rules for python.exe. "No", or no answer, blocks."""
-    # In a virtual environment the original python.exe does the listening
-    program = getattr(sys, "_base_executable", sys.executable).replace("'", "''")
+    program = _listening_program()
     script = f"""
 $on = @(Get-NetConnectionProfile | ForEach-Object {{
     $n = "$($_.NetworkCategory)" -replace 'DomainAuthenticated', 'Domain'
@@ -597,20 +674,16 @@ else {{ 'none' }}
 """
     answer = _output(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                      timeout=60).strip()
-    rule = (f"New-NetFirewallRule -DisplayName 'Chess UCI Server' -Direction Inbound "
-            f"-Action Allow -Protocol TCP -LocalPort {port}")
+    allow = {"label": "Allow", "program": _windows_firewall_command(port)}
     if answer in ("allow", "off"):
         return Check("Firewall", OK, "Windows Firewall lets other devices connect")
     if answer == "block":
         return Check("Firewall", WARN, "Windows Firewall blocks Python",
-                     "in Windows Security > Firewall > Allow an app, tick Python")
+                     "in Windows Security > Firewall > Allow an app, tick Python", allow)
     if answer == "none":
         return Check("Firewall", WARN, "Windows Firewall has no rule that lets other "
                                        "devices connect",
-                     f"in PowerShell as administrator: {rule}",
-                     ["powershell", "-NoProfile", "-Command",
-                      "Start-Process powershell -Verb RunAs -Wait -ArgumentList "
-                      f"'-NoProfile', '-Command', \"{rule}\""])
+                     f"in PowerShell as administrator: {_windows_firewall_rule(port)}", allow)
     return None
 
 
@@ -623,7 +696,9 @@ def check_discovery(cfg):
     except ImportError:
         return Check("Discovery", WARN, "the app cannot find this server by itself, "
                                         "so use the QR code",
-                     f"{sys.executable} -m pip install zeroconf")
+                     f"{python_program()} -m pip install zeroconf",
+                     {"label": "Install", "commands": [["down"], ["up"]],
+                      "program": [python_program(), "-m", "pip", "install", "zeroconf"]})
     names = ([chess.mdns_single_port_name()] if cfg.get("enable_single_port")
              else list(chess.ALL_ENGINES))
     try:
@@ -708,7 +783,8 @@ def run_checks(cfg):
     checks += filter(None, [check_access(cfg), check_certificate(cfg)])
     record = running_record(cfg)
     if record is None:
-        checks.append(Check("Server", FAIL, "not running", chess.command_line("up")))
+        checks.append(Check("Server", FAIL, "not running", chess.command_line("up"),
+                            up_action("Start")))
         return checks
     port = server_port(cfg)
     if not working:
@@ -717,6 +793,7 @@ def run_checks(cfg):
     if local.status != OK:
         local.fix = (f"restart it: {chess.command_line('down')}, then "
                      f"{chess.command_line('up')}. Its messages are in server.log")
+        local.action = {"label": "Restart", "commands": [["down"], ["up"]]}
         return checks + [local]
     checks.append(Check("Server", OK, f"running on port {port} (process {record['pid']})",
                         route=local.route))
@@ -724,7 +801,7 @@ def run_checks(cfg):
                and name not in local.offered]
     if missing:
         checks.append(Check("Engine", WARN, f"the server does not offer {', '.join(missing)} yet",
-                            chess.command_line("up")))
+                            chess.command_line("up"), up_action("Use it")))
     with ThreadPoolExecutor() as pool:
         results = [pool.submit(check, *arguments) for check, *arguments in (
             (check_lan, cfg, port, working), (check_tailscale, cfg, port, working), (check_internet, cfg, port, working),
@@ -775,7 +852,7 @@ def start_server(cfg):
                    if IS_WINDOWS else {"start_new_session": True})
         with open(STARTUP_LOG, "w", encoding="utf-8") as log:
             process = subprocess.Popen(
-                [sys.executable, os.path.abspath(chess.program_path())],
+                [python_program(), os.path.abspath(chess.program_path())],
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, **options)
         log_hint = os.path.abspath(STARTUP_LOG)
 
@@ -784,11 +861,9 @@ def start_server(cfg):
         if process is not None and process.poll() is not None:
             raise SetupError(f"The server stopped while starting:\n{_tail(STARTUP_LOG)}")
         record = running_record(cfg)
-        if record and record.get("ports"):
+        if record and is_listening(cfg, record):
             load_ports(cfg)
-            with contextlib.suppress(OSError):
-                socket.create_connection((local_address(cfg), server_port(cfg)), 2).close()
-                return
+            return
         time.sleep(0.2)
     raise SetupError(f"The server did not start within {START_TIMEOUT} seconds. See {log_hint}")
 
@@ -900,9 +975,10 @@ def offer_fixes(checks, console):
     """Run the fixes the user agrees to. Returns True if any was run."""
     done = False
     for check in checks:
-        if check.command and check.status in (WARN, FAIL) and console.interactive:
+        program = (check.action or {}).get("program")
+        if program and check.status in (WARN, FAIL) and console.interactive:
             if console.confirm(f"{check.name}: {check.message}. Run this now? {check.fix}"):
-                subprocess.run(check.command, stdout=sys.stderr)
+                subprocess.run(program, stdout=sys.stderr)
                 done = True
     return done
 
@@ -969,7 +1045,7 @@ def command_up(args, console):
 
     path = None
     if usable_routes(checks):
-        path = chess.show_pairing()
+        path, _ = chess.show_pairing()
         print(f"  The server runs in the background. Stop it: {chess.command_line('down')}")
         print(f"  If the app cannot connect: {chess.command_line('doctor')}")
         if console.interactive:
@@ -977,21 +1053,24 @@ def command_up(args, console):
     else:
         print("\n  No other device can connect yet. Fix the problems above, then run "
               f"{chess.command_line('up')} again.")
-    return result_json("up", cfg, checks, connection_file=path)
+    return result_json("up", cfg, checks, connection_file=path, changed=changed)
 
 
 def command_doctor(args, console):
     cfg = load_existing_config()
     load_ports(cfg)
     if not chess.ALL_ENGINES:
-        checks = [Check("Engine", FAIL, "no chess engine found", chess.command_line("up"))]
+        checks = [Check("Engine", FAIL, "no chess engine found", chess.command_line("up"),
+                        up_action("Download Stockfish"))]
     else:
         checks = run_checks(cfg)
     for check in checks:
         check.show()
     healthy = is_healthy(checks)
-    print("\n  " + ("The app can connect." if healthy else
-                    "The app cannot connect yet. Start with the first problem above."))
+    print("\n  " + ("The app cannot connect yet. Start with the first problem above."
+                    if not healthy else "The app can connect."
+                    if all(check.status != WARN for check in checks) else
+                    "The app should be able to connect. If not, see the warnings above."))
     return result_json("doctor", cfg, checks) | {"ok": healthy}
 
 
@@ -1006,10 +1085,11 @@ def command_pair(args, console):
     if not running_record(cfg):
         raise SetupError(f"The server is not running. Run: {chess.command_line('up')}")
     load_ports(cfg)
-    chess.show_pairing()
+    path, code = chess.show_pairing()
     if console.interactive:
         wait_for_app(cfg)
-    return {"ok": True}
+    return {"command": "pair", "ok": True, "connection_file": path,
+            **({"code": code} if args.code else {})}
 
 
 def command_down(args, console):
@@ -1023,7 +1103,71 @@ def command_down(args, console):
         print("  Server stopped. It starts again with this computer.")
     else:
         stop_running(cfg)
-    return {"ok": True}
+    return {"command": "down", "ok": True}
+
+
+def command_add_engine(args, console):
+    cfg = load_existing_config()
+    load_ports(cfg)
+    path = os.path.abspath(args.path)
+    works, about = probe_engine(path)
+    if not works:
+        raise SetupError(f"{path} is not a working UCI engine: it {about}")
+    # The app shows the name and the protocol sends it in one line
+    name = re.sub(r"[^\w .+-]", "", args.name or about).strip()[:40]
+    if not name or name in chess.ALL_ENGINES:
+        raise SetupError(f"There already is an engine called {name}. Choose another name "
+                         "with --name" if name else "Choose a name with --name")
+    engines = dict(cfg.get("engines") or {})
+    system = chess.find_system_engine()
+    if system and not engines and [e["path"] for e in chess.ALL_ENGINES.values()] == [system]:
+        engines.update(chess.ALL_ENGINES)   # It is used only while there is no other
+    ports = [e.get("port", 0) for e in chess.ALL_ENGINES.values()]
+    engines[name] = {"path": path, "port": max(ports + [cfg.get("base_port", 9998) - 1]) + 1}
+    save_engines(engines)
+    print(f"  Added {name}. To use it, run {chess.command_line('up')}")
+    return {"command": "add-engine", "ok": True, "name": name}
+
+
+def command_remove_engine(args, console):
+    cfg = load_existing_config()
+    engines = dict(cfg.get("engines") or {})
+    if args.name not in engines:
+        load_ports(cfg)
+        known = chess.ALL_ENGINES.get(args.name)
+        raise SetupError(f"{args.name} is not in config.json. Delete its file instead: "
+                         f"{os.path.abspath(known['path'])}" if known else
+                         f"There is no engine called {args.name}")
+    del engines[args.name]
+    save_engines(engines)
+    print(f"  Removed {args.name}. Its file was not deleted. To apply this, "
+          f"run {chess.command_line('up')}")
+    return {"command": "remove-engine", "ok": True}
+
+
+def save_engines(engines):
+    """Change the engines in config.json, and nothing else."""
+    with open("config.json", encoding="utf-8") as f:
+        saved = json.load(f)
+    if saved.get("default_engine") in (saved.get("engines") or {}) and \
+            saved["default_engine"] not in engines:
+        del saved["default_engine"]
+    saved["engines"] = engines
+    chess.write_private_json(saved, "config.json")
+
+
+def command_window(args, console):
+    try:
+        import server_window
+    except ImportError as e:
+        if e.name == "server_window":
+            raise SetupError("server_window.py is missing. It belongs next to "
+                             "chess.py.") from None
+        if e.name not in ("tkinter", "_tkinter"):
+            raise
+        raise SetupError("The window needs Tkinter, a part of Python that is not installed "
+                         "here. On Debian and Ubuntu: sudo apt install python3-tk") from None
+    return {"ok": server_window.run(start_only=args.start_only)}
 
 
 def run(args):
@@ -1032,7 +1176,9 @@ def run(args):
     console = Console(not getattr(args, "yes", False) and not as_json
                       and sys.stdin is not None and sys.stdin.isatty())
     command = {"up": command_up, "doctor": command_doctor,
-               "pair": command_pair, "down": command_down}[args.command]
+               "pair": command_pair, "down": command_down,
+               "add-engine": command_add_engine, "remove-engine": command_remove_engine,
+               "window": command_window}[args.command]
     enter_home()
     with contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext():
         try:

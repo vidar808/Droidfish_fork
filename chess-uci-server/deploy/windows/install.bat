@@ -2,9 +2,9 @@
 setlocal
 REM Chess UCI Server - Windows installation
 REM
-REM Installs the Python packages, then runs "chess.py up", which sets up the
-REM server, starts it, tests it and shows the pairing QR code. Options are
-REM passed on, e.g.: install.bat --yes --connect tailscale
+REM Installs the Python packages, then opens a window to set up and manage the
+REM server. With options it runs "chess.py up" here instead, which does the same
+REM without a window, e.g.: install.bat --yes --connect tailscale
 REM Run it again at any time: it keeps the configuration.
 cd /d "%~dp0"
 
@@ -25,6 +25,18 @@ if errorlevel 1 (
 REM Packages one at a time: one that cannot be installed must not block the others
 for %%p in (qrcode zeroconf psutil cryptography miniupnpc) do call :package %%p
 
+if not "%~1"=="" goto :console
+python -c "import tkinter" >nul 2>&1 || goto :console
+where pythonw >nul 2>&1 || goto :console
+
+REM A Start menu entry to open the window later
+set "HERE=%~dp0"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs')+'\Chess Server.lnk'); $s.TargetPath=(Get-Command pythonw).Source; $s.Arguments='\"'+$env:HERE+'chess.py\" window'; $s.WorkingDirectory=$env:HERE; $s.IconLocation=$env:HERE+'chess-server.ico'; $s.Save()" >nul 2>&1
+echo   Opening the server window. Find it later in the Start menu: Chess Server
+start "" pythonw "%~dp0chess.py" window
+exit /b 0
+
+:console
 python "%~dp0chess.py" up %*
 set RESULT=%errorlevel%
 

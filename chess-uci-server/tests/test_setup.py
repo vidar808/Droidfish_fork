@@ -1,6 +1,7 @@
 """First-run setup: the up, doctor, pair and down commands, the safety of
 their defaults, pairing data and the installers."""
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -327,6 +328,61 @@ def test_relay_route_is_tested_through_the_real_relay(server):
     assert checks["Relay"]["status"] == "fail" and "relay_server.py" in checks["Relay"]["fix"]
 
 
+@posix_only
+def test_engines_are_added_and_removed(server, tmp_path_factory):
+    server.configure()
+    outside = write_engine(tmp_path_factory.mktemp("other") / "program")
+    assert "not set up" not in server("add-engine", str(outside)).stdout
+    assert server.json("add-engine", str(outside))[0]["error"].count("Fake 1")   # Name is taken
+    added, _ = server.json("add-engine", str(outside), "--name", "My; Engine\n")
+    assert added["name"] == "My Engine"         # One line, and no special characters
+    result, _ = server.json("up", "--yes", "--connect", "lan")
+    assert result["ok"] and result["engines"] == ["Fake", "Fake 1", "My Engine"]
+
+    broken = write_engine(outside.with_name("broken"), "#!/bin/sh\nexit 1\n")
+    assert "not a working UCI engine" in server.json("add-engine", str(broken))[0]["error"]
+
+    removed, _ = server.json("remove-engine", "My Engine")
+    assert removed["ok"] and outside.exists()
+    assert "Delete its file" in server.json("remove-engine", "Fake")[0]["error"]
+    assert "no engine called" in server.json("remove-engine", "Nothing")[0]["error"]
+    result, _ = server.json("up")
+    assert result["engines"] == ["Fake", "Fake 1"]
+
+
+@posix_only
+def test_pairing_code_is_in_the_json_only_on_request(server):
+    server.configure()
+    server("up", "--yes", "--connect", "lan")
+    token = server.config["auth_token"]
+    p = server("pair", "--json")
+    assert token not in p.stdout + p.stderr and "code" not in json.loads(p.stdout)
+    result, _ = server.json("pair", "--code")
+    assert json.loads(result["code"])["token"] == token
+
+
+def test_fixes_are_offered_as_actions(server):
+    server.configure(enable_trusted_sources=False, auth_method="none")
+    _, checks = server.json("doctor")
+    assert checks["Server"]["action"] == {"label": "Start", "commands": [["up"]]}
+    assert checks["Access"]["action"]["commands"] == [["up", "--connect", "lan"]]
+
+
+def test_windows_firewall_fix_opens_only_the_port(monkeypatch):
+    monkeypatch.setattr(server_setup, "python_program", lambda: "C:/Users/O'Neil/python.exe")
+    monkeypatch.setattr(sys, "base_prefix", sys.prefix)
+    command = server_setup._windows_firewall_command(9998)
+    script = base64.b64decode(command[-1].split("'")[-2]).decode("utf-16-le")
+    assert "-Verb RunAs" in command[-1]
+    assert "C:/Users/O''Neil/python.exe" in script and "-LocalPort 9998" in script
+    assert "'Block'" in script and "Remove-NetFirewallRule" in script
+
+
+def test_server_runs_in_python_exe_also_when_started_without_console(monkeypatch):
+    monkeypatch.setattr(sys, "executable", os.path.join("x", "pythonw.exe"))
+    assert server_setup.python_program() == os.path.join("x", "python.exe")
+
+
 def test_files_in_use_are_tried_again_on_windows(monkeypatch):
     failures = [PermissionError(), PermissionError()]
 
@@ -410,7 +466,7 @@ def test_probe_describes_an_unreachable_server():
 def test_fixes_run_only_with_consent(monkeypatch):
     ran = []
     monkeypatch.setattr(server_setup.subprocess, "run", lambda command, **_: ran.append(command))
-    checks = [server_setup.Check("Firewall", "warn", "closed", "open it", ["open"])]
+    checks = [server_setup.Check("Firewall", "warn", "closed", "open it", {"program": ["open"]})]
     assert not server_setup.offer_fixes(checks, server_setup.Console(False)) and not ran
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
     assert not server_setup.offer_fixes(checks, server_setup.Console(True)) and not ran

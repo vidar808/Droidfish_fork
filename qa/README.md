@@ -16,6 +16,8 @@ python3 -m venv .venv-qa
 .venv-qa/bin/python qa/run.py --list
 ```
 
+The tests of the server window also need Tkinter and a virtual screen (`sudo apt install python3-tk xvfb`); without them they are skipped.
+
 | Profile | What runs | Extra requirements |
 |---|---|---|
 | `quick` | Runner regressions, server units, actual Java move generation/perft and clock arithmetic, opening-corpus checks, deployment contracts | JDK (`java`, `javac`) |

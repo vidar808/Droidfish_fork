@@ -47,6 +47,10 @@ if %errorlevel% equ 0 (
     echo   [2/5] No NSSM service found ....... OK
 )
 
+REM Start menu entry and start at sign-in, both made by the window
+del /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Chess Server.lnk" >nul 2>&1
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v ChessUciServer /f >nul 2>&1
+
 REM ── Step 3: Remove generated files ────────────────────────────
 
 echo   [3/5] Removing generated files...

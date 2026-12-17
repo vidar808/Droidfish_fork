@@ -1,14 +1,24 @@
 # Chess UCI Server - Windows
 
-Double-click `install.bat`, or run it in a command window:
+Double-click `install.bat`. It installs what is needed and opens the server window. If Python is missing, it says how to install it.
 
-```cmd
-install.bat
-```
+![The server window](../../docs/images/server-window.png)
 
-It installs what is needed, downloads Stockfish if there is no engine in `engines\`, sets up and starts the server, tests it and shows the QR code for the app. Run it again at any time. If Python is missing, it says how to install it.
+Choose *Set up the server*, then scan the QR code with your phone. Later, open the window from the Start menu (*Chess Server*) or with `Chess Server.bat`. The server keeps running when you close it.
+
+| In the window | |
+|---|---|
+| **Connect your phone** | The QR code, the last device that connected or was refused, and a pairing file for phones without a camera |
+| **Connection test** | What works and what does not, with a button for each problem that can be fixed for you |
+| **Who can connect** | Your network, only Tailscale, or the internet. See [Who can connect](../../README.md#who-can-connect) |
+| **Engines** | Add and remove engines |
+| **Options** | Start the server when you sign in, show the log |
 
 If Windows asks whether Python may use the network, allow it. Otherwise phones cannot connect.
+
+## Without the window
+
+With an option, `install.bat` does everything in the command window instead:
 
 | Option | |
 |---|---|
@@ -31,9 +41,11 @@ Keep the whole `chess-uci-server` folder together: the scripts here run the file
 
 ## More engines
 
-Put UCI engine `.exe` files in `engines\` and run `python chess.py up`. If SmartScreen blocks a downloaded engine, right-click it > Properties > Unblock. See [engines/README.md](engines/README.md) for sources.
+Use *Add engine* in the window, or put UCI engine `.exe` files in `engines\` and run `python chess.py up`. If SmartScreen blocks a downloaded engine, right-click it > Properties > Unblock. See [engines/README.md](engines/README.md) for sources.
 
-## Running as a Windows Service
+## Running as a Windows service
+
+*Start the server when I sign in* in the window is enough for most people. To run it before anybody signs in:
 
 Use [NSSM](https://nssm.cc/) to run as a background service:
 

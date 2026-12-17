@@ -26,7 +26,7 @@ jobs:
       - name: Install isolated test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y stockfish openssl
+          sudo apt-get install -y stockfish openssl xvfb tk
           python -m pip install -r qa/requirements.txt -r chess-uci-server/requirements.txt
       - name: Fast project checks
         run: python qa/run.py --profile quick --strict --output qa/results/ci-quick

@@ -37,7 +37,8 @@ def test_docker_context_contains_every_local_copy_input():
 
 
 def test_deployed_sources_match_canonical_server():
-    for name in ("chess.py", "server_setup.py", "relay_server.py", "requirements.txt"):
+    for name in ("chess.py", "server_setup.py", "server_window.py", "window_icon.png",
+                 "relay_server.py", "requirements.txt"):
         assert (LINUX / name).read_bytes() == (SERVER / name).read_bytes(), name
     # Windows checkouts and ZIP downloads turn symlinks into text files, so
     # deploy/windows has launchers that run the canonical files.

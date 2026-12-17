@@ -3482,8 +3482,6 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
                 if eng["name"] in relay_sessions:
                     eng["relay_session"] = relay_sessions[eng["name"]]
 
-    payload_json = json.dumps(payload, separators=(",", ":"))
-
     print("\n" + "=" * 60)
     print("  Connect the app to this server")
     print("=" * 60)
@@ -3514,7 +3512,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print()
         # As small as possible: a wrapped code in an 80-column window is useless
         qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=2)
-        qr.add_data(payload_json)
+        qr.add_data(pairing_code(payload))
         qr.make(fit=True)
         qr.print_ascii(invert=True)
     else:
@@ -3527,6 +3525,11 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
 
     print("=" * 60 + "\n")
     return payload
+
+
+def pairing_code(payload):
+    """The text in the QR code."""
+    return json.dumps(payload, separators=(",", ":"))
 
 
 def generate_connection_file(config, upnp_results=None, relay_sessions=None):
@@ -4380,9 +4383,27 @@ def build_arg_parser():
         "doctor", allow_abbrev=False,
         help="test the engines, the server and every way to connect, and say how to fix problems")
     doctor.add_argument("--json", action="store_true", help=json_help)
-    commands.add_parser("pair", allow_abbrev=False,
-                        help="show the pairing QR code of the running server")
-    commands.add_parser("down", allow_abbrev=False, help="stop the server")
+    pair = commands.add_parser("pair", allow_abbrev=False,
+                               help="show the pairing QR code of the running server")
+    pair.add_argument("--json", action="store_true", help=json_help)
+    pair.add_argument("--code", action="store_true",
+                      help="with --json: include the text of the QR code, which "
+                           "contains the access token")
+    down = commands.add_parser("down", allow_abbrev=False, help="stop the server")
+    down.add_argument("--json", action="store_true", help=json_help)
+    add = commands.add_parser("add-engine", allow_abbrev=False,
+                              help="add a UCI engine that is not in the engines folder")
+    add.add_argument("path", help="the program of the engine")
+    add.add_argument("--name", help="its name in the app (default: the name it reports)")
+    add.add_argument("--json", action="store_true", help=json_help)
+    remove = commands.add_parser("remove-engine", allow_abbrev=False,
+                                 help="remove an engine added with add-engine")
+    remove.add_argument("name")
+    remove.add_argument("--json", action="store_true", help=json_help)
+    window = commands.add_parser("window", allow_abbrev=False,
+                                 help="open a window to manage the server")
+    window.add_argument("--start-only", action="store_true",
+                        help="start the server in the background without opening a window")
 
     run = p.add_argument_group("running in this window")
     run.add_argument("--pair", action="store_true",
@@ -4403,15 +4424,19 @@ def build_arg_parser():
 
 
 def show_pairing():
-    """Print the QR code and write the connection file for the loaded config."""
+    """Print the QR code and write the connection file for the loaded config.
+
+    Returns the path of the file and the text of the QR code.
+    """
     async def pair():
         upnp_res, relay_res = await _resolve_endpoints(config)
-        generate_pairing_qr(config, upnp_res, relay_res)
-        return generate_connection_file(config, upnp_res, relay_res)
-    path = os.path.abspath(asyncio.run(pair()))
+        payload = generate_pairing_qr(config, upnp_res, relay_res)
+        return generate_connection_file(config, upnp_res, relay_res), pairing_code(payload)
+    path, code = asyncio.run(pair())
+    path = os.path.abspath(path)
     print(f"  Or send this file to the phone and open it there: {path}")
     print("  It contains the access token, so treat it like a password.\n")
-    return path
+    return path, code
 
 
 if __name__ == "__main__":

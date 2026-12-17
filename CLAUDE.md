@@ -60,6 +60,7 @@ This workspace integrates two complementary open-source chess projects to create
     │   ├── linux/
     │   │   ├── chess.py          # Main Python server (~4,100 lines)
     │   │   ├── server_setup.py   # up, doctor, pair and down commands
+    │   │   ├── server_window.py  # Tkinter window (chess.py window); runs the same commands with --json
     │   │   ├── relay_server.py   # Relay server for NAT traversal (~460 lines)
     │   │   ├── engines/          # Linux engine binaries
     │   │   ├── install.sh        # Installation script
@@ -71,6 +72,7 @@ This workspace integrates two complementary open-source chess projects to create
     ├── tests/
     │   ├── test_chess.py         # Server and CLI tests
     │   ├── test_setup.py         # up, doctor, safe defaults, installers
+    │   ├── test_window.py        # Window (needs python3-tk and Xvfb, else skipped)
     │   └── test_relay.py         # Relay server tests
     ├── docs/                     # Configuration, protocol, relay, troubleshooting
     └── config.json               # Server configuration (auto-generated)

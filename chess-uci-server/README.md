@@ -9,11 +9,15 @@ A Python server that lets you play and analyze chess remotely using UCI engines 
 | **Windows** | Double-click `deploy\windows\install.bat` |
 | **Linux** | `./deploy/linux/install.sh` |
 
-You need Python 3.9 or newer (3.11 for your own relay). This downloads Stockfish if you have no engine, turns on encryption, creates an access token, starts the server, tests every way to connect by playing a move over it, and shows a QR code.
+You need Python 3.9 or newer (3.11 for your own relay). On Windows this opens a window to set up and manage the server. On Linux it does the same in the terminal.
 
-In the app, open **Manage Chess Engines > Configure Network Server > New Server > Scan QR Code**. The server window tells you when the app has connected, or why it was refused.
+![The server window on Windows](docs/images/server-window.png)
 
-**If something does not work**, run `python3 chess.py doctor` (on Windows `python chess.py doctor`) in the folder of the installer. It repeats the tests and says how to fix each problem:
+Setup downloads Stockfish if you have no engine, turns on encryption, creates an access token, starts the server, tests every way to connect by playing a move over it, and shows a QR code.
+
+In the app, open **Manage Chess Engines > Configure Network Server > New Server > Scan QR Code**. The server then tells you that the app has connected, or why it was refused.
+
+**If something does not work**, look at *Connection test* in the window, or run `python3 chess.py doctor` (on Windows `python chess.py doctor`) in the folder of the installer. It repeats the tests and says how to fix each problem:
 
 ```
   [ ok ] Engine:      Stockfish 19
@@ -46,6 +50,8 @@ Setup asks this once. Change it at any time with `python3 chess.py up --connect 
 | `doctor` | Tests the engines, the server and every route, and says how to fix problems |
 | `pair` | Shows the QR code again |
 | `down` | Stops the server |
+| `window` | Opens the window. On Linux it needs Tkinter (`sudo apt install python3-tk`) |
+| `add-engine PATH` | Adds an engine that is not in the `engines` folder, after trying it. `remove-engine NAME` removes it |
 
 Without a command, `chess.py` runs the server in the current window. `python3 chess.py --help` lists the other options.
 
@@ -61,6 +67,7 @@ python3 chess.py doctor --json
 
 - The exit code is 0 if another device can connect, 1 if not, 2 for a wrong option.
 - With `--json`, stdout holds one object: `ok`, `connect`, `running`, `port`, `engines`, `checks` (each with `name`, `status` of `ok`, `info`, `warn` or `fail`, `message`, and if needed `fix`), `connection_file`, or `error`.
+- `action`, where present, is the fix in a form a program can use: `commands` (lists of arguments for `chess.py`), `program` (a command line) or `url`.
 - `fix` is a command or an instruction. Those that change the system, such as a firewall rule or `tailscale up`, are never run without asking a person.
 - To pair a phone without a camera, send it `connection_file` and open it there. It contains the access token.
 
@@ -103,6 +110,7 @@ python3 -m pytest tests/ -v
 chess-uci-server/
 ├── chess.py                 # Main server (canonical source)
 ├── server_setup.py          # The up, doctor, pair and down commands
+├── server_window.py         # The window (uses the same commands)
 ├── relay_server.py          # Relay server for NAT traversal
 ├── example_config.json      # All common settings
 ├── requirements.txt         # Python dependencies
