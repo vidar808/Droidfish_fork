@@ -1,10 +1,8 @@
 # Configuration Reference
 
-All settings are defined in `config.json` in the chess-uci-server root directory. The install scripts generate this file automatically from the example config.
+All settings are in `config.json`, in the directory of the installer. `python3 chess.py up` (which the installers run) creates it. After editing it, run `up` again to apply and test the changes.
 
-## Quick Deploy Defaults
-
-The example configs enable these automated features out of the box:
+## Defaults of a new installation
 
 | Feature | Config Key | Default | What It Does |
 |---------|-----------|---------|--------------|
@@ -15,11 +13,10 @@ The example configs enable these automated features out of the box:
 | Tailscale | `enable_tailscale` | `true` | If this machine is on a tailnet, its Tailscale address is advertised and verified tailnet devices are trusted ([Tailscale guide](tailscale.md)) |
 | UPnP port mapping | `enable_upnp` | `false` | Off: opening a router port exposes the server to the internet |
 | Auto-trust | `enable_auto_trust` | `false` | Off: would trust any IP that connects |
-| Authentication | `auth_method` | `"none"` | The install scripts generate a token (`auth_method` becomes `"token"`) |
+| Authentication | `auth_method` | `"token"` | A random token is created, which the QR code passes to the app |
+| Encryption | `enable_tls` | `true` | A certificate is created, which the app recognises by its fingerprint from the QR code |
 
-With these defaults, the deployment flow is: install, drop engine, run `python3 chess.py --pair`, scan QR from DroidFish. For access away from home, use [Tailscale](tailscale.md) (recommended) or the relay; only enable UPnP together with a token and TLS.
-
-To tighten security for production use, see [Advanced: Security](#security) below.
+To change who can connect, use `python3 chess.py up --connect MODE`, which keeps these settings consistent: see [Who can connect](../README.md#who-can-connect).
 
 ---
 
@@ -87,6 +84,8 @@ Clients can send only standard UCI commands with valid arguments, and can set on
 |-----|------|---------|-------------|
 | `enable_mdns` | bool | `false` | Advertise via mDNS (`_chess-uci._tcp`). Clients on the same LAN discover the server automatically. |
 | `enable_tailscale` | bool | `true` | Detect Tailscale (`tailscale status`). When connected, add the tailnet IPv4 address to pairing info and connection files, and trust clients that `tailscale whois` confirms are devices in your tailnet. No effect if Tailscale is not installed. See [tailscale.md](tailscale.md). |
+| `advertise_wan_ip` | bool | `true` | Include this network's public address in pairing data. `up` turns it off except with `--connect open`. |
+| `advertise_host` | string | `""` | Address to put in pairing data instead of the detected one, e.g. the host computer of a container, or a DNS name. Set it with `up --advertise HOST`. |
 | `relay_server_url` | string | `""` | Relay server hostname for NAT traversal (connect from outside your LAN without port forwarding). |
 | `relay_server_port` | int | `19000` | Relay server port. |
 | `server_secret` | string | `""` | Secret for deterministic relay session IDs (HMAC-SHA256). |
@@ -236,7 +235,7 @@ This is what the install scripts generate. No manual engine paths needed — eng
 
 ### Secure Remote Access
 
-TLS and the token protect this server instead of an address list, which would refuse clients outside your network. Option 2 of the setup wizard or installer creates this setup.
+TLS and the token protect this server instead of an address list, which would refuse clients outside your network. `python3 chess.py up --connect open` creates this setup.
 
 ```json
 {

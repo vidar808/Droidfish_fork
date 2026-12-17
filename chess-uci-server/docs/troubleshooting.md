@@ -1,6 +1,8 @@
 # Troubleshooting
 
-## Quick Deploy Issues
+**Start with `python3 chess.py doctor`** (`python chess.py doctor` on Windows) in the directory of the installer. It tests the engines, the server and every route, names the last client that was refused and why, and says how to fix what it finds. The rest of this page is for problems it does not solve.
+
+## Setup
 
 ### No engines detected on startup
 
@@ -41,11 +43,11 @@ The server drops options that name files on the server, such as `SyzygyPath` and
 
 ### Can't connect from outside the local network
 
-The automated deployment handles LAN connections. For remote access:
+By default only your own network and your Tailscale devices can connect. From elsewhere:
 
-1. **UPnP** — choose *Internet* in the installer or `--setup`, which turns on TLS, a token and `enable_upnp`. Check server logs for a "UPnP: Mapped" message. UPnP is refused if no token or PSK is set
-2. **Relay server** — set `relay_server_url` and `relay_server_port` in config, deploy `relay_server.py` on a VPS
-3. **Manual port forwarding** — forward port 9998 TCP on your router to the server's LAN IP
+1. **Tailscale** (recommended) — install it on this computer and the phone, then run `python3 chess.py up` and scan the QR code again. See [tailscale.md](tailscale.md)
+2. **A port on your router** — `python3 chess.py up --connect open` asks the router for a port through UPnP. If that fails, forward port 9998 TCP to this computer yourself
+3. **Your own relay** — run `relay_server.py` on a server with a public address, then `python3 chess.py up --connect relay --relay-host HOST`. See [relay.md](relay.md)
 
 ## Connection Issues
 
@@ -66,7 +68,7 @@ The automated deployment handles LAN connections. For remote access:
 
 - If authentication is configured, ensure the client sends the correct token/PSK
 - Check server logs for `AUTH_FAIL` messages
-- The default example configs use `"auth_method": "none"` — if you changed this, update the client too
+- If the token or certificate changed, scan the QR code again: `python3 chess.py pair`
 
 ### "Untrusted source" / connection rejected
 
@@ -108,16 +110,13 @@ Avoid `"enable_auto_trust": true` / `"enable_trusted_sources": false` on any ser
 - Ensure `tls_cert_path` and `tls_key_path` point to valid files
 - Check certificate hasn't expired: `openssl x509 -in cert.pem -noout -dates`
 
-### Generating a self-signed certificate
+### Replacing the certificate
 
-```bash
-openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365 -nodes \
-  -subj "/CN=chess-uci-server"
-```
+Delete the `certs` folder, clear `tls_cert_path` and `tls_key_path` in `config.json`, run `python3 chess.py up --connect lan` and scan the QR code again.
 
 ## Firewall (Advanced)
 
-Only needed if UPnP is unavailable or disabled.
+`doctor` reports a firewall that blocks the port. To open it by hand:
 
 ### Linux (UFW)
 
@@ -153,7 +152,7 @@ See [relay.md](relay.md) for full relay server documentation.
 ### Session ID mismatch
 
 - If using `server_secret`, ensure it hasn't changed since generating the connection file
-- Regenerate the `.chessuci` file: `python3 chess.py --connection-file`
+- Pair the app again: `python3 chess.py pair`
 
 ## Logging
 

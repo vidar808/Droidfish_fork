@@ -32,6 +32,8 @@ for line in sys.stdin:
     elif word == "go": print("bestmove e2e4", flush=True)
     elif word == "quit": break
 '''
+relay_tls = pytest.mark.skipif(sys.version_info < (3, 11),
+                               reason="TLS over the relay needs Python 3.11")
 posix_only = pytest.mark.skipif(os.name != "posix", reason="needs POSIX")
 
 
@@ -72,7 +74,8 @@ def registry(monkeypatch):
 
 # --- who can connect ----------------------------------------------------------
 
-@pytest.mark.parametrize("connect", list(chess.CONNECT_MODES))
+@pytest.mark.parametrize("connect", [
+    pytest.param(m, marks=relay_tls if m == "relay" else ()) for m in chess.CONNECT_MODES])
 def test_every_mode_is_encrypted_and_has_its_own_token(tmp_path, monkeypatch, connect):
     monkeypatch.chdir(tmp_path)
     cfg, other = chess.new_config(), chess.new_config()
@@ -101,6 +104,7 @@ def test_tailscale_mode_refuses_the_local_network():
     assert chess.is_trusted("192.168.1.5", cfg) and cfg["enable_mdns"]
 
 
+@relay_tls
 def test_changing_the_mode_keeps_the_token_and_closes_the_old_route():
     cfg = configured("open")
     token = cfg["auth_token"]
@@ -128,6 +132,7 @@ def test_internet_modes_need_encryption(monkeypatch, connect):
     assert "without TLS" in chess.set_connect_mode(cfg, "lan")[0]
 
 
+@relay_tls
 def test_no_relay_is_preset():
     with pytest.raises(ValueError, match="your relay server"):
         chess.set_connect_mode(configured(), "relay")
@@ -151,6 +156,7 @@ def test_unsafe_settings_are_reported():
     assert len(chess.access_problems(old)) == 2
     assert chess.access_problems({"enable_trusted_sources": True, "enable_auto_trust": True})
     assert not chess.access_problems({"enable_trusted_sources": True})
+    assert chess.access_problems({"enable_trusted_sources": True, "trusted_subnets": ["0.0.0.0/0"]})
     old.update(auth_method="token", auth_token="x" * 32, enable_tls=True)
     assert chess.access_problems(old) == []
 
@@ -207,6 +213,9 @@ def test_up_sets_up_starts_tests_and_pairs(server):
     assert again["ok"] and again["pid"] == result["pid"]
 
     # New settings take effect
+    named, _ = server.json("up", "--advertise", "localhost")
+    assert named["ok"] and named["pid"] != result["pid"]
+    assert "localhost" in Path(named["connection_file"]).read_text()
     moved, checks = server.json("up", "--connect", "tailscale")
     assert moved["pid"] != result["pid"] and moved["connect"] == "tailscale"
     assert not moved["ok"] and "connection_file" in moved   # There is no Tailscale here
@@ -294,9 +303,8 @@ def test_commands_work_from_any_directory(tmp_path, server):
 
 
 @posix_only
+@relay_tls
 def test_relay_route_is_tested_through_the_real_relay(server):
-    if sys.version_info < (3, 11):
-        pytest.skip("TLS over the relay needs Python 3.11")
     relay_port = free_port()
     relay = subprocess.Popen([sys.executable, str(ROOT / "relay_server.py"),
                               "--port", str(relay_port)],
@@ -353,6 +361,7 @@ def test_server_without_config_names_the_command_to_run(tmp_path):
 ])
 def test_tailscale_help_fits_its_state(monkeypatch, state, connect, status, fix):
     monkeypatch.setattr(server_setup, "tailscale_state", lambda: state)
+    monkeypatch.setattr(chess, "private_network_kind", lambda: "")
     monkeypatch.setattr(chess, "find_tailscale_cli", lambda: "/usr/bin/tailscale")
     check = server_setup.check_tailscale(configured(connect), 9998, ["E"])
     assert check.status == status and fix in check.fix
@@ -367,6 +376,13 @@ def test_wsl_address_is_not_offered_to_phones(monkeypatch):
     monkeypatch.setattr(chess, "tailscale_advertised_host", lambda cfg: None)
     check = server_setup.check_lan(cfg, 9998, ["E"])
     assert check.status == "warn" and not check.route and "Windows" in check.fix
+
+
+def test_container_is_not_told_to_install_tailscale_inside(monkeypatch):
+    monkeypatch.setattr(chess, "private_network_kind", lambda: "container")
+    monkeypatch.setattr(server_setup, "tailscale_state", lambda: "missing")
+    check = server_setup.check_tailscale(configured(), 9998, ["E"])
+    assert check.status == "info" and "ADVERTISE_HOST" in check.fix
 
 
 def test_probe_describes_an_unreachable_server():
@@ -411,7 +427,9 @@ def test_refused_and_connected_clients_are_reported(tmp_path, monkeypatch):
     assert server_setup.load_clients(cfg)[-1]["ip"] == "relay"
     for i in range(50):
         chess.record_client(FakeWriter(f"192.168.1.{i + 100}"), cfg, "address not allowed")
-    assert len(server_setup.load_clients(cfg)) == chess.MAX_CLIENT_EVENTS
+    chess.record_client(FakeWriter("192.168.1.30"), cfg, "connected", "E")
+    events = server_setup.load_clients(cfg)
+    assert len(events) == chess.MAX_CLIENT_EVENTS and events[-1]["ip"] == "192.168.1.30"
 
 
 # --- engines -----------------------------------------------------------------------
@@ -574,6 +592,7 @@ def test_mdns_name_fits_a_dns_label(monkeypatch):
     assert len(chess.mdns_single_port_name().encode()) <= 63
 
 
+@relay_tls
 def test_qr_code_fits_a_standard_terminal(pairing_env, capsys):
     pytest.importorskip("qrcode")
     cfg = configured("relay")

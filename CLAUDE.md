@@ -59,16 +59,18 @@ This workspace integrates two complementary open-source chess projects to create
     ├── deploy/
     │   ├── linux/
     │   │   ├── chess.py          # Main Python server (~4,100 lines)
+    │   │   ├── server_setup.py   # up, doctor, pair and down commands
     │   │   ├── relay_server.py   # Relay server for NAT traversal (~460 lines)
     │   │   ├── engines/          # Linux engine binaries
     │   │   ├── install.sh        # Installation script
     │   │   └── Dockerfile        # Docker image
     │   └── windows/
-    │       ├── chess.py          # Windows variant
+    │       ├── chess.py          # Launcher for ../../chess.py (no symlinks here)
     │       ├── engines/          # Windows engine .exe files
     │       └── install.bat       # Installation script
     ├── tests/
     │   ├── test_chess.py         # Server and CLI tests
+    │   ├── test_setup.py         # up, doctor, safe defaults, installers
     │   └── test_relay.py         # Relay server tests
     ├── docs/                     # Configuration, protocol, relay, troubleshooting
     └── config.json               # Server configuration (auto-generated)
@@ -114,6 +116,11 @@ This workspace integrates two complementary open-source chess projects to create
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
 - Clients may send only UCI commands and set only options the engine declares; text options (file paths) need `"override"` in `custom_variables`. UPnP is refused without a token or PSK
 - Comprehensive logging and watchdog timer
+- Setup: `chess.py up` (configure, start, test every route, pair) and `chess.py doctor` in `server_setup.py`;
+  both take `--json`. Installers and the Docker entrypoint only call `up`; `set_connect_mode()` is the one
+  place that decides about access, encryption and tokens
+- No relay is preset; users name their own. Recommend Tailscale for access from elsewhere
+- `chess.py` has CRLF line endings: keep them when editing with scripts
 - Server, CLI and relay tests (in `tests/`)
 
 ## UCI Protocol Basics
@@ -134,7 +141,7 @@ The Universal Chess Interface (UCI) protocol is text-based:
 - Device tests: `qa/android/emulators.py` (API 21/26/30/34/36 + 16 KB image) runs
   `qa/android/run_instrumentation.py` per device (`adb install -g` on API 23+); see `qa/README.md`.
   `qa/android/arm_engines.py --serial emulator-5564` checks the ARM engines under translation (API 30 image)
-- Chess-UCI-Server is Python 3.12+ with optional deps (qrcode, zeroconf)
+- Chess-UCI-Server runs on Python 3.9+ (relay with TLS: 3.11+; CI uses 3.12) with optional deps (qrcode, zeroconf)
 - The TCP protocol supports optional TLS encryption and token authentication
 - Both projects are cross-platform; DroidFish additionally targets Android
 - Server tests: `python3 -m pytest tests/ -v`

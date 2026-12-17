@@ -244,109 +244,9 @@ Example with config:
 
 ## Setup Instructions
 
-### Setting Up Chess-UCI-Server
+Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-server/`, then scan the QR code in the app under "Manage Chess Engines" → "Configure Network Server" → "New Server" → "Scan QR Code". The [server README](../chess-uci-server/README.md) describes this, who can connect, and use by scripts and agents. For Docker see the [Linux guide](../chess-uci-server/deploy/linux/README.md#docker).
 
-#### Option A: Direct Python
-
-1. **Install Python 3.12+** and optional dependencies:
-   ```bash
-   pip install qrcode zeroconf  # optional: QR pairing + mDNS
-   ```
-
-2. **Download chess engines** (e.g., Stockfish from https://stockfishchess.org)
-
-3. **Configure `config.json`**:
-   ```json
-   {
-     "host": "0.0.0.0",
-     "base_log_dir": "/path/to/logs",
-     "display_uci_communication": true,
-     "enable_trusted_sources": true,
-     "trusted_sources": ["127.0.0.1", "YOUR_PHONE_IP"],
-     "trusted_subnets": ["192.168.1.0/24"],
-     "max_connections": 10,
-     "enable_tls": false,
-     "tls_cert_path": "",
-     "tls_key_path": "",
-     "auth_token": "",
-     "enable_mdns": true,
-     "session_keepalive_seconds": 300,
-     "output_throttle_ms": 100,
-     "engines": {
-       "Stockfish": {
-         "path": "/path/to/stockfish",
-         "port": 9998
-       }
-     },
-     "custom_variables": {
-       "Hash": "4096",
-       "Threads": "4"
-     }
-   }
-   ```
-
-4. **Start the server**:
-   ```bash
-   python chess.py
-   ```
-
-#### Option B: Docker
-
-1. **Build and run**:
-   ```bash
-   docker-compose up -d
-   ```
-
-2. **Or build manually**:
-   ```bash
-   docker build -t chess-uci-server .
-   docker run -p 9998:9998 -v ./config.json:/app/config.json chess-uci-server
-   ```
-
-#### TLS Setup (Recommended for WAN)
-
-1. **Generate a self-signed certificate**:
-   ```bash
-   openssl req -x509 -newkey rsa:4096 -keyout server.key -out server.crt -days 365 -nodes
-   ```
-
-2. **Update config.json**:
-   ```json
-   {
-     "enable_tls": true,
-     "tls_cert_path": "/path/to/server.crt",
-     "tls_key_path": "/path/to/server.key",
-     "auth_token": "your-secret-token"
-   }
-   ```
-
-3. **Configure port forwarding** (if accessing over internet):
-   - Forward the engine ports (e.g., 9998) on your router
-   - With TLS + auth enabled, WAN access is now reasonably secure
-
-### Configuring DroidFish
-
-#### Manual Configuration
-1. **Open DroidFish** on your Android device
-2. **Navigate**: Left drawer menu → "Manage Chess Engines"
-3. **Add network engine**: Select "New Network Engine"
-4. **Enter connection details**:
-   - Host: Server IP address (e.g., `192.168.1.100`)
-   - Port: Engine port (e.g., `9998`)
-   - TLS: Check if server has TLS enabled
-   - Auth Token: Enter the token if server requires authentication
-5. **Select the engine**: It should now appear in the engine list
-6. **Start analysis**: The engine runs remotely on your server
-
-#### QR Code Pairing (Fastest)
-1. On the server, the QR code is generated at startup (if `qrcode` is installed)
-2. In DroidFish, go to "New Network Engine" → tap **"Scan QR"**
-3. Point camera at the QR code → connection details auto-fill
-
-#### mDNS Discovery (LAN only)
-1. Ensure server has `enable_mdns: true`
-2. In DroidFish, go to "New Network Engine" → tap **"Discover"**
-3. Wait 3 seconds → select from discovered servers
+Without a camera, copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
 
 ### Verifying the Connection
 
@@ -366,18 +266,7 @@ In DroidFish, the engine name should appear and analysis should begin.
 
 ## Troubleshooting
 
-| Problem | Cause | Solution |
-|---------|-------|----------|
-| "Failed to start engine" | Can't reach server | Check IP, port, firewall, network |
-| "UCI protocol error" | Engine didn't respond with `uciok` in 10s | Check engine path on server |
-| "Engine terminated" | Connection dropped | Check server logs; DroidFish will auto-reconnect |
-| "AUTH_FAIL" in logs | Wrong auth token | Verify token matches between client and server config |
-| TLS handshake failure | Certificate issues | Ensure cert/key paths are correct; DroidFish trusts all certs |
-| Untrusted connection log | Client IP not in trusted list | Add phone IP to `trusted_sources` or enable `enable_auto_trust` |
-| No connection at all | Port not open | Configure port forwarding or use LAN |
-| Slow analysis | Network latency / too many info lines | Use LAN; server's OutputThrottler reduces info line bandwidth |
-| "Discover" finds nothing | mDNS not enabled or different subnet | Set `enable_mdns: true` on server; ensure same LAN |
-| QR scan fails | Camera permission denied | Grant camera permission in Android settings |
+Run `python3 chess.py doctor` in the directory of the installer. It tests the engines, the server and every route, shows who was refused and why, and says what to do. More cases are in the [troubleshooting guide](../chess-uci-server/docs/troubleshooting.md).
 
 ---
 
@@ -388,4 +277,4 @@ In DroidFish, the engine name should appear and analysis should begin.
 - The relay server, or port forwarding on the router (with a token and TLS)
 - Typical bandwidth: ~1-10 KB/s (UCI text is very lightweight)
 - Latency: <100ms recommended for responsive analysis
-- Ports: One port per engine (default starting at 9998)
+- Ports: one TCP port (default 9998) for all engines, or one per engine with `enable_single_port: false`

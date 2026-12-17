@@ -21,20 +21,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application files
-COPY chess.py server_setup.py relay_server.py ./
+COPY chess.py server_setup.py relay_server.py deploy/linux/docker-entrypoint.sh ./
 
-# Default config: example_config.json with the apt engine registered
-# explicitly, logs and the connection file under /app/data. Extra engines
-# placed in /app/engines are still auto-discovered (engine_directory).
-COPY example_config.json ./
-RUN python -c "import json; c = json.load(open('example_config.json')); \
-c['engines'] = {'Stockfish': {'path': '/usr/games/stockfish', 'port': 9998}}; \
-c['default_engine'] = 'Stockfish'; \
-c['base_log_dir'] = '/app/data'; \
-c['connection_file_path'] = '/app/data/connection.chessuci'; \
-json.dump(c, open('config.json', 'w'), indent=2)" && \
-    mkdir -p /app/engines /app/data && \
-    chown -R chess:chess /app
+# docker-entrypoint.sh creates the configuration, token and certificate in
+# the data volume on first start. Engines in /app/engines are auto-discovered.
+RUN mkdir -p /app/engines /app/data && chown -R chess:chess /app
 
 USER chess
 
@@ -43,7 +34,8 @@ EXPOSE 9998
 # Relay server port
 EXPOSE 19000
 
-# Data volume for logs and the generated connection file
+# Configuration, certificate, logs and connection file
 VOLUME ["/app/data"]
+WORKDIR /app/data
 
-ENTRYPOINT ["python", "chess.py"]
+ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]

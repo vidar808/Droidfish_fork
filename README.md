@@ -52,19 +52,16 @@ The current release still carries the earlier name, *DroidFish 1.90-custom*. Paw
 
 ## Run a UCI chess engine server
 
-[`chess-uci-server/`](chess-uci-server/README.md) is a Python server that makes UCI engines such as Stockfish available over the network. It runs on Linux, Windows and Docker, and needs Python 3.12 or newer.
+[`chess-uci-server/`](chess-uci-server/README.md) lets the app play with an engine on your computer. It runs on Windows, Linux and Docker, and needs Python 3.9 or newer.
 
-```bash
-cd chess-uci-server/deploy/linux
-pip install -r requirements.txt
-cp /path/to/stockfish engines/ && chmod +x engines/stockfish
-python3 chess.py --setup    # choose engines, connectivity, TLS and authentication
-python3 chess.py --pair     # start the server and show the pairing QR code
-```
+| | |
+|---|---|
+| **Windows** | Double-click `chess-uci-server\deploy\windows\install.bat` |
+| **Linux** | `./chess-uci-server/deploy/linux/install.sh` |
 
-In the app, open the network engine settings and scan the QR code. Setup turns on TLS and token authentication unless you decline. Keep both on. By default, only devices on your own network can connect.
+It downloads Stockfish if you have no engine, sets up encryption and an access token, starts the server, tests every way to connect and shows a QR code. Scan it in the app under *Manage Chess Engines > Configure Network Server > New Server*.
 
-For Windows and Docker, see the [Windows](chess-uci-server/deploy/windows/README.md) and [Linux](chess-uci-server/deploy/linux/README.md) guides.
+Only devices on your own network can connect. To play away from home, install [Tailscale](chess-uci-server/docs/tailscale.md) on the computer and the phone. If something does not work, `python3 chess.py doctor` in the same folder says what to fix.
 
 More: [configuration](chess-uci-server/docs/configuration.md) · [protocol](chess-uci-server/docs/protocol.md) · [Tailscale](chess-uci-server/docs/tailscale.md) · [relay](chess-uci-server/docs/relay.md) · [troubleshooting](chess-uci-server/docs/troubleshooting.md)
 

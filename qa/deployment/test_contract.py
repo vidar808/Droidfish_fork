@@ -36,22 +36,6 @@ def test_docker_context_contains_every_local_copy_input():
     assert {"chess.py", "relay_server.py", "requirements.txt"} <= set(inputs)
 
 
-def test_image_config_generation_registers_the_installed_engine(tmp_path):
-    text = (LINUX / "Dockerfile").read_text().replace("\\\n", " ")
-    command = next(line for line in text.splitlines() if line.startswith("RUN python -c "))
-    args = shlex.split(command)
-    script = args[args.index("-c") + 1]
-    (tmp_path / "example_config.json").write_bytes((SERVER / "example_config.json").read_bytes())
-    subprocess.run([sys.executable, "-c", script], cwd=tmp_path, check=True,
-                   capture_output=True, timeout=10)
-    config = json.loads((tmp_path / "config.json").read_text())
-    assert config["default_engine"] in config["engines"]
-    entry = config["engines"][config["default_engine"]]
-    assert entry["path"] == "/usr/games/stockfish"
-    assert entry["port"] == 9998
-    assert "USER chess" in text
-
-
 def test_deployed_sources_match_canonical_server():
     for name in ("chess.py", "server_setup.py", "relay_server.py", "requirements.txt"):
         assert (LINUX / name).read_bytes() == (SERVER / name).read_bytes(), name

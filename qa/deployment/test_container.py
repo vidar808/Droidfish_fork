@@ -172,3 +172,41 @@ async def test_compose_restart_and_recreation_preserve_config_and_data(tmp_path)
         cleaned = compose("down", "--volumes", "--remove-orphans")
         docker("image", "rm", name + ":test")
         assert cleaned.returncode == 0, cleaned.stderr
+
+
+def test_default_container_is_protected_and_keeps_its_token(tmp_path):
+    """Without any configuration: encrypted, with a token that survives the container."""
+    require_docker()
+    name = "droidfish-qa-" + uuid.uuid4().hex[:12]
+    tag = name + ":test"
+
+    def run():
+        started = docker("run", "-d", "--name", name, "-v", name + ":/app/data",
+                         "-e", "ADVERTISE_HOST=127.0.0.1", tag)
+        assert started.returncode == 0, started.stderr
+        result = {}
+        for _ in range(30):
+            checked = docker("exec", name, "python", "chess.py", "doctor", "--json", timeout=60)
+            try:
+                result = json.loads(checked.stdout)
+            except ValueError:
+                pass                    # Still starting
+            if result.get("ok"):
+                break
+            time.sleep(1)
+        assert result.get("ok"), (result, docker("logs", name).stderr[-3000:])
+        return json.loads(docker("exec", name, "cat", "config.json").stdout)
+
+    try:
+        built = docker("build", "-f", str(ROOT / "chess-uci-server/deploy/linux/Dockerfile"), "-t", tag,
+                       str(ROOT / "chess-uci-server"), timeout=360)
+        assert built.returncode == 0, built.stdout[-2000:] + built.stderr[-4000:]
+        first = run()
+        assert first["enable_tls"] and first["auth_method"] == "token"
+        assert len(first["auth_token"]) >= 32 and not first["enable_upnp"]
+        docker("rm", "-f", name)
+        assert run() == first
+    finally:
+        docker("rm", "-f", "-v", name)
+        docker("volume", "rm", name)
+        docker("image", "rm", tag)

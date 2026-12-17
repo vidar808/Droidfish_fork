@@ -18,9 +18,9 @@ services:
       # - "9999:9999"
     volumes:
       - chess-data:/app/data
-      # The image ships a working config.json with Debian Stockfish. To
-      # use a single-file bind mount, set server_secret before mounting if
-      # relay is enabled. The server replaces files atomically when saving.
+      # The configuration, token and certificate are created in chess-data.
+      # To use a config.json of your own instead (set server_secret in it if
+      # relay is enabled):
       # - ./config.json:/app/config.json:ro
       # Extra/newer engine binaries (auto-discovered, must be executable):
       # - ./engines:/app/engines:ro
@@ -28,6 +28,12 @@ services:
       # - ./certs:/app/certs:ro
     environment:
       - PYTHONUNBUFFERED=1
+      # Address of this computer in your network. The container cannot see it,
+      # and the QR code needs it:  ADVERTISE_HOST=192.168.1.20 docker compose ...
+      - ADVERTISE_HOST=${ADVERTISE_HOST:-}
+      # To use your own relay server: CONNECT=relay and RELAY_HOST
+      - CONNECT=${CONNECT:-}
+      - RELAY_HOST=${RELAY_HOST:-}
     # For mDNS/UPnP to work, use host network:
     # network_mode: host
 
@@ -41,7 +47,7 @@ services:
     restart: unless-stopped
     ports:
       - "19000:19000"
-    entrypoint: ["python", "relay_server.py", "--port", "19000"]
+    entrypoint: ["python", "/app/relay_server.py", "--port", "19000"]
     profiles:
       - relay
 

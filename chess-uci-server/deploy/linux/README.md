@@ -1,207 +1,60 @@
-# Chess UCI Server - Linux Deployment
-
-## Quick Deploy (3 steps)
+# Chess UCI Server - Linux
 
 ```bash
-# 1. Install
-chmod +x install.sh
 ./install.sh
-
-# 2. Place engine(s) in the engines folder
-cp /path/to/stockfish engines/
-chmod +x engines/stockfish
-
-# 3. Start with QR pairing
-python3 chess.py --pair
 ```
 
-Scan the QR code from DroidFish (Network Engines > Scan QR) and you're playing.
+Installs what is needed, sets up and starts the server, tests it and shows the QR code for the app. It may be run again at any time. If your system does not let pip install packages, it uses a private environment in `.venv`.
 
-**What happens automatically:**
-- Engines in `engines/` are auto-discovered
-- All engines are multiplexed on a single port (9998)
-- mDNS advertises the server on your local network
-- Only devices on your own network (or your Tailscale network) can connect
-- An access token is created, which the QR code passes to the app
-- A QR code is displayed for instant DroidFish pairing
+| Option | |
+|---|---|
+| `--yes` | Ask nothing, use the recommended answers |
+| `--service` | Also start the server when the computer starts (systemd). Without `--yes` the installer offers this |
+| `--connect MODE` | Who can connect: `lan`, `tailscale`, `open` or `relay`. See [Who can connect](../../README.md#who-can-connect) |
 
-No config editing is needed on your own network. For access from elsewhere, use [Tailscale](../../docs/tailscale.md), or choose *Internet* in the installer, which sets up TLS and asks the router for a port.
-
-## Alternative: Interactive Setup Wizard
+Afterwards, in this directory:
 
 ```bash
-python3 chess.py --setup
+python3 chess.py doctor     # test everything, explain problems
+python3 chess.py pair       # show the QR code again
+python3 chess.py up         # apply changes, e.g. after adding an engine
+python3 chess.py down       # stop
+./uninstall.sh              # remove the server, service and packages
 ```
 
-The wizard walks you through engine selection, security, and connectivity options.
+If there is a `.venv` directory, use `.venv/bin/python` instead of `python3`.
 
-## Alternative: Docker
+## More engines
 
-Run these from the `chess-uci-server` directory (the build context is the
-server root, because `deploy/linux/chess.py`, `relay_server.py` and
-`requirements.txt` are symlinks that Docker cannot follow):
+Put executable UCI engines in `engines/` and run `python3 chess.py up`. See [engines/README.md](engines/README.md) for sources.
+
+## Service
 
 ```bash
-# Build and start with Docker Compose
-docker compose -f deploy/linux/docker-compose.yml build
-docker compose -f deploy/linux/docker-compose.yml up -d
-
-# With relay server for NAT traversal
-docker compose -f deploy/linux/docker-compose.yml --profile relay up -d
-
-# Or plain docker
-docker build -f deploy/linux/Dockerfile -t chess-uci-server .
-docker run -d -p 9998:9998 chess-uci-server
+sudo systemctl status chess-uci-server
+journalctl -u chess-uci-server -f
 ```
 
-The image runs as an unprivileged user (`chess`, UID 10001) and includes all
-Python dependencies plus **Debian's packaged Stockfish** at
-`/usr/games/stockfish`, which the built-in `config.json` (generated from
-`example_config.json`) registers explicitly as engine `Stockfish`. The Debian
-package is an older Stockfish release, **not Stockfish 19**. For a newer or
-different engine, put Linux binaries in `deploy/linux/engines/` and uncomment
-the `./engines:/app/engines:ro` volume: executables there are auto-discovered
-(they must be executable by UID 10001).
+## Docker
 
-Logs and the generated connection file go to the `chess-data` volume
-(`/app/data`). To use your own `config.json`, uncomment its volume line. Mount
-it writable if you set `relay_server_url` without a `server_secret`: the server
-generates the secret and saves it to `config.json`, which fails on a read-only
-mount. Alternatively set `server_secret` (at least 32 characters, e.g.
-`openssl rand -hex 32`) yourself and mount the file `:ro`. Without your own
-config, a generated secret only lasts as long as the container, so relay
-session IDs change when the container is recreated.
-
-mDNS and UPnP do not work from the default bridge network; use
-`network_mode: host` if you need them.
-
-## Engine Binaries
-
-Place UCI engine executables in `engines/` — they are auto-discovered on startup.
+Run these in the `chess-uci-server` directory, with the address of this computer in your network:
 
 ```bash
-# System package
-sudo apt install stockfish
-
-# Or download and place manually
-wget https://stockfishchess.org/files/stockfish-linux-x86-64-avx2.tar.gz
-tar xzf stockfish-*.tar.gz -C engines/
-chmod +x engines/stockfish
+export ADVERTISE_HOST=192.168.1.20
+docker compose -f deploy/linux/docker-compose.yml up -d --build
+docker compose -f deploy/linux/docker-compose.yml exec chess-uci-server python chess.py pair
 ```
 
-See `engines/README.md` for download links for popular engines.
+The last command shows the QR code. `python chess.py doctor` works the same way. The container needs `ADVERTISE_HOST` because it cannot see that address itself.
 
-## Other Commands
+- The configuration, access token and certificate are created in the `chess-data` volume on first start, and survive updates.
+- The server runs as an unprivileged user (`chess`, UID 10001) with Debian's Stockfish, which is **older than Stockfish 19**. For other engines, put Linux programs in `deploy/linux/engines/` and uncomment the `./engines:/app/engines:ro` volume. UID 10001 must be able to run them.
+- To play away from home, install Tailscale on this computer and the phone, and use the Tailscale address of this computer as `ADVERTISE_HOST`.
+- For the container all clients come from Docker's own network, so it cannot tell your network from the internet: the token and encryption protect it. Do not publish port 9998 on a computer with a public address unless you want that.
+- To use your own `config.json`, uncomment its volume line. The server then uses it as it is. With `relay_server_url`, also set `server_secret` (`openssl rand -hex 32`) in it.
+- mDNS and UPnP need `network_mode: host`.
+- `--profile relay` runs a relay server instead, for a computer with a public address. See [docs/relay.md](../../docs/relay.md).
 
-```bash
-./start-server.sh                 # Start the server
-./start-server.sh --pair          # Start with QR pairing
-./start-server.sh --background    # Start in background (detached)
-./stop-server.sh                  # Stop a running server
-./uninstall.sh                    # Remove server, service, and dependencies
+## Settings
 
-python3 chess.py --pair           # Start server + display QR code
-python3 chess.py --pair-only      # Display QR code and exit
-python3 chess.py --connection-file # Generate .chessuci file and exit
-python3 chess.py --stop           # Stop a running server
-python3 chess.py --help           # Show all CLI options
-```
-
----
-
-## Advanced Configuration
-
-The sections below are optional. The default config enables all automated features. Edit `config.json` only if you need to customize behavior.
-
-See `docs/configuration.md` for the complete reference of all config keys.
-
-### systemd Service (auto-start on boot)
-
-The installer offers this optionally. To set up manually:
-
-1. Edit `chess-uci-server.service` with your paths and user
-2. Install:
-   ```bash
-   sudo cp chess-uci-server.service /etc/systemd/system/
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now chess-uci-server
-   ```
-3. Manage:
-   ```bash
-   sudo systemctl status chess-uci-server
-   journalctl -u chess-uci-server -f
-   ```
-
-### Firewall Rules
-
-Only needed if your network blocks traffic or you've disabled UPnP:
-
-```bash
-# UFW
-sudo ufw allow 9998/tcp
-
-# iptables
-sudo iptables -A INPUT -p tcp --dport 9998 -j ACCEPT
-```
-
-### TLS Encryption
-
-```bash
-# Generate self-signed certificate
-openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365 -nodes
-```
-
-Add to `config.json`:
-```json
-{
-  "enable_tls": true,
-  "tls_cert_path": "cert.pem",
-  "tls_key_path": "key.pem"
-}
-```
-
-### Authentication
-
-Add to `config.json`:
-```json
-{
-  "auth_method": "token",
-  "auth_token": "your-secret-token"
-}
-```
-
-### IP Restrictions
-
-To replace auto-trust with explicit IP control:
-```json
-{
-  "enable_auto_trust": false,
-  "enable_trusted_sources": true,
-  "trusted_sources": ["192.168.1.50"],
-  "trusted_subnets": ["192.168.1.0/24"]
-}
-```
-
-### Relay Server (Remote Access Without Port Forwarding)
-
-For accessing the server from outside your LAN without UPnP:
-```json
-{
-  "relay_server_url": "your-vps.example.com",
-  "relay_server_port": 19000,
-  "server_secret": "a-random-secret-string"
-}
-```
-
-### Multiple Ports (One Per Engine)
-
-To use separate ports instead of single-port mode:
-```json
-{
-  "enable_single_port": false,
-  "engines": {
-    "Stockfish": { "path": "engines/stockfish", "port": 9998 },
-    "Dragon": { "path": "engines/dragon", "port": 9999 }
-  }
-}
-```
+See [docs/configuration.md](../../docs/configuration.md) for everything in `config.json`, and [docs/troubleshooting.md](../../docs/troubleshooting.md) for problems `doctor` does not solve.

@@ -430,6 +430,8 @@ def check_access(cfg):
     if not chess.tls_is_usable(cfg):
         notes.append("the connection is not encrypted")
     message = chess.CONNECT_MODES[mode]
+    if chess.private_network_kind() == "container" and mode != "relay":
+        message = "Everyone who can reach the published port"
     if notes:
         return Check("Access", WARN, f"{message}, but {' and '.join(notes)}",
                      f"{chess.command_line('up --connect ' + mode)}, then pair the app again"
@@ -480,6 +482,11 @@ def check_tailscale(cfg, port, engines):
     problem = FAIL if required else INFO
     purpose = "" if required else "; it would let you connect when you are away from home"
     state = tailscale_state()
+    if state == "missing" and chess.private_network_kind() == "container":
+        # The daemon runs outside, and all clients seem to come from Docker
+        return Check("Tailscale", problem, "not available in the container" + purpose,
+                     "install it on the computer the container runs on, set ADVERTISE_HOST "
+                     "to its Tailscale address" + (" and CONNECT=lan" if required else ""))
     if state == "missing":
         return Check("Tailscale", problem, f"not installed{purpose}",
                      f"{TAILSCALE_INSTALL}   then run {chess.command_line('up')} again")
@@ -510,12 +517,12 @@ def check_lan(cfg, port, engines):
         away = chess.tailscale_advertised_host(cfg)
         fix = ("run the server on Windows itself: deploy\\windows\\install.bat"
                if kind == "WSL" else
-               "publish the port and set advertise_host in config.json to the address "
-               "of the host computer")
+               "set ADVERTISE_HOST for the container to the address of the computer it "
+               "runs on, and publish the port")
         if not away and kind == "WSL":
             fix += ", or use Tailscale"
         return Check("Network", INFO if away else WARN,
-                     f"this is {kind}, so phones cannot reach its address {chess.get_local_ip()}"
+                     f"this is {'a ' if kind == 'container' else ''}{kind}, so phones cannot reach its address {chess.get_local_ip()}"
                      + (" directly; they connect through Tailscale" if away else ""), fix)
     address = chess.get_local_ip()
     if address == "127.0.0.1":
@@ -846,26 +853,15 @@ def prepare_config(args, console):
             if console.confirm("Allow only this network and Tailscale, with a token and "
                                "encryption?"):
                 connect = "lan"
-        if not connect:
-            return cfg, False
     else:
         cfg = chess.new_config()
         connect = connect or (choose_connect_mode(console) if console.interactive else "lan")
 
-    relay_host = args.relay_host or cfg.get("relay_server_url", "")
-    if connect == "relay" and not relay_host:
-        relay_host = console.ask("Host name of your relay server", "")
-        if not relay_host:
-            raise SetupError("Relay mode needs --relay-host, the server on which you run "
-                             "relay_server.py. Tailscale (--connect tailscale) works "
-                             "without a server of your own.")
     before = dict(cfg)
-    try:
-        for warning in chess.set_connect_mode(cfg, connect, relay_host, args.relay_port):
-            print(f"  WARNING: {warning}")
-    except (RuntimeError, OSError) as e:
-        raise SetupError(f"Encryption cannot be set up, and access from the internet "
-                         f"needs it: {e}") from e
+    if args.advertise is not None:
+        cfg["advertise_host"] = args.advertise
+    if connect:
+        change_access(cfg, connect, args, console)
     if exists and cfg == before:
         return cfg, False
     chess.write_private_json(cfg, "config.json")
@@ -876,6 +872,23 @@ def prepare_config(args, console):
     if exists:
         print("  Pair the app again if it was connected to this server before.")
     return cfg, True
+
+
+def change_access(cfg, connect, args, console):
+    """Set who can connect, after asking for what that needs."""
+    relay_host = args.relay_host or cfg.get("relay_server_url", "")
+    if connect == "relay" and not relay_host:
+        relay_host = console.ask("Host name of your relay server", "")
+        if not relay_host:
+            raise SetupError("Relay mode needs --relay-host, the server on which you run "
+                             "relay_server.py. Tailscale (--connect tailscale) works "
+                             "without a server of your own.")
+    try:
+        for warning in chess.set_connect_mode(cfg, connect, relay_host, args.relay_port):
+            print(f"  WARNING: {warning}")
+    except (RuntimeError, OSError) as e:
+        raise SetupError(f"Encryption cannot be set up, and access from the internet "
+                         f"needs it: {e}") from e
 
 
 def offer_fixes(checks, console):

@@ -10,15 +10,15 @@ engine server from a phone on mobile data or another network.
 1. Install Tailscale on the server machine and sign in (`tailscale up`).
 2. Install the Tailscale app on the Android device and sign in to the same
    tailnet.
-3. Start the server as usual. With `"enable_tailscale": true` (the default) the
-   startup log shows:
+3. Run `python3 chess.py up` and scan the QR code. It now includes the server's
+   Tailscale address, and the test results show whether it works:
 
    ```
-   Tailscale: connected as myserver.your-tailnet.ts.net (100.x.y.z); verified tailnet peers are trusted.
+   [ ok ] Tailscale:   100.x.y.z:9998 works (from anywhere, if the phone has Tailscale on)
    ```
 
-4. Pair DroidFish: `python3 chess.py --pair` (QR code) or import the generated
-   `.chessuci` connection file. Both now include the server's Tailscale address.
+To accept Tailscale devices only, and not the local network, use
+`python3 chess.py up --connect tailscale`.
 
 DroidFish then connects in this order: mDNS / LAN address (at home), the
 Tailscale address (anywhere, while the Tailscale VPN is on), the UPnP/WAN

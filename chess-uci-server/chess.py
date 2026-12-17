@@ -2116,7 +2116,7 @@ async def resync_engine(engine_process, searching=False, timeout=10):
 
 
 MAX_CLIENT_EVENTS = 20
-client_events = []      # Newest last
+client_events = None    # Newest last. main() makes it a list
 _client_events_saved = 0.0
 
 
@@ -2132,6 +2132,8 @@ def record_client(writer, config, result, engine=""):
     file, so they can tell the user whether the app got through.
     """
     global _client_events_saved
+    if client_events is None:
+        return
     peer = writer.get_extra_info("peername")
     own = writer.get_extra_info("sockname")
     ip = "relay" if config.get("_via_relay") else (peer[0] if peer else "unknown")
@@ -2144,7 +2146,7 @@ def record_client(writer, config, result, engine=""):
         client_events.pop()
     client_events.append(event)
     del client_events[:-MAX_CLIENT_EVENTS]
-    if repeated and event["time"] - _client_events_saved < 1:
+    if result != "connected" and event["time"] - _client_events_saved < 1:
         return  # Someone hammering on the port must not keep the disk busy
     _client_events_saved = event["time"]
     try:
@@ -2976,7 +2978,8 @@ def access_problems(config):
     """Describe settings that let strangers use this server or read its
     traffic. Configurations written by older installers had all of them."""
     everyone = (not config.get("enable_trusted_sources", False)
-                or config.get("enable_auto_trust", False))
+                or config.get("enable_auto_trust", False)
+                or any(str(s).endswith("/0") for s in config.get("trusted_subnets") or []))
     internet = config.get("enable_upnp", False) or config.get("relay_server_url", "")
     problems = []
     if not auth_credentials(config) and (everyone or internet):
@@ -3022,6 +3025,8 @@ async def main():
             return 1
         logging.info(f"Replacing stale PID file (PID {previous_pid})")
     own_record = write_pid_file(pid_path)
+    global client_events
+    client_events = []
     logging.info(f"PID {os.getpid()} written to {pid_path}")
 
     # Build engine registry (explicit + auto-discovered)
@@ -4019,14 +4024,21 @@ PRIVATE_SUBNETS = ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12",
                    "fe80::/10", "fd00::/8"]
 
 
+# Loopback, link-local and Tailscale, which restrict_to_lan() also leaves alone
+_NOT_INTERNET = [ipaddress.ip_network(n) for n in PRIVATE_SUBNETS + [
+    "127.0.0.0/8", "::1/128", "169.254.0.0/16", "fc00::/7", "100.64.0.0/10"]]
+
+
 def _is_private_network(text):
-    """True for addresses and subnets that are not reachable from the internet."""
+    """True for addresses and subnets that are not reachable from the internet.
+
+    Not ip_network.is_private: up to Python 3.10 that is True for 0.0.0.0/0.
+    """
     try:
         network = ipaddress.ip_network(text, strict=False)
     except ValueError:
         return False
-    tailscale = ipaddress.ip_network("100.64.0.0/10")
-    return network.is_private or (network.version == 4 and network.subnet_of(tailscale))
+    return any(network.version == n.version and network.subnet_of(n) for n in _NOT_INTERNET)
 
 
 def restrict_to_lan(cfg):
@@ -4327,6 +4339,9 @@ def add_setup_arguments(p):
                    help="with --connect relay: your server running relay_server.py")
     p.add_argument("--relay-port", type=int, default=DEFAULT_RELAY_PORT,
                    help="with --connect relay (default: %(default)s)")
+    p.add_argument("--advertise", metavar="HOST",
+                   help="address or name under which phones reach this computer, if the "
+                        "detected one is wrong ('' = detect it again)")
     p.add_argument("--no-start", action="store_true",
                    help="write the configuration without starting the server")
 
