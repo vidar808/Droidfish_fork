@@ -144,7 +144,6 @@ public class EditBoard extends Activity {
         setContentView(R.layout.editboard);
         Util.overrideViewAttribs(findViewById(R.id.main));
 
-        View secondTitleLine = findViewById(R.id.second_title_line);
         cb = findViewById(R.id.eb_chessboard);
         cb.setFlipped(boardFlipped);
         status = findViewById(R.id.eb_status);
@@ -178,7 +177,9 @@ public class EditBoard extends Activity {
 
         whiteFigText.setFocusable(false);
         blackFigText.setFocusable(false);
-        new BoardMenus(drawerLayout).bind(secondTitleLine, Gravity.LEFT, R.string.board_editor_menu, 0);
+        // In landscape the editor title and the material difference are in separate rows.
+        View titleRow = (View)summaryTitleText.getParent();
+        new BoardMenus(drawerLayout).bind(titleRow, Gravity.LEFT, R.string.board_editor_menu, 0);
 
         okButton.setOnClickListener(v -> sendBackResult());
         cancelButton.setOnClickListener(v -> {
@@ -474,6 +475,11 @@ public class EditBoard extends Activity {
             MaterialDiff md = Util.getMaterialDiff(cb.pos);
             whiteFigText.setText(md.white);
             blackFigText.setText(md.black);
+            // Give the title the whole row when there is no material difference.
+            int figures = TextUtils.isEmpty(md.white) && TextUtils.isEmpty(md.black)
+                    ? View.GONE : View.VISIBLE;
+            whiteFigText.setVisibility(figures);
+            blackFigText.setVisibility(figures);
 
             String fen = TextIO.toFEN(cb.pos);
             TextIO.readFEN(fen);

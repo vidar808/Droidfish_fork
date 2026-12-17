@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.widget.TextView;
@@ -62,7 +63,10 @@ public class EditorAccessibilityTest {
         TestWindows.awaitFocus(instrumentation, activity);
         int half = board.pos.halfMoveClock;
         int full = board.pos.fullMoveCounter;
-        instrumentation.runOnMainSync(() -> activity.findViewById(R.id.second_title_line).performClick());
+        instrumentation.runOnMainSync(() -> {
+            View titleRow = (View)activity.findViewById(R.id.title_text_summary).getParent();
+            assertTrue(titleRow.performClick());
+        });
         onData(hasToString(activity.getString(R.string.move_counters)))
                 .inAdapterView(withId(R.id.left_drawer)).perform(androidx.test.espresso.action.ViewActions.click());
         onView(withText(R.string.halfmove)).check((v, e) -> assertEquals(R.id.ed_cnt_halfmove, v.getLabelFor()));
@@ -74,6 +78,20 @@ public class EditorAccessibilityTest {
         instrumentation.runOnMainSync(() -> {
             assertEquals(half, board.pos.halfMoveClock);
             assertEquals(full, board.pos.fullMoveCounter);
+        });
+    }
+
+    @Test public void editorActionsHaveRoomForTheirLabels() {
+        instrumentation.runOnMainSync(() -> {
+            Rect visible = new Rect();
+            for (int id : new int[]{R.id.eb_cancel, R.id.eb_ok}) {
+                TextView button = activity.findViewById(id);
+                assertTrue(button.getGlobalVisibleRect(visible));
+                assertEquals(button.getHeight(), visible.height());
+                int space = visible.height() - button.getCompoundPaddingTop() - button.getCompoundPaddingBottom();
+                assertTrue(button.getText().toString(), space >= button.getLayout().getHeight());
+            }
+            assertTrue(board.getHeight() > 0);
         });
     }
 

@@ -147,7 +147,8 @@ public class BoardNavigationTest extends BoardTestFixture {
                 assertEquals(tool, edit.keyboardFocus());
                 assertEquals(-2 - Piece.WKNIGHT, edit.selectedSquare);
             });
-            checkDrawer(editor, R.id.second_title_line, Gravity.LEFT, R.string.board_editor_menu);
+            View row = (View)editor.findViewById(R.id.title_text_summary).getParent();
+            checkDrawer(editor, row.getId(), Gravity.LEFT, R.string.board_editor_menu);
             main(() -> assertFalse(editor.isFinishing()));
         } finally {
             TestWindows.finishAndWait(instrumentation, editor);

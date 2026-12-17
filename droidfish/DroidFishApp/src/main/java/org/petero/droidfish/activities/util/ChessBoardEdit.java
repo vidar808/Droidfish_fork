@@ -91,8 +91,9 @@ public class ChessBoardEdit extends AccessibleChessBoard {
     protected int getSqSizeH(int height) {
         return landScape ? height / 8 : height * 4 / 41;
     }
+    // Portrait layout reserves the status and button heights before measuring the board.
     @Override
-    protected int getMaxHeightPercentage() { return 85; }
+    protected int getMaxHeightPercentage() { return 100; }
     @Override
     protected int getMaxWidthPercentage() { return 75; }
 
