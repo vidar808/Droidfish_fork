@@ -74,7 +74,7 @@ Each engine is a key-value pair in `engines`. Only needed if you want explicit c
 
 #### Options clients may set
 
-Clients can send only standard UCI commands, and can set only options the engine declares. Text options such as Stockfish's `Debug Log File`, `SyzygyPath` and `EvalFile` name files on the server, so client values for them are ignored.
+Clients can send only standard UCI commands with valid arguments, and can set only options the engine declares, to values that fit the option's type. Text options such as Stockfish's `Debug Log File`, `SyzygyPath` and `EvalFile` name files on the server, so client values for them are ignored.
 
 `custom_variables` (global or per engine; names ignore case) changes what a client can do with an option:
 
@@ -194,7 +194,7 @@ stopping where Linux PID handles are unavailable.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `inactivity_timeout` | int | `900` | Disconnect idle clients after N seconds. A running search counts as activity. Clients that vanish without closing the connection are dropped after about 4 minutes, even during a search. |
+| `inactivity_timeout` | int | `900` | Disconnect clients after N seconds without activity. A running search and replies to the heartbeat count as activity, so with `heartbeat_time` shorter than this a player can think as long as they like. Clients that vanish without closing the connection are dropped after about 4 minutes, even during a search. |
 | `heartbeat_time` | int | `300` | Send heartbeat every N seconds. |
 | `watchdog_timer_interval` | int | `300` | Watchdog check interval (seconds). |
 | `session_keepalive_timeout` | int | `0` | Keep engine process alive after disconnect (seconds). 0 = disabled. |

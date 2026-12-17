@@ -8,6 +8,8 @@ import re
 import shlex
 import shutil
 import subprocess
+
+import pytest
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,10 +74,12 @@ def test_example_configs_are_safe_and_identical():
     assert private and all(net.is_private for net in private)
 
 
-def run_linux_installer(tmp_path, answers):
+def run_linux_installer(tmp_path, answers, existing_config=None):
     """Run the real install.sh with sudo, pip and a system Stockfish stubbed."""
     install = tmp_path / "server"
     shutil.copytree(LINUX, install)  # follows the chess.py symlink
+    if existing_config is not None:
+        (install / "config.json").write_text(json.dumps(existing_config))
     stubs = tmp_path / "stubs"
     stubs.mkdir()
     for name in ("sudo", "pip3", "ufw", "stockfish"):
@@ -95,6 +99,25 @@ def test_installer_default_is_private_and_serves_the_system_engine(tmp_path):
     assert config["auth_method"] == "token" and len(config["auth_token"]) >= 32
     assert config["enable_trusted_sources"] is True
     assert config["enable_upnp"] is False
+
+
+@pytest.mark.parametrize("answers", ["1\nn\nn\n", "3\n\n\nn\nn\n"])
+def test_installer_closes_an_old_open_config(tmp_path, answers):
+    """Configs of older versions asked the router for a port and trusted everyone."""
+    old = json.loads((SERVER / "example_config.json").read_text())
+    old.update(enable_upnp=True, enable_auto_trust=True, enable_trusted_sources=False,
+               trusted_sources=[], trusted_subnets=[], auth_method="token",
+               auth_token="kept-token")
+    config, _ = run_linux_installer(tmp_path, answers, existing_config=old)
+    assert config["enable_upnp"] is False
+    assert config["enable_auto_trust"] is False
+    assert config["enable_trusted_sources"] is True and config["trusted_subnets"]
+    assert config["auth_token"] == "kept-token"
+
+
+def test_windows_installer_matches_the_choice_too():
+    text = (SERVER / "deploy/windows/install.bat").read_text()
+    assert text.count("server['restrict_to_lan'](cfg)") == 2  # LAN only and relay
 
 
 def test_installer_internet_option_requires_tls_and_token(tmp_path):

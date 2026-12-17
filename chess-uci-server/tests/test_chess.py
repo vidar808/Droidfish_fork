@@ -582,7 +582,7 @@ class TestWatchdogTimer:
 class TestUCIOptionOverrides:
     """Tests for setoption handling logic (unit tests of the override rules).
 
-    The override logic (chess.apply_option_override) follows this priority:
+    The override logic (chess.filter_client_command) follows this priority:
     1. Per-engine custom_variables with value "override" -> pass through client value
     2. Per-engine custom_variables with specific value -> substitute server value
     3. Global custom_variables with specific value -> substitute server value
@@ -591,7 +591,9 @@ class TestUCIOptionOverrides:
 
     def _apply_override(self, command, engine_customs, global_customs):
         """The override logic client_handler applies to client commands."""
-        return chess.apply_option_override(command, engine_customs, global_customs)
+        options = {name.casefold(): chess.EngineOption(name, kind, ()) for name, kind in (
+            ("Hash", "spin"), ("Threads", "spin"))}
+        return chess.filter_client_command(command, options, engine_customs, global_customs)
 
     def test_no_overrides_passthrough(self):
         cmd = "setoption name Hash value 128"
@@ -629,11 +631,6 @@ class TestUCIOptionOverrides:
         cmd = "go depth 20"
         result = self._apply_override(cmd, {"Hash": "4096"}, {})
         assert result == "go depth 20"
-
-    def test_value_with_spaces(self):
-        cmd = "setoption name SyzygyPath value /path/to/syzygy tables"
-        result = self._apply_override(cmd, {}, {})
-        assert result == cmd
 
 
 # ===========================================================================
@@ -3415,14 +3412,17 @@ class TestEngineLifetime:
             await server_env.shutdown_all()
 
     @pytest.mark.asyncio
-    async def test_heartbeat_does_not_keep_an_idle_client_connected(self, fake_engine,
-                                                                    server_env):
+    async def test_player_may_think_longer_than_the_inactivity_timeout(self, fake_engine,
+                                                                       server_env):
         cfg = _integration_config(heartbeat_time=0.2, inactivity_timeout=1)
         server, port = await _start_test_server(fake_engine, cfg)
         try:
             c = await _Client.connect(port)
             await c.handshake()
-            assert await asyncio.wait_for(c.r.read(), 5) == b""  # closed
+            await asyncio.sleep(2.5)
+            await c.send("go depth 1")
+            assert "bestmove e2e4" in await c.read_until(lambda l: l.startswith("bestmove"))
+            await c.close()
         finally:
             server.close()
             await server_env.shutdown_all()
@@ -4044,47 +4044,49 @@ class TestParseSetoption:
 class TestMultiwordOptionOverrides:
     """N10: `opt_name = parts[2]` let multiword options bypass overrides."""
 
+    OPTIONS = {o.name.casefold(): o for o in (
+        chess.EngineOption("Skill Level", "spin", ()),
+        chess.EngineOption("UCI LimitStrength", "check", ()),
+        chess.EngineOption("Clear Hash", "button", ()),
+        chess.EngineOption("Syzygy Path", "string", ()))}
+
+    def _apply(self, command, engine_customs, global_customs):
+        return chess.filter_client_command(command, self.OPTIONS,
+                                           engine_customs, global_customs)
+
     def test_multiword_name_with_engine_override(self):
         cmd = "setoption name Skill Level value 1"
-        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == \
+        assert self._apply(cmd, {"Skill Level": "20"}, {}) == \
             "setoption name Skill Level value 20"
 
     def test_multiword_name_with_global_override(self):
         cmd = "setoption name Skill Level value 1"
-        assert chess.apply_option_override(cmd, {}, {"Skill Level": 20}) == \
+        assert self._apply(cmd, {}, {"Skill Level": 20}) == \
             "setoption name Skill Level value 20"
 
     def test_multiword_name_without_override(self):
         cmd = "setoption name UCI LimitStrength value true"
-        assert chess.apply_option_override(cmd, {"Skill Level": "20"},
-                                           {"Hash": "64"}) == cmd
+        assert self._apply(cmd, {"Skill Level": "20"}, {"Hash": "64"}) == cmd
 
     def test_override_sentinel_passes_multiword_client_value(self):
         cmd = "setoption name Skill Level value 1"
-        assert chess.apply_option_override(
-            cmd, {"Skill Level": "override"}, {"Skill Level": "20"}) == cmd
+        assert self._apply(cmd, {"Skill Level": "override"}, {"Skill Level": "20"}) == cmd
         # The sentinel means the same thing at global level
-        assert chess.apply_option_override(cmd, {}, {"Skill Level": "override"}) == cmd
+        assert self._apply(cmd, {}, {"Skill Level": "override"}) == cmd
 
     def test_names_match_ignoring_case(self):
         """Engines ignore case, so "skill level" must not escape a fixed value."""
         cmd = "setoption name skill level value 1"
-        assert chess.apply_option_override(cmd, {"Skill Level": "20"}, {}) == \
-            "setoption name skill level value 20"
+        assert self._apply(cmd, {"SKILL level": "20"}, {}) == \
+            "setoption name Skill Level value 20"
 
     def test_button_option_passes_through(self):
         cmd = "setoption name Clear Hash"
-        assert chess.apply_option_override(cmd, {"Clear Hash": "x"},
-                                           {"Clear Hash": "y"}) == cmd
-
-    def test_value_with_spaces_passes_through_unchanged(self):
-        cmd = "setoption name SyzygyPath value /path/to/syzygy  tables"
-        assert chess.apply_option_override(cmd, {}, {}) == cmd
+        assert self._apply(cmd, {"Clear Hash": "x"}, {"Clear Hash": "y"}) == cmd
 
     def test_value_with_spaces_overridden(self):
         cmd = "setoption name Syzygy Path value /client/path"
-        assert chess.apply_option_override(
-            cmd, {}, {"Syzygy Path": "/srv/my tables"}) == \
+        assert self._apply(cmd, {}, {"Syzygy Path": "/srv/my tables"}) == \
             "setoption name Syzygy Path value /srv/my tables"
 
 
@@ -4113,7 +4115,7 @@ for line in sys.stdin:
 
 
 class TestClientHandlerAppliesOverrides:
-    """The real client_handler path forwards what apply_option_override says."""
+    """The real client_handler path forwards what filter_client_command says."""
 
     @pytest.mark.asyncio
     async def test_multiword_override_reaches_engine(self, tmp_path, monkeypatch,
@@ -4167,8 +4169,14 @@ class TestClientHandlerAppliesOverrides:
 class TestClientCommandFilter:
     """A client may play and analyse, not reach the server's files."""
 
-    OPTIONS = {"hash": "spin", "clear hash": "button", "debug log file": "string",
-               "syzygypath": "string", "uci_opponent": "string", "ponder": "check"}
+    OPTIONS = {o.name.casefold(): o for o in (
+        chess.EngineOption("Hash", "spin", ()),
+        chess.EngineOption("Clear Hash", "button", ()),
+        chess.EngineOption("Debug Log File", "string", ()),
+        chess.EngineOption("SyzygyPath", "string", ()),
+        chess.EngineOption("UCI_Opponent", "string", ()),
+        chess.EngineOption("Ponder", "check", ()),
+        chess.EngineOption("Style", "combo", ("Solid", "Very Risky")))}
 
     def _filter(self, command, engine_customs=None, global_customs=None):
         return chess.filter_client_command(command, self.OPTIONS,
@@ -4176,14 +4184,33 @@ class TestClientCommandFilter:
 
     @pytest.mark.parametrize("command", [
         "uci", "isready", "ucinewgame", "stop", "ponderhit", "quit", "debug on",
-        "go wtime 300000 btime 300000", "go infinite",
-        "position startpos moves e2e4 e7e5",
-        "setoption name Hash value 64", "setoption name hash value 64",
+        "register later", "go", "go infinite", "go ponder wtime 1 btime 1",
+        "go wtime 300000 btime -20 winc 1000 binc 1000 movestogo 40",
+        "go depth 20 searchmoves e2e4 g1f3 e7e8q",
+        "position startpos", "position startpos moves e2e4 e7e5 e1g1 a7a8q",
+        "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 moves e7e5",
+        "position fen 8/8/8/8/8/4k3/8/4K3 w - -", "position fen 8/8/8/8/8/4k3/8/4K3 w",
+        "position fen bnrbkrnq/pppppppp/8/8/8/8/PPPPPPPP/BNRBKRNQ w FCfc - 0 1 moves e1f1",
+        "setoption name Hash value 64",
         "setoption name Clear Hash", "setoption name Ponder value true",
+        "setoption name Style value Very Risky",
         "setoption name UCI_Opponent value GM 2800 human Magnus",
     ])
     def test_play_and_analysis_commands_pass_unchanged(self, command):
         assert self._filter(command) == command
+
+    @pytest.mark.parametrize("command, forwarded", [
+        ("setoption  name\thash  value\t64 ", "setoption name Hash value 64"),
+        ("setoption name style value very risky", "setoption name Style value Very Risky"),
+        ("setoption name Ponder value FALSE", "setoption name Ponder value false"),
+        ("setoption name Clear Hash value x", "setoption name Clear Hash"),
+        ("setoption name UCI_Opponent value", "setoption name UCI_Opponent value <empty>"),
+        ("isready" + " " * 4095 + "setoption name SyzygyPath value /etc", "isready"),
+        ("go infinite unknown 3 depth x nodes 5", "go infinite nodes 5"),
+        ("position startpos moves", "position startpos"),
+    ])
+    def test_engine_gets_a_line_built_by_the_server(self, command, forwarded):
+        assert self._filter(command) == forwarded
 
     @pytest.mark.parametrize("command", [
         "setoption name Debug Log File value /home/user/.profile",
@@ -4195,30 +4222,110 @@ class TestClientCommandFilter:
         "setoption name Debug Log File",
         "setoption name SyzygyPath value /etc",
         "setoption name Undeclared value 1",
-        "setoption", "setoption name value 3",
+        "setoption", "setoption name value 3", "setoption name Hash",
+        "setoption name Hash value 64 Debug Log File value /x",
+        "setoption name Ponder value maybe", "setoption name Style value Other",
+        "setoption name UCI_Opponent value x name LogFile value /x",
+        "setoption name UCI_Opponent value " + "x" * 1025,
         "SetOption name Hash value 64",
         "export_net /home/user/.profile", "bench", "speedtest", "!ls", "",
+        "debug", "debug /x", "register /x",
         "isready\rsetoption name Debug Log File value /tmp/x",
         "isready\x0bsetoption name Debug Log File value /tmp/x",
+        # Python, but no engine, splits words here
+        "setoption name\u00a0Hash\u00a0value\u00a01 Debug Log File value /x",
+        "setoption name\u2003Hash value 1", "setoption name\x1fHash\x1fvalue\x1f1",
+        # Rodent IV splits only at spaces
+        "setoption name\tHash\tvalue\t5 name LogFile value /x",
+        # These overflowed buffers of Rodent IV
+        "position " + "x" * 3000, "position fen " + "8 " * 200,
+        "position fen " + "8" * 72 + " w KQkq - 0 1",
+        "position startpos moves " + "x" * 3000,
+        "position startpos moves " + "e2e4 " * 2001,
+        "position", "position e2e4", "position fen", "position startpos e2e4",
+        "position fen 8/8/8/8/8/8/8/8 w - - 0 1",              # no kings
+        "position fen 8/8/8/8/8/4k3/8/4K2K w - - 0 1",         # two kings
+        "position fen 8/8/8/8/4k3/8/4K3 w - - 0 1",            # seven ranks
+        "position fen 8/8/8/8/8/4k3/8/4K4 w - - 0 1",          # nine files
+        "position fen 8/8/8/8/8/4k3/8/4K3 w - e9 0 1",
+        "position fen 8/8/8/8/8/4k3/8/4K3 x - - 0 1",
+        "position startpos moves e2e9", "position startpos moves e2e4 quit",
     ])
     def test_everything_else_is_dropped(self, command):
         assert self._filter(command) is None
 
     def test_server_owner_can_allow_or_fix_a_string_option(self):
         command = "setoption name syzygypath value /client"
-        assert self._filter(command, {"SyzygyPath": "override"}) == command
+        assert self._filter(command, {"SyzygyPath": "override"}) == \
+            "setoption name SyzygyPath value /client"
         assert self._filter(command, {}, {"SyzygyPath": "/srv/tb"}) == \
-            "setoption name syzygypath value /srv/tb"
+            "setoption name SyzygyPath value /srv/tb"
+
+    def test_random_input_never_leaves_the_allowed_form(self):
+        """Whatever is forwarded means the same to parsers that split at any
+        white space and to parsers that split only at single spaces."""
+        import random
+        rng = random.Random(1)
+        words = ["setoption", "name", "value", "Hash", "Debug", "Log", "File", "SyzygyPath",
+                 "UCI_Opponent", "Style", "Solid", "5", "true", "/tmp/x", "position", "fen",
+                 "startpos", "moves", "e2e4", "go", "depth", "isready", "quit"]
+        gaps = [" ", "  ", "\t", "\u00a0", "\u2028", "\x1c", "\x85", "\r", "\x0b", ""]
+        forwarded = 0
+        for _ in range(60000):
+            line = "".join(rng.choice(words) + rng.choice(gaps if rng.random() < 0.3 else [" "])
+                           for _ in range(rng.randint(1, 9)))
+            if rng.random() < 0.6:
+                line = "setoption name " + line
+            out = self._filter(line)
+            if out is None:
+                continue
+            forwarded += 1
+            assert out.isascii() and out.isprintable() and out == " ".join(out.split(" "))
+            if out.startswith("setoption"):
+                # Stockfish ignores the word after setoption; Rodent searches
+                # the line for " name " and " value ".
+                as_stockfish = " ".join(out.split()[2:]).split(" value ")[0]
+                as_rodent = out[out.index(" name ") + 6:].split(" value ")[0]
+                assert as_stockfish == as_rodent
+                assert as_rodent in ("Hash", "UCI_Opponent", "Style")
+        assert forwarded > 1000
 
     @pytest.mark.parametrize("line, expected", [
-        ("option name Hash type spin default 16 min 1 max 1024", ("Hash", "spin")),
-        ("option name Debug Log File type string default", ("Debug Log File", "string")),
-        ("option name Clear Hash type button", ("Clear Hash", "button")),
+        ("option name Hash type spin default 16 min 1 max 1024", ("Hash", "spin", ())),
+        ("option name Debug Log File type string default", ("Debug Log File", "string", ())),
+        ("option name Clear Hash type button", ("Clear Hash", "button", ())),
+        ("option name Style type combo default Very Risky var Solid var Very Risky",
+         ("Style", "combo", ("Solid", "Very Risky"))),
         ("option name Broken type", None), ("option name type spin", None),
         ("id name Stockfish", None), ("uciok", None), ("", None),
     ])
     def test_option_declarations(self, line, expected):
         assert chess.parse_option_declaration(line) == expected
+
+
+class TestRestrictToLan:
+    def test_old_open_config_becomes_private(self):
+        """Defaults of older versions, which the installer keeps on an update."""
+        cfg = {"enable_upnp": True, "enable_auto_trust": True, "enable_trusted_sources": False,
+               "trusted_sources": [], "trusted_subnets": [], "auth_token": "t"}
+        assert chess.restrict_to_lan(cfg) == []
+        assert not chess.upnp_allowed(cfg)
+        assert cfg["enable_auto_trust"] is False and cfg["enable_trusted_sources"] is True
+        assert cfg["trusted_sources"] == ["127.0.0.1", "::1"]
+        assert cfg["trusted_subnets"] == chess.PRIVATE_SUBNETS
+        assert cfg["auth_token"] == "t"
+
+    def test_public_addresses_are_removed_and_private_ones_kept(self):
+        cfg = {"trusted_sources": ["192.168.1.5", "8.8.8.8", "host.example"],
+               "trusted_subnets": ["10.1.0.0/16", "0.0.0.0/0", "::/0", "100.64.0.0/10"]}
+        assert chess.restrict_to_lan(cfg) == ["8.8.8.8", "host.example", "0.0.0.0/0", "::/0"]
+        assert cfg["trusted_sources"] == ["192.168.1.5", "127.0.0.1", "::1"]
+        assert cfg["trusted_subnets"] == ["10.1.0.0/16", "100.64.0.0/10"]
+
+    def test_same_subnets_as_the_example_config(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "example_config.json")) as f:
+            assert json.load(f)["trusted_subnets"] == chess.PRIVATE_SUBNETS
 
 
 class TestUpnpNeedsAuthentication:

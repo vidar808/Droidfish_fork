@@ -171,8 +171,28 @@ except Exception as error:
 server["write_private_json"](config, path)
 PYTHON
 then
-    echo "  Keeping LAN-only access. Install openssl and run install.sh again."
+    echo "  Using LAN-only access. Install openssl and run install.sh again."
     conn_choice=1
+fi
+
+if [ "$conn_choice" != "2" ]; then
+    # A kept config.json may come from an older version or an earlier choice of
+    # Internet access, so make it match the choice.
+    python3 - "$SCRIPT_DIR" <<'PYTHON'
+import json
+from pathlib import Path
+import runpy
+import sys
+
+root = Path(sys.argv[1])
+path = root / "config.json"
+server = runpy.run_path(str(root / "chess.py"))
+config = json.loads(path.read_text())
+removed = server["restrict_to_lan"](config)
+server["write_private_json"](config, path)
+if removed:
+    print("  Removed public addresses from the trusted list: " + ", ".join(removed))
+PYTHON
 fi
 
 if [ "$conn_choice" = "2" ]; then

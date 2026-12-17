@@ -7,6 +7,7 @@ License: GPL-3.0 (compatible with DroidFish)
 """
 
 import asyncio
+import collections
 import hashlib
 import hmac
 import json
@@ -1421,32 +1422,12 @@ def parse_setoption(command):
     return " ".join(tokens[2:value_idx]), " ".join(tokens[value_idx + 1:])
 
 
-def apply_option_override(command, engine_customs, global_customs):
-    """Return the command to forward to the engine after server overrides.
-
-    Option names are matched ignoring case, as UCI engines do; otherwise
-    "hash" would get past a fixed "Hash". Precedence:
-      1. per-engine custom_variables: "override" passes the client value
-         through (even if a global value exists), any other value replaces it
-      2. global custom_variables: same rules
-      3. otherwise the command is forwarded unchanged
-    Button options (no value) and non-setoption commands are forwarded
-    unchanged; a forwarded client command keeps its original spacing.
-    """
-    parsed = parse_setoption(command)
-    if parsed is None:
-        return command
-    name, value = parsed
-    if value is None:
-        return command
-    forced = configured_option(name, engine_customs, global_customs)
-    if forced is None or forced == OVERRIDE_SENTINEL:
-        return command
-    return f"setoption name {name} value {forced}"
-
-
 def configured_option(name, engine_customs, global_customs):
-    """custom_variables value for an option (per-engine first), or None."""
+    """custom_variables value for an option (per-engine first), or None.
+
+    Names match ignoring case, as in UCI engines; otherwise "hash" would get
+    past a fixed "Hash".
+    """
     wanted = name.casefold()
     for customs in (engine_customs, global_customs):
         for key, value in customs.items():
@@ -1459,22 +1440,37 @@ def configured_option(name, engine_customs, global_customs):
 # Client command filter
 # ---------------------------------------------------------------------------
 
-# GUI-to-engine commands defined by the UCI protocol. Engines accept others
-# that act on the server's files, such as Stockfish's "export_net <path>".
-CLIENT_UCI_COMMANDS = frozenset((
-    "uci", "debug", "isready", "setoption", "register", "ucinewgame",
-    "position", "go", "stop", "ponderhit", "quit"))
+# Engines split a line into words in different ways: Stockfish at any ASCII
+# white space, Rodent only at spaces, and Python also at non-ASCII spaces.
+# Checking a client's line and then forwarding it therefore is not safe. Every
+# line sent to an engine is built here from parts that were checked one by one.
+
+# Commands sent without arguments
+_PLAIN_COMMANDS = frozenset(("uci", "isready", "ucinewgame", "stop", "ponderhit", "quit"))
 
 # Text options that only describe the game. Every other "type string" option
 # is treated as naming a file on the server ("Debug Log File", "SyzygyPath",
 # "EvalFile", "LogFile", ...).
 SAFE_STRING_OPTIONS = frozenset(("uci_opponent", "uci_engineabout"))
 
+_INTEGER = re.compile(r"[+-]?[0-9]{1,18}")
+_MOVE = re.compile(r"[a-h][1-8][a-h][1-8][nbrqNBRQ]?|0000")
+_FEN_RANK = re.compile(r"[1-8pnbrqkPNBRQK]{1,8}")
+_FEN_FIELDS = [re.compile(p) for p in (  # After the board; the last ones are optional
+    r"[wb]", r"-|[A-Ha-hKQkq]{1,4}", r"-|[a-h][36]", r"[0-9]{1,4}", r"[0-9]{1,4}")]
+_REGISTER_WORD = re.compile(r"[A-Za-z0-9._-]{1,40}")
+MAX_FEN_LENGTH = 78  # Released versions of Rodent IV have an 80 byte buffer
+MAX_MOVES = 2000
+MAX_TEXT_VALUE_LENGTH = 1024
+
+EngineOption = collections.namedtuple("EngineOption", "name kind choices")
+
 
 def parse_option_declaration(line):
     """Parse an engine's ``option name <id> type <t> ...`` line.
 
-    Returns (name, type), or None if the line is something else.
+    Returns an EngineOption (choices: the values of a combo option), or None
+    if the line is something else.
     """
     tokens = line.split()
     if tokens[:2] != ["option", "name"] or "type" not in tokens[3:]:
@@ -1482,35 +1478,135 @@ def parse_option_declaration(line):
     type_idx = tokens.index("type", 3)
     if type_idx + 1 >= len(tokens):
         return None
-    return " ".join(tokens[2:type_idx]), tokens[type_idx + 1]
+    choices = []
+    target = None
+    for token in tokens[type_idx + 2:]:
+        if token == "var":
+            target = []
+            choices.append(target)
+        elif target is not None:
+            target.append(token)
+    return EngineOption(" ".join(tokens[2:type_idx]), tokens[type_idx + 1],
+                        tuple(" ".join(words) for words in choices))
 
 
-def filter_client_command(command, options, engine_customs, global_customs):
-    """Return the command to send to the engine, or None to drop it.
-
-    A client may play and analyse, not touch the server's files. Only UCI
-    commands pass, and setoption only for options the engine declared
-    (options maps casefolded name to type). String options are dropped
-    unless the server's custom_variables set them to "override".
-    """
-    if any(ch < " " and ch != "\t" for ch in command):
+def _checked_option_value(option, value):
+    """The client's value for an option as the engine may get it, or None."""
+    if value is None:
         return None
-    tokens = command.split()
-    if not tokens or tokens[0] not in CLIENT_UCI_COMMANDS:
-        return None
-    if tokens[0] != "setoption":
-        return command
+    if option.kind == "spin":
+        return value if _INTEGER.fullmatch(value) else None
+    if option.kind == "check":
+        return value.lower() if value.lower() in ("true", "false") else None
+    if option.kind == "combo":
+        return next((c for c in option.choices if c.casefold() == value.casefold()), None)
+    if option.kind == "string":
+        # Reserved words: engines disagree about what a second one means
+        if len(value) > MAX_TEXT_VALUE_LENGTH or {"name", "value"} & set(value.split()):
+            return None
+        return value or "<empty>"
+    return None
+
+
+def _build_setoption(command, options, engine_customs, global_customs):
     parsed = parse_setoption(command)
     if parsed is None:
         return None
-    name = parsed[0]
-    kind = options.get(name.casefold())
-    if kind is None:
+    option = options.get(parsed[0].casefold())
+    if option is None:
         return None
-    if (kind == "string" and name.casefold() not in SAFE_STRING_OPTIONS
-            and configured_option(name, engine_customs, global_customs) is None):
+    if option.kind == "button":
+        return f"setoption name {option.name}"
+    forced = configured_option(option.name, engine_customs, global_customs)
+    if forced is not None and forced != OVERRIDE_SENTINEL:
+        return f"setoption name {option.name} value {forced}"
+    if (option.kind == "string" and forced != OVERRIDE_SENTINEL
+            and option.name.casefold() not in SAFE_STRING_OPTIONS):
         return None
-    return apply_option_override(command, engine_customs, global_customs)
+    value = _checked_option_value(option, parsed[1])
+    return None if value is None else f"setoption name {option.name} value {value}"
+
+
+def _is_position(fields):
+    """True for the fields of a FEN of standard chess. Engines rely on valid
+    ones: Rodent IV reads outside its tables if there is no king."""
+    if not 2 <= len(fields) <= 6 or len(" ".join(fields)) > MAX_FEN_LENGTH:
+        return False
+    board = fields[0]
+    ranks = board.split("/")
+    return (len(ranks) == 8 and board.count("K") == 1 and board.count("k") == 1
+            and all(_FEN_RANK.fullmatch(rank) and
+                    sum(int(c) if c.isdigit() else 1 for c in rank) == 8 for rank in ranks)
+            and all(p.fullmatch(f) for p, f in zip(_FEN_FIELDS, fields[1:])))
+
+
+def _build_position(args):
+    moves_idx = args.index("moves") if "moves" in args else len(args)
+    start, moves = args[:moves_idx], args[moves_idx + 1:]
+    if start[:1] == ["fen"]:
+        if not _is_position(start[1:]):
+            return None
+    elif start != ["startpos"]:
+        return None
+    if len(moves) > MAX_MOVES or not all(_MOVE.fullmatch(move) for move in moves):
+        return None
+    return " ".join(["position"] + start + (["moves"] + moves if moves else []))
+
+
+def _build_go(args):
+    """Keep the standard arguments. UCI says to ignore unknown ones."""
+    out = ["go"]
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word in ("infinite", "ponder"):
+            out.append(word)
+        elif word in ("wtime", "btime", "winc", "binc", "movestogo", "depth",
+                      "nodes", "mate", "movetime"):
+            if i < len(args) and _INTEGER.fullmatch(args[i]):
+                out += [word, args[i]]
+                i += 1
+        elif word == "searchmoves":
+            moves = []
+            while i < len(args) and _MOVE.fullmatch(args[i]) and len(moves) < 500:
+                moves.append(args[i])
+                i += 1
+            if moves:
+                out += [word] + moves
+    return " ".join(out)
+
+
+def filter_client_command(command, options, engine_customs, global_customs):
+    """Return the line to send to the engine for a client's command, or None.
+
+    A client may play and analyse, not touch the server's files: only UCI
+    commands pass, and setoption only for options the engine declared
+    (options maps the casefolded name to an EngineOption). Text options are
+    dropped unless custom_variables set them to "override"; any other value in
+    custom_variables replaces the client's.
+    """
+    command = command.replace("\t", " ")
+    if not command.isascii() or not command.isprintable():
+        return None
+    tokens = command.split()
+    if not tokens:
+        return None
+    verb, args = tokens[0], tokens[1:]
+    if verb in _PLAIN_COMMANDS:
+        return verb
+    if verb == "setoption":
+        return _build_setoption(command, options, engine_customs, global_customs)
+    if verb == "position":
+        return _build_position(args)
+    if verb == "go":
+        return _build_go(args)
+    if verb == "debug" and args in (["on"], ["off"]):
+        return " ".join(tokens)
+    if (verb == "register" and 1 <= len(args) <= 8
+            and all(_REGISTER_WORD.fullmatch(word) for word in args)):
+        return " ".join(tokens)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -2046,7 +2142,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             decoded = data.decode(errors="replace").strip()
             declared = parse_option_declaration(decoded)
             if declared:
-                engine_options[declared[0].casefold()] = declared[1]
+                engine_options[declared.name.casefold()] = declared
             writer.write(data)
             await writer.drain()
             if config["enable_uci_log"]:
@@ -2164,12 +2260,14 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         logging.warning(f"Engine {engine_name} exited; "
                                         f"closing connection to {client_ip}")
                         break
+                    # Replies to our heartbeat count too, so that a player who
+                    # thinks for a long time stays connected. Clients that are
+                    # gone are found by TCP, see detect_vanished_client().
+                    last_activity_time = time.time()
                     decoded = data.decode(errors="replace").strip()
                     if decoded == "readyok" and heartbeat_pending > 0:
-                        # Reply to our own heartbeat, not a sign of a client
-                        heartbeat_pending -= 1
+                        heartbeat_pending -= 1  # reply to our heartbeat
                         continue
-                    last_activity_time = time.time()
                     if decoded.startswith("bestmove"):
                         searching = False
                     # Deliver throttled info lines before bestmove etc.
@@ -3642,6 +3740,38 @@ def allow_internet_clients(cfg, cert_dir="./certs"):
     if not auth_credentials(cfg):
         cfg.update(auth_method="token", auth_token=generate_auth_token())
     cfg.update(enable_trusted_sources=False, enable_auto_trust=False, enable_upnp=True)
+
+
+PRIVATE_SUBNETS = ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12",
+                   "fe80::/10", "fd00::/8"]
+
+
+def _is_private_network(text):
+    """True for addresses and subnets that are not reachable from the internet."""
+    try:
+        network = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        return False
+    tailscale = ipaddress.ip_network("100.64.0.0/10")
+    return network.is_private or (network.version == 4 and network.subnet_of(tailscale))
+
+
+def restrict_to_lan(cfg):
+    """Accept private addresses only and open no router port.
+
+    Undoes allow_internet_clients() and the open defaults of older versions.
+    TLS and credentials stay as they are. Returns the trusted addresses that
+    were removed because they are public.
+    """
+    sources = cfg.get("trusted_sources") or []
+    subnets = cfg.get("trusted_subnets") or []
+    removed = [s for s in sources + subnets if not _is_private_network(s)]
+    sources = [s for s in sources if s not in removed]
+    cfg.update(
+        enable_upnp=False, enable_auto_trust=False, enable_trusted_sources=True,
+        trusted_sources=sources + [s for s in ("127.0.0.1", "::1") if s not in sources],
+        trusted_subnets=[s for s in subnets if s not in removed] or list(PRIVATE_SUBNETS))
+    return removed
 
 
 def write_private_json(value, path):

@@ -107,7 +107,7 @@ if "!CONN_CHOICE!"=="2" (
     python -c "import json, pathlib, runpy, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); server=runpy.run_path(str(root/'chess.py')); server['allow_internet_clients'](cfg, str(root/'certs')); server['write_private_json'](cfg, path)" "%~dp0."
     if errorlevel 1 (
         echo   ERROR: could not create a TLS certificate. Install OpenSSL and run install.bat again.
-        echo   Keeping LAN-only access.
+        echo   Using LAN-only access.
         goto :conn_lan
     )
     echo   Opening port %BASE_PORT% in Windows Firewall...
@@ -135,11 +135,16 @@ if "!RELAY_PORT!"=="" set RELAY_PORT=19000
 
 python -c "import json, pathlib, runpy, secrets, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); port=int(sys.argv[3]); assert 1 <= port <= 65535, 'Relay port must be in 1..65535'; cfg.update(relay_server_url=sys.argv[2],relay_server_port=port,enable_upnp=False,enable_single_port=True); secret=cfg.get('server_secret',''); cfg['server_secret']=secret if len(secret)>=32 else secrets.token_hex(32); runpy.run_path(str(root/'chess.py'))['write_private_json'](cfg,path)" "%~dp0." "!RELAY_URL!" "!RELAY_PORT!"
 if errorlevel 1 exit /b 1
-if errorlevel 1 echo   WARNING: Failed to update config with relay settings
+python -c "import json, pathlib, runpy, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); server=runpy.run_path(str(root/'chess.py')); removed=server['restrict_to_lan'](cfg); server['write_private_json'](cfg, path); print('  Removed public addresses from the trusted list: '+', '.join(removed)) if removed else None" "%~dp0."
+if errorlevel 1 exit /b 1
 echo   [4/4] Relay mode .................... OK
 goto :conn_done
 
 :conn_lan
+REM A kept config.json may come from an older version or an earlier choice of
+REM Internet access, so make it match the choice.
+python -c "import json, pathlib, runpy, sys; root=pathlib.Path(sys.argv[1]); path=root/'config.json'; cfg=json.loads(path.read_text(encoding='utf-8')); server=runpy.run_path(str(root/'chess.py')); removed=server['restrict_to_lan'](cfg); server['write_private_json'](cfg, path); print('  Removed public addresses from the trusted list: '+', '.join(removed)) if removed else None" "%~dp0."
+if errorlevel 1 exit /b 1
 echo   [4/4] LAN mode ...................... OK
 
 :conn_done
