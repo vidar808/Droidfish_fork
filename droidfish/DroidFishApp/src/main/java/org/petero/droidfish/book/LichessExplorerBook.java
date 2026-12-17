@@ -209,16 +209,13 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
 
             long moveTotal = move.totalGames();
             if (moveTotal > 0) {
-                int wPct = Math.round(move.white * 100f / moveTotal);
-                int dPct = Math.round(move.draws * 100f / moveTotal);
-                int bPct = 100 - wPct - dPct;
-
+                int[] pct = OpeningExplorer.percentages(move.white, move.draws, move.black);
                 sb.append("  ");
-                sb.append("<font color=\"#4CAF50\">").append(wPct).append("%</font>");
+                sb.append("<font color=\"#4CAF50\">").append(pct[0]).append("%</font>");
                 sb.append(" / ");
-                sb.append("<font color=\"#9E9E9E\">").append(dPct).append("%</font>");
+                sb.append("<font color=\"#9E9E9E\">").append(pct[1]).append("%</font>");
                 sb.append(" / ");
-                sb.append("<font color=\"#F44336\">").append(bPct).append("%</font>");
+                sb.append("<font color=\"#F44336\">").append(pct[2]).append("%</font>");
                 sb.append("  ").append(formatNumber(moveTotal));
             }
 

@@ -28,6 +28,7 @@ import android.widget.TextView;
 
 import org.petero.droidfish.R;
 import org.petero.droidfish.book.LichessExplorerBook;
+import org.petero.droidfish.book.OpeningExplorer;
 import org.petero.droidfish.book.OpeningExplorer.ExplorerMove;
 import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import org.petero.droidfish.ColorTheme;
@@ -114,14 +115,8 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             long total = sumWhite + sumDraws + sumBlack;
             holder.gamePct.setText("");
             holder.gameCount.setText(LichessExplorerBook.formatNumber(total));
-            if (total > 0) {
-                int wPct = Math.round(sumWhite * 100f / total);
-                int dPct = Math.min(100 - wPct, Math.round(sumDraws * 100f / total));
-                int bPct = 100 - wPct - dPct;
-                holder.wdlBar.setPercentages(wPct, dPct, bPct);
-            } else {
-                holder.wdlBar.setPercentages(0, 0, 0);
-            }
+            int[] result = OpeningExplorer.percentages(sumWhite, sumDraws, sumBlack);
+            holder.wdlBar.setPercentages(result[0], result[1], result[2]);
             convertView.setBackgroundColor(0x1ABAB6AD);
         } else {
             // Regular move row
@@ -136,19 +131,14 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             holder.san.setTextColor(color);
 
             long moveTotal = move.totalGames();
-            if (moveTotal > 0 && totalAllGames > 0) {
-                int pct = Math.round(moveTotal * 100f / totalAllGames);
-                holder.gamePct.setText(pct + "%");
+            holder.gamePct.setText(moveTotal > 0 && totalAllGames > 0
+                    ? Math.round(moveTotal * 100f / totalAllGames) + "%" : "");
+            if (moveTotal > 0)
                 holder.gameCount.setText(LichessExplorerBook.formatNumber(moveTotal));
-                int wPct = Math.round(move.white * 100f / moveTotal);
-                int dPct = Math.min(100 - wPct, Math.round(move.draws * 100f / moveTotal));
-                int bPct = 100 - wPct - dPct;
-                holder.wdlBar.setPercentages(wPct, dPct, bPct);
-            } else {
-                holder.gamePct.setText("");
+            else
                 holder.gameCount.setText(move.lineCount > 0 ? getContext().getString(R.string.explorer_curated_move) : "");
-                holder.wdlBar.setPercentages(0, 0, 0);
-            }
+            int[] result = OpeningExplorer.percentages(move.white, move.draws, move.black);
+            holder.wdlBar.setPercentages(result[0], result[1], result[2]);
             convertView.setBackgroundColor(0x00000000);
         }
 

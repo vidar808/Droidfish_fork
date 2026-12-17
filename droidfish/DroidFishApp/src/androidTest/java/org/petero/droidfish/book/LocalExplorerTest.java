@@ -65,6 +65,22 @@ public class LocalExplorerTest {
         }
     }
 
+    @Test public void bundledResultsHaveConsistentDisplayPercentages() throws Exception {
+        File file = LocalBookDatabase.bundledFile(context);
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor rows = db.rawQuery("SELECT white,draws,black FROM moves WHERE games > 0", null)) {
+            assertTrue(rows.getCount() > 0);
+            while (rows.moveToNext()) {
+                int[] pct = OpeningExplorer.percentages(rows.getLong(0), rows.getLong(1), rows.getLong(2));
+                assertEquals(100, pct[0] + pct[1] + pct[2]);
+                for (int i = 0; i < 3; i++) {
+                    assertTrue(pct[i] >= 0 && pct[i] <= 100);
+                    if (rows.getLong(i) == 0) assertEquals(0, pct[i]);
+                }
+            }
+        }
+    }
+
     @Test public void importedTranspositionsKeepEachMoveResultIndependent() throws Exception {
         File source = pgn(GAMES);
         try {
