@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -13,6 +14,12 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerMove;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+
+import java.util.ArrayList;
+import java.util.Locale;
 
 import static android.view.View.MeasureSpec.EXACTLY;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
@@ -43,6 +50,44 @@ public class ExplorerLayoutTest {
                 checkLayout(root, 320, 520);
             }
         });
+    }
+
+    @Test public void localizedLabelsAndRealResultsFitAtDoubleTextSize() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            for (Locale locale : new Locale[]{Locale.GERMAN, Locale.ENGLISH}) {
+                Configuration config = new Configuration(context.getResources().getConfiguration());
+                config.fontScale = 2f;
+                config.setLocale(locale);
+                Context scaled = context.createConfigurationContext(config);
+                View root = View.inflate(scaled, R.layout.activity_opening_explorer, null);
+                ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(scaled, new ArrayList<>());
+                ArrayList<ExplorerMove> data = new ArrayList<>();
+                data.add(new ExplorerMove("c7c5", "c5", 1208, 0, 0, 0));
+                adapter.updateMoves(new ExplorerResult("", 1208, 0, 0, data));
+                ListView list = root.findViewById(R.id.moveList);
+                list.setAdapter(adapter);
+                for (int width : new int[]{568, 320, 393, 851}) {
+                    checkLayout(root, width, width == 568 ? 272 : width == 851 ? 345 : 520);
+                    ViewGroup columns = root.findViewById(R.id.explorerColumns);
+                    for (int i = 0; i < columns.getChildCount(); i++)
+                        assertFits((TextView)columns.getChildAt(i));
+                    for (int id : new int[]{R.id.gameCount, R.id.gamePct, R.id.whitePct,
+                            R.id.drawPct, R.id.blackPct, R.id.explorerSource, R.id.btnUseBook, R.id.btnImportBook})
+                        assertFits(root.findViewById(id));
+                }
+            }
+        });
+    }
+
+    private void assertFits(TextView view) {
+        String text = view.getText().toString();
+        assertFalse(text.isEmpty());
+        assertEquals(text, 1, view.getLineCount());
+        assertEquals(text, text.length(), view.getLayout().getLineEnd(0));
+        assertEquals(text, 0, view.getLayout().getEllipsisCount(0));
+        int width = view.getWidth() - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
+        assertTrue(text + " in " + width, view.getLayout().getLineWidth(0) <= width + 1);
     }
 
     private void checkLayout(View root, int width, int height) {
