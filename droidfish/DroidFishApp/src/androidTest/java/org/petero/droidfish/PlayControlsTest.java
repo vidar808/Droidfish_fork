@@ -76,15 +76,18 @@ public class PlayControlsTest extends BoardTestFixture {
 
     @Test public void largeTextLeavesRoomForTheTurnControlsAndMoveHistory() {
         main(() -> {
-            for (boolean landscape : new boolean[]{false, true}) {
+            for (int scenario = 0; scenario < 3; scenario++) {
+                boolean landscape = scenario != 0;
                 Configuration config = new Configuration(activity.getResources().getConfiguration());
+                config.screenHeightDp = landscape ? 320 : 568;
+                config.screenWidthDp = landscape ? 568 : 320;
                 config.orientation = landscape ? Configuration.ORIENTATION_LANDSCAPE
                                                : Configuration.ORIENTATION_PORTRAIT;
                 config.fontScale = 2f;
                 Context context = new ContextThemeWrapper(activity.createConfigurationContext(config),
                                                           R.style.MainActivityTheme);
-                View root = LayoutInflater.from(context).inflate(landscape ? R.layout.main_left_handed
-                                                                         : R.layout.main, null);
+                int layout = scenario == 2 ? R.layout.main_left_handed : R.layout.main;
+                View root = LayoutInflater.from(context).inflate(layout, null);
                 TextView mode = root.findViewById(R.id.modeButton);
                 mode.setVisibility(View.VISIBLE);
                 mode.setText(R.string.analysis_mode);
@@ -97,16 +100,20 @@ public class PlayControlsTest extends BoardTestFixture {
                 MoveListView moves = root.findViewById(R.id.moveList);
                 moves.setTypeface(null, 12);
                 moves.setText("1. e4 e5");
-                int width = dp(root, landscape ? 480 : 320);
-                int height = dp(root, landscape ? 336 : 520);
+                TextView analysis = root.findViewById(R.id.thinking);
+                analysis.setText("[20] 0.34 e4 c5 Nf3\n[19] 0.23 d4 Nf6");
+                int width = dp(root, config.screenWidthDp);
+                int height = dp(root, config.screenHeightDp - 48);
                 root.measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(height, EXACTLY));
                 root.layout(0, 0, width, height);
                 assertTrue(root.findViewById(R.id.chessboard).getHeight() >= dp(root, 160));
                 assertTrue(turn.getWidth() >= dp(root, 280));
                 assertTrue(turn.getHeight() >= turn.getLineCount() * turn.getLineHeight() - dp(root, 2));
-                int remaining = height - bar.getBottom();
-                assertTrue("Landscape=" + landscape + ", space=" + remaining + ", move line=" + moves.getLineHeight(),
-                           remaining >= moves.getLineHeight());
+                View panel = root.findViewById(R.id.scrollView);
+                View thinking = root.findViewById(R.id.scrollViewBot);
+                assertTrue("Move history space " + scenario, panel.getHeight() - thinking.getHeight() >= moves.getLineHeight());
+                assertTrue("Analysis space " + scenario + " actual " + thinking.getHeight()
+                           + " required " + analysis.getLineHeight(), thinking.getHeight() >= analysis.getLineHeight());
                 checkTargets(bar, R.id.quickPlayButton, R.id.moreShortcuts,
                              R.id.flipButton, R.id.undoButton, R.id.redoButton);
             }

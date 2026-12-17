@@ -4,74 +4,80 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
+    <org.petero.droidfish.PlayLandscapeLayout
         android:id="@+id/main"
-        android:orientation="horizontal"
-        android:layout_width="fill_parent"
-        android:layout_height="fill_parent">
-
-        <view
-            class="org.petero.droidfish.ChessBoardPlay"
-            android:id="@+id/chessboard"
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent" />
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
         <LinearLayout
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent"
-            android:layout_marginLeft="2dp"
-            android:layout_marginTop="0dp"
-            android:orientation="vertical"
-            android:paddingLeft="1dp">
-
-            <include
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
-                layout="@layout/title" />
-
-            <include layout="@layout/play_controls" />
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
 
             <view
-                class="org.petero.droidfish.view.MyRelativeLayout"
-                android:orientation="vertical"
+                class="org.petero.droidfish.ChessBoardPlay"
+                android:id="@+id/chessboard"
                 android:layout_width="fill_parent"
-                android:layout_height="fill_parent">
+                android:layout_height="fill_parent" />
 
-                <ScrollView
-                    android:id="@+id/scrollView"
+            <LinearLayout
+                android:layout_width="fill_parent"
+                android:layout_height="fill_parent"
+                android:layout_marginLeft="2dp"
+                android:layout_marginTop="0dp"
+                android:orientation="vertical"
+                android:paddingLeft="1dp">
+
+                <include
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    layout="@layout/title" />
+
+                <include layout="@layout/play_controls" />
+
+                <view
+                    class="org.petero.droidfish.view.MyRelativeLayout"
+                    android:orientation="vertical"
                     android:layout_width="fill_parent"
                     android:layout_height="fill_parent">
 
+                    <ScrollView
+                        android:id="@+id/scrollView"
+                        android:layout_width="fill_parent"
+                        android:layout_height="fill_parent">
+
+                        <view
+                            class="org.petero.droidfish.view.MoveListView"
+                            android:id="@+id/moveList"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:padding="0dp" />
+                    </ScrollView>
+
                     <view
-                        class="org.petero.droidfish.view.MoveListView"
-                        android:id="@+id/moveList"
+                        class="org.petero.droidfish.view.MyScrollView"
+                        android:id="@+id/scrollViewBot"
+                        android:layout_alignParentBottom="true"
                         android:layout_width="fill_parent"
-                        android:layout_height="wrap_content"
-                        android:includeFontPadding="true"
-                        android:padding="0dp" />
-                </ScrollView>
+                        android:layout_height="wrap_content">
 
-                <view
-                    class="org.petero.droidfish.view.MyScrollView"
-                    android:id="@+id/scrollViewBot"
-                    android:layout_alignParentBottom="true"
-                    android:layout_width="fill_parent"
-                    android:layout_height="wrap_content">
-
-                    <TextView
-                        android:id="@+id/thinking"
-                        android:tag="thinking"
-                        android:layout_width="fill_parent"
-                        android:layout_height="wrap_content"
-                        android:includeFontPadding="true"
-                        android:fontFamily="monospace"
-                        android:typeface="monospace"
-                        android:textSize="12sp" />
+                        <TextView
+                            android:id="@+id/thinking"
+                            android:tag="thinking"
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:fontFamily="monospace"
+                            android:typeface="monospace"
+                            android:textSize="12sp" />
+                    </view>
                 </view>
-            </view>
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </org.petero.droidfish.PlayLandscapeLayout>
 
     <include layout="@layout/left_drawer" />
 
