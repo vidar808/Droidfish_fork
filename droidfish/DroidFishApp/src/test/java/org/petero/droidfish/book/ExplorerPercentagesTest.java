@@ -1,7 +1,6 @@
 package org.petero.droidfish.book;
 
 import org.junit.Test;
-import java.util.ArrayList;
 
 import static org.junit.Assert.*;
 import static org.petero.droidfish.book.OpeningExplorer.percentages;
@@ -29,15 +28,5 @@ public class ExplorerPercentagesTest {
                     for (int i = 0; i < 3; i++)
                         assertTrue(Math.abs(pct[i] * total - counts[i] * 100) < total);
                 }
-    }
-
-    @Test public void thinkingPanelDistinguishesEmptyLinesFromResults() {
-        ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
-        moves.add(new OpeningExplorer.ExplorerMove("d5c4", "dxc4", 5, 3, 0, 0));
-        moves.add(new OpeningExplorer.ExplorerMove("e7e6", "e6", 0, 0, 0, 0, 1, 0, 0));
-        String text = LichessExplorerBook.formatExplorerHtml(
-                new OpeningExplorer.ExplorerResult("", 5, 3, 0, moves)).replaceAll("<[^>]*>", "");
-        assertTrue(text, text.contains("dxc4  63% / 37% / 0%  8"));
-        assertTrue(text, text.endsWith("e6"));
     }
 }

@@ -42,6 +42,7 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.EcoDb;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import org.petero.droidfish.book.IOpeningBook.BookPosInput;
 import org.petero.droidfish.engine.DroidComputerPlayer;
 import org.petero.droidfish.engine.UCIOptions;
@@ -815,7 +816,7 @@ public class DroidChessController {
 
         private boolean whiteMove = true;
         private String bookInfo = "";
-        private String explorerInfo = "";
+        private ExplorerResult explorerInfo;
         private ArrayList<Move> bookMoves = null;
         private int[] bookMoveTypes = null;
         private String eco = ""; // ECO classification
@@ -831,7 +832,7 @@ public class DroidChessController {
             pvInfoV.clear();
             currDepth = 0;
             bookInfo = "";
-            explorerInfo = "";
+            explorerInfo = null;
             bookMoves = null;
             bookMoveTypes = null;
             eco = "";
@@ -1035,7 +1036,7 @@ public class DroidChessController {
         @Override
         public void notifyBookInfo(int id, String bookInfo, ArrayList<Move> moveList,
                                    int[] bookMoveTypes,
-                                   String eco, int distToEcoTree, String explorerInfo) {
+                                   String eco, int distToEcoTree, ExplorerResult explorerInfo) {
             this.bookInfo = bookInfo;
             this.explorerInfo = explorerInfo;
             bookMoves = moveList;
@@ -1131,8 +1132,8 @@ public class DroidChessController {
             int[] bookMoveTypes = DroidBook.getInstance().getLastBookMoveTypes();
             EcoDb.Result ecoData = EcoDb.getInstance().getEco(game.tree);
             String eco = ecoData.getName();
-            String explorerHtml = DroidBook.getInstance().getExplorerInfo(game.currPos());
-            listener.notifyBookInfo(searchId, bi.first, bi.second, bookMoveTypes, eco, ecoData.distToEcoTree, explorerHtml);
+            ExplorerResult result = DroidBook.getInstance().getExplorerResult(game.currPos());
+            listener.notifyBookInfo(searchId, bi.first, bi.second, bookMoveTypes, eco, ecoData.distToEcoTree, result);
         }
     }
 
@@ -1174,7 +1175,7 @@ public class DroidChessController {
                 listener.clearSearchInfo(searchId);
                 EcoDb.Result ecoData = EcoDb.getInstance().getEco(game.tree);
                 String eco = ecoData.getName();
-                listener.notifyBookInfo(searchId, "", null, null, eco, ecoData.distToEcoTree, "");
+                listener.notifyBookInfo(searchId, "", null, null, eco, ecoData.distToEcoTree, null);
                 final Pair<Position, ArrayList<Move>> ph = game.getUCIHistory();
                 Position currPos = new Position(game.currPos());
                 long now = GameClock.now();

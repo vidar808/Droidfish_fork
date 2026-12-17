@@ -379,17 +379,17 @@ public final class DroidBook {
         return result;
     }
 
-    /** Get rich HTML explorer info for the given position, or empty string. */
-    public String getExplorerInfo(Position pos) {
+    /** Read cached observations for the panel, using the same fallback as play. */
+    public OpeningExplorer.ExplorerResult getExplorerResult(Position pos) {
         IOpeningBook primary = primaryBook;
         if (primary == localExplorerBook || primary == importedExplorerBook) {
             LocalExplorerBook selected = primary == importedExplorerBook ? importedExplorerBook : localExplorerBook;
             OpeningExplorer.ExplorerResult result = selected.getExplorerResult(pos);
             if (primary == importedExplorerBook && result != null && result.moves.isEmpty() && bundledFallback())
                 result = localExplorerBook.getExplorerResult(pos);
-            return result == null ? "" : LichessExplorerBook.formatExplorerHtml(result);
+            return result;
         }
-        return primary == lichessBook ? lichessBook.getExplorerInfoHtml(pos) : "";
+        return primary == lichessBook ? lichessBook.getExplorerResult(pos) : null;
     }
 
     /** Set callback invoked when async explorer data arrives. */

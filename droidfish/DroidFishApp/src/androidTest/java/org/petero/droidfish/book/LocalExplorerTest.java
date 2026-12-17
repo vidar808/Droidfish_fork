@@ -85,6 +85,28 @@ public class LocalExplorerTest {
         }
     }
 
+    @Test public void boardSummaryNamesOutcomesAndLinksOnlyTheHeading() {
+        ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+        moves.add(new OpeningExplorer.ExplorerMove("e2e4", "e4", 50, 30, 20, 2650));
+        moves.add(new OpeningExplorer.ExplorerMove("d2d4", "d4", 40, 35, 25, 2620));
+        ExplorerResult result = new ExplorerResult("C50: Italian Game", 100, 60, 40, moves);
+        java.util.concurrent.atomic.AtomicBoolean opened = new java.util.concurrent.atomic.AtomicBoolean();
+        android.text.Spanned text = (android.text.Spanned)org.petero.droidfish.view.ExplorerSummary
+                .build(context, result, () -> opened.set(true));
+        assertTrue(text.toString().contains("C50: Italian Game"));
+        assertTrue(text.toString().contains(context.getString(R.string.explorer_source_games, "200")));
+        assertTrue(text.toString().contains(context.getString(R.string.explorer_hdr_wdb)));
+        assertTrue(text.toString().contains("50% / 30% / 20%  100  ~2650"));
+        android.text.style.ClickableSpan[] links = text.getSpans(0, text.length(), android.text.style.ClickableSpan.class);
+        assertEquals(1, links.length);
+        assertEquals(0, text.getSpanStart(links[0]));
+        assertEquals(context.getString(R.string.opening_explorer_title) + " ›",
+                text.subSequence(0, text.getSpanEnd(links[0])).toString());
+        links[0].onClick(null);
+        assertTrue(opened.get());
+        assertEquals(0, text.getSpans(0, text.length(), android.text.style.ForegroundColorSpan.class).length);
+    }
+
     @Test public void explorerBarsDescribeResultsAndClearRecycledRows() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(context, new ArrayList<>());
@@ -545,7 +567,7 @@ public class LocalExplorerTest {
             assertFalse(book.needsNetworkLookup(input));
             assertNull(book.getBookMove(input));
             assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
-            assertEquals("", book.getExplorerInfo(root));
+            assertNull(book.getExplorerResult(root));
         } finally { book.setOptions(new BookOptions()); book.shutdownExplorer(); }
     }
 

@@ -19,7 +19,7 @@
 package org.petero.droidfish.gamelogic;
 
 import java.util.ArrayList;
-
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 
 /**
  * Used to get various search information during search.
@@ -76,7 +76,7 @@ public interface SearchListener {
      *  @param bookMoveTypes parallel array of gambit line types for moveList, or null */
     void notifyBookInfo(int id, String bookInfo, ArrayList<Move> moveList,
                         int[] bookMoveTypes,
-                        String eco, int distToEcoTree, String explorerInfo);
+                        String eco, int distToEcoTree, ExplorerResult explorerInfo);
 
     /** Report move (or command, such as "resign") played by the engine. */
     void notifySearchResult(int id, String cmd, Move ponder);

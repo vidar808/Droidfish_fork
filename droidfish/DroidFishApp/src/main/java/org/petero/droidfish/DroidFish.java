@@ -52,6 +52,8 @@ import org.petero.droidfish.activities.util.PGNFile.GameInfo;
 import org.petero.droidfish.activities.Preferences;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import org.petero.droidfish.view.ExplorerSummary;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
 import org.petero.droidfish.engine.NetworkEngineFiles;
@@ -959,6 +961,7 @@ public class DroidFish extends AppCompatActivity
         status.setFocusable(false);
         moveListScroll.setFocusable(false);
         moveList.setFocusable(false);
+        thinking.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         thinking.setFocusable(false);
 
         initDrawers();
@@ -1996,7 +1999,8 @@ public class DroidFish extends AppCompatActivity
     private String thinkingStr1 = "";
     private String thinkingStr2 = "";
     private String bookInfoStr = "";
-    private String explorerInfoStr = "";
+    private ExplorerResult explorerResult;
+    private CharSequence explorerSummary;
     private String ecoInfoStr = "";
     private int distToEcoTree = 0;
     private String variantStr = "";
@@ -2010,7 +2014,11 @@ public class DroidFish extends AppCompatActivity
         thinkingStr1 = ti.pvStr;
         thinkingStr2 = ti.statStr;
         bookInfoStr = ti.bookInfo;
-        explorerInfoStr = ti.explorerInfo != null ? ti.explorerInfo : "";
+        // The same cached observations arrive with each PV update.
+        if (explorerResult != ti.explorerInfo) {
+            explorerResult = ti.explorerInfo;
+            explorerSummary = ExplorerSummary.build(this, explorerResult, this::openExplorer);
+        }
         ecoInfoStr = ti.eco;
         distToEcoTree = ti.distToEcoTree;
         pvMoves = ti.pvMoves;
@@ -2181,19 +2189,20 @@ public class DroidFish extends AppCompatActivity
             thinking.setText(sb.toString(), TextView.BufferType.SPANNABLE);
         }
         int maxDistToEcoTree = 10;
+        boolean showBook = mShowBookHints && ctrl.humansTurn();
+        boolean showExplorer = showBook && explorerSummary != null;
         if ((mEcoHints == ECO_HINTS_ALWAYS ||
             (mEcoHints == ECO_HINTS_AUTO && distToEcoTree <= maxDistToEcoTree)) &&
-            !ecoInfoStr.isEmpty()) {
+            !ecoInfoStr.isEmpty() && !(showExplorer && ecoInfoStr.equals(explorerResult.opening))) {
             String s = thinkingEmpty ? "" : "<br>";
             s += ecoInfoStr;
             thinking.append(styledText(s));
             thinkingEmpty = false;
         }
-        if (mShowBookHints && ctrl.humansTurn()) {
-            if (!explorerInfoStr.isEmpty()) {
-                String s = thinkingEmpty ? "" : "<br>";
-                s += explorerInfoStr;
-                thinking.append(styledText(s));
+        if (showBook) {
+            if (showExplorer) {
+                if (!thinkingEmpty) thinking.append("\n");
+                thinking.append(explorerSummary);
                 thinkingEmpty = false;
             } else if (!bookInfoStr.isEmpty()) {
                 String s = thinkingEmpty ? "" : "<br>";
