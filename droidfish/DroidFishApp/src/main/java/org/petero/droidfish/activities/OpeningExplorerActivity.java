@@ -735,7 +735,7 @@ public class OpeningExplorerActivity extends Activity {
                 .setTitle(R.string.explorer_import)
                 .setMessage(message)
                 .setPositiveButton(action, (d, which) -> importBook(uri, name, binary))
-                .setNegativeButton(android.R.string.cancel, (d, which) -> dismissImport())
+                .setNegativeButton(R.string.book_cancel, (d, which) -> dismissImport())
                 .setOnCancelListener(d -> dismissImport())
                 .show();
     }
@@ -745,7 +745,7 @@ public class OpeningExplorerActivity extends Activity {
                 .setTitle(R.string.explorer_import)
                 .setMessage(reason + "\n\n" + getString(R.string.book_keep))
                 .setPositiveButton(R.string.book_retry, (d, which) -> chooseImport())
-                .setNegativeButton(android.R.string.cancel, (d, which) -> dismissImport())
+                .setNegativeButton(R.string.book_cancel, (d, which) -> dismissImport())
                 .setOnCancelListener(d -> dismissImport())
                 .show();
     }

@@ -76,7 +76,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="select_en_passant_file">En passant möglich?</string>
     <string name="edit_move_counters">Zug-Zähler einstellen</string>
     <string name="internal_book">&lt;Internes Buch&gt;</string>
-    <string name="eco_book">ECO-Eröffnungen</string>
+    <string name="eco_book">ECO-Buch</string>
     <string name="no_book">Kein Buch</string>
     <string name="select_opening_book_file">Eröffnungsbuch wählen</string>
     <string name="select_chess_engine">Schach-Engine auswählen</string>
@@ -799,7 +799,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="explorer_start">Zum Anfang</string>
     <string name="explorer_db_local">Lokal</string>
     <string name="explorer_db_imported">Importiert</string>
-    <string name="explorer_local_book">Mitgeliefertes Eröffnungsbuch (offline)</string>
+    <string name="explorer_local_book">Standardbuch (offline)</string>
     <string name="explorer_imported_book">Mein importiertes Buch</string>
     <string name="explorer_online_book">Lichess-Onlinebuch</string>
     <string name="explorer_info">Info</string>
@@ -820,7 +820,7 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="explorer_import_help">Importiere eine PGN-Datei mit Partien oder Varianten, eine vorbereitete Pawncraft-Datenbank (.db) oder ein Buch im Format Polyglot (.bin) oder Arena (.abk) vom Gerät.</string>
     <string name="explorer_import_ctg">Kopiere für ein CTG-Buch alle drei Dateien (.ctg, .ctb und .cto) zusammen in den Ordner DroidFish/book.</string>
     <string name="explorer_book_file_installed">%1$s installiert und für den Computer aktiviert</string>
-    <string name="import_book_file">Buchdatei importieren…</string>
+    <string name="import_book_file">Buch importieren…</string>
     <string name="explorer_import_success">Eröffnungsbuch importiert</string>
     <string name="explorer_import_failed">Buch konnte nicht importiert werden. %1$s</string>
     <string name="explorer_book_error">Buch konnte nicht gelesen werden. %1$s</string>

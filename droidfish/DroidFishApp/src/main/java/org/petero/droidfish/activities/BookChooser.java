@@ -136,7 +136,7 @@ public final class BookChooser {
                     onSelected.run();
                     dialog.dismiss();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.book_cancel, null)
                 .setPositiveButton(R.string.explorer_import, (d, which) -> startImport(activity, flipped))
                 .create();
     }

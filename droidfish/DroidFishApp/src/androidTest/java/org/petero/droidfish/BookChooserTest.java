@@ -144,7 +144,7 @@ public class BookChooserTest extends BoardTestFixture {
             main(() -> BookChooser.startImport(activity, false));
             TestWindows.retry(() -> onView(withText(R.string.book_install)).perform(click()));
             TestWindows.retry(() -> onView(withText(R.string.book_retry)).perform(click()));
-            TestWindows.retry(() -> onView(withText(android.R.string.cancel)).perform(click()));
+            TestWindows.retry(() -> onView(withText(R.string.book_cancel)).perform(click()));
             TestWindows.awaitFocus(instrumentation, activity);
             Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT), Intents.times(2));
             assertEquals("nobook:", selected());

@@ -1,4 +1,5 @@
 <resources>
+    <string name="book_cancel">@android:string/cancel</string>
     <string name="book_for_play">Book for play</string>
     <string name="book_formats">PGN, Pawncraft database, Polyglot or Arena</string>
     <string name="book_custom_path">Other book path</string>
