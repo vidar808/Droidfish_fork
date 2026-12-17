@@ -51,3 +51,14 @@ Issue / impact / next action:
 ```
 
 Recommended next automation: all time-control selections and engine-specific settings; lifecycle and clock recovery; document-provider failure fixtures; real-device discovery/QR import; accessibility checks. Keep perceptual usability review, rating validation and thermal measurements as separately evidenced work.
+
+
+### DATA-01 walkthrough
+
+Use a disposable collection with two named games, a variation, and a comment. Keep a copy and record its SHA-256. Run `PgnProviderTest` on API 29 or later for controlled provider faults, and `PgnRecoveryTest` for activity results. Test the real system picker separately.
+
+1. Cancel Import files and Export game. Confirm the position, annotations, and last successful file remain intact.
+2. Import the collection twice. Check that the second copy has a different name. On a local copy, insert after the last game and replace the first game. Check the middle game byte for byte.
+3. Change the local file while the save list is open. Try to replace a game. Verify the changed file survives and Save a copy opens the name field. Cancel and repeat with a new name. Check the game, variation, comment and last file after a background process restart.
+4. Choose Export PGN file and select the original nonempty document in the system picker. Check that its bytes survive. Use Choose another file and verify that the new document matches the edited collection. Export game should contain only the current game.
+5. Repeat with a read-only location, a withdrawn grant, an interrupted write, and a full disposable volume when available. Record which faults were simulated. Verify existing bytes and check for useful recovery actions. A provider may leave a new partial document after an interruption.

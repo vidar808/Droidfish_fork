@@ -35,6 +35,7 @@ import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.tb.Probe;
 import org.petero.droidfish.tb.ProbeResult;
+import org.petero.droidfish.view.BoardMenus;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
 import android.annotation.SuppressLint;
@@ -59,11 +60,9 @@ import android.text.TextUtils;
 import android.util.Pair;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.View.OnClickListener;
 import android.view.View.OnTouchListener;
 import android.view.Window;
 import android.widget.ArrayAdapter;
@@ -109,16 +108,47 @@ public class EditBoard extends Activity {
 
         Util.setFullScreenMode(this, settings);
 
-        Intent i = getIntent();
-        Position pos;
-        try {
-            pos = TextIO.readFEN(i.getAction());
-        } catch (ChessParseError e) {
-            pos = e.pos;
-        }
-        if (pos != null)
+        int[] pieces = savedInstanceState == null ? null : savedInstanceState.getIntArray("draftPieces");
+        if (pieces != null && pieces.length == 64) {
+            Position pos = new Position();
+            for (int sq = 0; sq < pieces.length; sq++)
+                pos.setPiece(sq, pieces[sq]);
+            pos.setWhiteMove(savedInstanceState.getBoolean("draftWhite"));
+            pos.setCastleMask(savedInstanceState.getInt("draftCastling"));
+            pos.setEpSquare(savedInstanceState.getInt("draftEp", -1));
+            pos.halfMoveClock = savedInstanceState.getInt("draftHalfMove");
+            pos.fullMoveCounter = savedInstanceState.getInt("draftFullMove", 1);
             cb.setPosition(pos);
+            setSelection(savedInstanceState.getInt("draftSelection", -1));
+            cb.userSelectedSquare = savedInstanceState.getBoolean("draftUserSelected");
+        } else {
+            try {
+                cb.setPosition(TextIO.readFEN(getIntent().getAction()));
+            } catch (ChessParseError e) {
+                if (e.pos != null)
+                    cb.setPosition(e.pos);
+            }
+        }
         checkValidAndUpdateMaterialDiff();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // A draft may be illegal. Parsing it as FEN can drop pieces or
+        // normalize castling and en passant before the user has finished.
+        Position pos = cb.pos;
+        int[] pieces = new int[64];
+        for (int sq = 0; sq < pieces.length; sq++)
+            pieces[sq] = pos.getPiece(sq);
+        outState.putIntArray("draftPieces", pieces);
+        outState.putBoolean("draftWhite", pos.whiteMove);
+        outState.putInt("draftCastling", pos.getCastleMask());
+        outState.putInt("draftEp", pos.getEpSquare());
+        outState.putInt("draftHalfMove", pos.halfMoveClock);
+        outState.putInt("draftFullMove", pos.fullMoveCounter);
+        outState.putInt("draftSelection", cb.selectedSquare);
+        outState.putBoolean("draftUserSelected", cb.userSelectedSquare);
     }
 
     @Override
@@ -130,11 +160,13 @@ public class EditBoard extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         ChessBoardEdit oldCB = cb;
+        ChessBoardEdit.Focus focus = oldCB.saveFocus();
         String statusStr = status.getText().toString();
         initUI();
         cb.setPosition(oldCB.pos);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        cb.restoreFocus(focus);
         status.setText(statusStr);
         checkValidAndUpdateMaterialDiff();
     }
@@ -143,8 +175,6 @@ public class EditBoard extends Activity {
         setContentView(R.layout.editboard);
         Util.overrideViewAttribs(findViewById(R.id.main));
 
-        View firstTitleLine = findViewById(R.id.first_title_line);
-        View secondTitleLine = findViewById(R.id.second_title_line);
         cb = findViewById(R.id.eb_chessboard);
         cb.setFlipped(boardFlipped);
         status = findViewById(R.id.eb_status);
@@ -176,9 +206,11 @@ public class EditBoard extends Activity {
 
         initDrawers();
 
-        OnClickListener listener = v -> drawerLayout.openDrawer(Gravity.LEFT);
-        firstTitleLine.setOnClickListener(listener);
-        secondTitleLine.setOnClickListener(listener);
+        whiteFigText.setFocusable(false);
+        blackFigText.setFocusable(false);
+        // In landscape the editor title and the material difference are in separate rows.
+        View titleRow = (View)summaryTitleText.getParent();
+        new BoardMenus(drawerLayout).bind(titleRow, Gravity.LEFT, R.string.board_editor_menu, 0);
 
         okButton.setOnClickListener(v -> sendBackResult());
         cancelButton.setOnClickListener(v -> {
@@ -187,10 +219,13 @@ public class EditBoard extends Activity {
         });
 
         status.setFocusable(false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        cb.setActivationListener(this::activateSquare);
         cb.setFocusable(true);
         cb.requestFocus();
-        cb.setClickable(true);
+
         cb.setOnTouchListener(new OnTouchListener() {
+            private final ChessBoardEdit board = cb;
             private boolean pending = false;
             private int sq0 = -1;
             private Handler handler = new Handler();
@@ -198,7 +233,7 @@ public class EditBoard extends Activity {
                 public void run() {
                     pending = false;
                     handler.removeCallbacks(runnable);
-                    drawerLayout.openDrawer(Gravity.LEFT);
+                    if (cb == board) drawerLayout.openDrawer(Gravity.LEFT);
                 }
             };
             public boolean onTouch(View v, MotionEvent event) {
@@ -214,12 +249,8 @@ public class EditBoard extends Activity {
                         pending = false;
                         handler.removeCallbacks(runnable);
                         int sq = cb.eventToSquare(event);
-                        if (sq == sq0) {
-                            Move m = cb.mousePressed(sq);
-                            if (m != null)
-                                doMove(m);
-                            setEgtbHints(cb.getSelectedSquare());
-                        }
+                        if (sq == sq0 && sq != -1)
+                            activateSquare(sq);
                     }
                     break;
                 case MotionEvent.ACTION_CANCEL:
@@ -353,9 +384,8 @@ public class EditBoard extends Activity {
     }
 
     @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        drawerLayout.openDrawer(Gravity.LEFT);
-        return false;
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
 
     private void setSelection(int sq) {
@@ -380,6 +410,14 @@ public class EditBoard extends Activity {
         for (Pair<Integer,ProbeResult> p : x)
             sd.add(new SquareDecoration(p.first, p.second));
         cb.setSquareDecorations(sd);
+    }
+
+    /** Touch, keyboard and accessibility use identical selection and editing rules. */
+    private void activateSquare(int square) {
+        Move move = cb.mousePressed(square);
+        if (move != null)
+            doMove(move);
+        setEgtbHints(cb.getSelectedSquare());
     }
 
     private void doMove(Move m) {
@@ -426,6 +464,10 @@ public class EditBoard extends Activity {
     }
 
     private void sendBackResult() {
+        if (drawerLayout.isDrawerVisible(Gravity.LEFT)) {
+            drawerLayout.closeDrawer(Gravity.LEFT);
+            return;
+        }
         if (checkValidAndUpdateMaterialDiff()) {
             setPosFields();
             String fen = TextIO.toFEN(cb.pos);
@@ -464,6 +506,11 @@ public class EditBoard extends Activity {
             MaterialDiff md = Util.getMaterialDiff(cb.pos);
             whiteFigText.setText(md.white);
             blackFigText.setText(md.black);
+            // Give the title the whole row when there is no material difference.
+            int figures = TextUtils.isEmpty(md.white) && TextUtils.isEmpty(md.black)
+                    ? View.GONE : View.VISIBLE;
+            whiteFigText.setVisibility(figures);
+            blackFigText.setVisibility(figures);
 
             String fen = TextIO.toFEN(cb.pos);
             TextIO.readFEN(fen);
@@ -589,8 +636,8 @@ public class EditBoard extends Activity {
                     DroidFishApp.toast(R.string.invalid_number_format, Toast.LENGTH_SHORT);
                 }
             };
-            builder.setPositiveButton("Ok", (dialog, which) -> setCounters.run());
-            builder.setNegativeButton("Cancel", null);
+            builder.setPositiveButton(android.R.string.ok, (dialog, which) -> setCounters.run());
+            builder.setNegativeButton(android.R.string.cancel, null);
 
             final Dialog dialog = builder.create();
 

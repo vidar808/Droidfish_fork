@@ -109,39 +109,6 @@ public class LichessExplorerBookTest {
                 LichessExplorerBook.stripMoveCounters(fen));
     }
 
-    // --- HTML Formatting ---
-
-    @Test
-    public void testFormatExplorerHtml() {
-        ArrayList<LichessExplorerBook.ExplorerMove> moves = new ArrayList<>();
-        moves.add(new LichessExplorerBook.ExplorerMove("e2e4", "e4", 50, 30, 20, 2650));
-        moves.add(new LichessExplorerBook.ExplorerMove("d2d4", "d4", 40, 35, 25, 2620));
-
-        LichessExplorerBook.ExplorerResult result =
-                new LichessExplorerBook.ExplorerResult("C50: Italian Game", 100, 60, 40, moves);
-
-        String html = LichessExplorerBook.formatExplorerHtml(result);
-
-        assertTrue(html.contains("<b>Explorer"));
-        assertTrue(html.contains("C50: Italian Game"));
-        assertTrue(html.contains("200 games"));
-        assertTrue(html.contains("<b>e4</b>"));
-        assertTrue(html.contains("<b>d4</b>"));
-        assertTrue(html.contains("4CAF50")); // green for white
-        assertTrue(html.contains("F44336")); // red for black
-        assertTrue(html.contains("~2650"));
-    }
-
-    @Test
-    public void testFormatExplorerHtmlEmptyOpening() {
-        ArrayList<LichessExplorerBook.ExplorerMove> moves = new ArrayList<>();
-        LichessExplorerBook.ExplorerResult result =
-                new LichessExplorerBook.ExplorerResult("", 0, 0, 0, moves);
-
-        String html = LichessExplorerBook.formatExplorerHtml(result);
-        assertEquals("", html); // empty result should produce no output
-    }
-
     // --- Number Formatting ---
 
     @Test
@@ -274,9 +241,9 @@ public class LichessExplorerBookTest {
     }
 
     @Test
-    public void testDisabledExplorerInfoReturnsEmpty() {
+    public void testDisabledExplorerReturnsNoObservations() {
         LichessExplorerBook book = new LichessExplorerBook();
-        assertEquals("", book.getExplorerInfoHtml(null)); // null pos ok since enabled() is false
+        assertNull(book.getExplorerResult(null)); // null pos ok since enabled() is false
     }
 
     // --- BookOptions equality ---

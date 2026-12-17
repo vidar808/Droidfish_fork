@@ -31,6 +31,8 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 public class Game {
+    public static final int STATE_VERSION = 5;
+
     boolean pendingDrawOffer;
     public GameTree tree;
     long treeHashSignature;  // Hash corresponding to "tree" when last saved to file
@@ -57,7 +59,12 @@ public class Game {
             treeHashSignature = dis.readLong();
         if (version >= 3)
             timeController.readFromStream(dis, version);
+        int elapsed = version >= 5 ? dis.readInt() : 0;
+        if (elapsed < 0)
+            throw new IOException("Invalid elapsed move time");
+        // Rebuild both bases from the line before applying this turn's time.
         updateTimeControl(true);
+        timeController.restoreElapsed(elapsed);
     }
 
     /** Serialize to output stream. */
@@ -65,6 +72,9 @@ public class Game {
         tree.writeToStream(dos);
         dos.writeLong(treeHashSignature);
         timeController.writeToStream(dos);
+        // The tree only holds completed moves. Never persist the monotonic
+        // timer origin, which may refer to a different boot after recovery.
+        dos.writeInt(timeController.elapsedAt(GameClock.now()));
     }
 
     /** Set game to "not modified" state. */

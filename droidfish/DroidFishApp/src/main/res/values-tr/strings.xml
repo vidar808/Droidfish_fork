@@ -235,6 +235,10 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
     <string name="uci_protocol_error">UCI protokol hatası</string>
     <string name="network_engine_config_error">Ağ motoru ayarlama hatası</string>
     <string name="invalid_network_port">Geçersiz ağ portu</string>
+    <string name="quick_play">Hızlı oyun</string>
+    <string name="start_game">Oyunu başlat</string>
+    <string name="play_as">Renk seçimi</string>
+    <string name="engine_strength">Motor gücü</string>
     <string name="start_new_game">Yeni oyun başlat</string>
     <string name="piece_names">P A F K V Ş</string>
     <string name="highlight_last_move_title">Son hareketi vurgula</string>
@@ -790,4 +794,27 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
         <item>Almanca konuşma</item>
         <item>İspanyolca konuşma</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Açılış gezgini</string>
+    <string name="explorer_start">Başa dön</string>
+    <string name="explorer_db_local">Yerel</string>
+    <string name="explorer_db_imported">İçe aktarılan</string>
+    <string name="explorer_info">Bilgi</string>
+    <string name="explorer_use_for_play">Etkinleştir</string>
+    <string name="explorer_book_active">Etkin</string>
+    <string name="explorer_import">İçe aktar</string>
+    <string name="explorer_db_masters">Ustalar</string>
+    <string name="explorer_db_player">Oyuncu</string>
+    <string name="explorer_hdr_move">Hamle</string>
+    <string name="explorer_hdr_games">Oyun</string>
+    <string name="explorer_draw">Berabere</string>
+    <string name="explorer_total">Toplam</string>
+    <string name="explorer_curated_move">Varyant</string>
+    <string name="explorer_share">Oyunların %1$s kadarı</string>
+    <string name="explorer_line_hint">Oyun istatistiği olmayan varyant</string>
+    <string name="explorer_no_stats">Oyun istatistiği yok</string>
+    <string name="explorer_hdr_wdb">Beyaz / Berabere / Siyah</string>
+    <plurals name="explorer_source_games">
+        <item quantity="other">%1$s oyun</item>
+    </plurals>
 </resources>

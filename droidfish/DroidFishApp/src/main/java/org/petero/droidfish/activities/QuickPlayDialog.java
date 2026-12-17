@@ -23,6 +23,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ArrayAdapter;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
@@ -105,8 +106,7 @@ public class QuickPlayDialog {
             eloSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                    eloLabel.setText(context.getString(R.string.quick_play_elo,
-                                                       progressToElo(range, progress)));
+                    updateStrength(eloLabel, seekBar, progressToElo(range, progress));
                 }
                 @Override
                 public void onStartTrackingTouch(SeekBar seekBar) { }
@@ -116,23 +116,31 @@ public class QuickPlayDialog {
             int lastElo = prefs.getInt(PREF_ELO, (range.min + range.max) / 2);
             int progress = eloToProgress(range, lastElo);
             eloSeekBar.setProgress(progress);
-            eloLabel.setText(context.getString(R.string.quick_play_elo,
-                                               progressToElo(range, progress)));
+            updateStrength(eloLabel, eloSeekBar, progressToElo(range, progress));
         } else {
             eloSeekBar.setVisibility(View.GONE);
+            eloLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             eloLabel.setText(R.string.quick_play_full_strength);
         }
 
         // Time control dropdown
         String[] timeLabels = context.getResources().getStringArray(R.array.quick_play_time_labels);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
-            context, android.R.layout.simple_spinner_item, timeLabels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            context, R.layout.quick_play_time_item, timeLabels);
         timeSpinner.setAdapter(adapter);
         int timeIdx = prefs.getInt(PREF_TIME, DEFAULT_TIME_IDX);
         if (timeIdx < 0 || timeIdx >= TIME_VALUES.length || timeIdx >= timeLabels.length)
             timeIdx = DEFAULT_TIME_IDX;
         timeSpinner.setSelection(timeIdx);
+        // Spinner prompts only label the popup. Announce both the purpose
+        // and the current preset when the collapsed control receives focus.
+        timeSpinner.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setContentDescription(context.getString(R.string.time_control_label)
+                        + ", " + timeSpinner.getSelectedItem());
+            }
+        });
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setView(content);
@@ -157,6 +165,16 @@ public class QuickPlayDialog {
         builder.setNegativeButton(R.string.cancel, null);
 
         return builder.create();
+    }
+
+    private static void updateStrength(TextView label, SeekBar slider, int elo) {
+        String rating = label.getContext().getString(R.string.quick_play_elo, elo);
+        label.setText(rating);
+        // The slider's native range is a step index, not an Elo rating.
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            slider.setStateDescription(rating);
+        else
+            slider.setContentDescription(label.getContext().getString(R.string.engine_strength) + ", " + rating);
     }
 
     static int stepsFor(EloRange range) {

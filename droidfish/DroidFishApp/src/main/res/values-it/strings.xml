@@ -235,6 +235,10 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="uci_protocol_error">Errore di protocollo UCI</string>
     <string name="network_engine_config_error">Errore di configurazione del Motore di Rete</string>
     <string name="invalid_network_port">Porta di rete non valida</string>
+    <string name="quick_play">Gioco rapido</string>
+    <string name="start_game">Inizia partita</string>
+    <string name="play_as">Gioca con</string>
+    <string name="engine_strength">Forza del motore</string>
     <string name="start_new_game">Iniziare una nuova partita?</string>
     <string name="piece_names">P C A T D R</string>
     <string name="highlight_last_move_title">Evidenziare l\'ultima mossa</string>
@@ -790,4 +794,28 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
         <item>Annuncio vocale in tedesco</item>
         <item>Annuncio vocale in Spagnolo</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Esplora aperture</string>
+    <string name="explorer_start">Vai all’inizio</string>
+    <string name="explorer_db_local">Locale</string>
+    <string name="explorer_db_imported">Importato</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Attiva</string>
+    <string name="explorer_book_active">Attivo</string>
+    <string name="explorer_import">Importa</string>
+    <string name="explorer_db_masters">Maestri</string>
+    <string name="explorer_db_player">Giocatore</string>
+    <string name="explorer_hdr_move">Mossa</string>
+    <string name="explorer_hdr_games">Partite</string>
+    <string name="explorer_draw">Patta</string>
+    <string name="explorer_total">Totale</string>
+    <string name="explorer_curated_move">Linea</string>
+    <string name="explorer_share">%1$s delle partite</string>
+    <string name="explorer_line_hint">Linea senza statistiche sulle partite</string>
+    <string name="explorer_no_stats">Nessuna statistica sulle partite</string>
+    <string name="explorer_hdr_wdb">Bianco / Patta / Nero</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s partita</item>
+        <item quantity="other">%1$s partite</item>
+    </plurals>
 </resources>

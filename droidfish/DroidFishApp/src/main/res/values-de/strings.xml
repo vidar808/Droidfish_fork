@@ -76,8 +76,8 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="select_en_passant_file">En passant möglich?</string>
     <string name="edit_move_counters">Zug-Zähler einstellen</string>
     <string name="internal_book">&lt;Internes Buch&gt;</string>
-    <string name="eco_book">&lt;ECO-Buch&gt;</string>
-    <string name="no_book">&lt;Kein Buch&gt;</string>
+    <string name="eco_book">ECO-Buch</string>
+    <string name="no_book">Kein Buch</string>
     <string name="select_opening_book_file">Eröffnungsbuch wählen</string>
     <string name="select_chess_engine">Schach-Engine auswählen</string>
     <string name="select_pgn_file">PGN-Datei zum Öffnen wählen</string>
@@ -235,6 +235,10 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="uci_protocol_error">UCI-Protokollfehler</string>
     <string name="network_engine_config_error">Fehler bei der Konfiguration der Netzserver-Engine</string>
     <string name="invalid_network_port">Ungültiger Netzwerkport</string>
+    <string name="quick_play">Schnell spielen</string>
+    <string name="start_game">Partie starten</string>
+    <string name="play_as">Spielen als</string>
+    <string name="engine_strength">Spielstärke</string>
     <string name="start_new_game">Neue Partie starten?</string>
     <string name="piece_names">B S L T D K</string>
     <string name="highlight_last_move_title">Letzten Zug hervorheben</string>
@@ -790,4 +794,51 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
         <item>Zugansage auf Deutsch</item>
         <item>Zugansage auf Spanisch</item>
     </string-array>
+    <string name="option_opening_explorer">Eröffnungsdatenbank</string>
+    <string name="opening_explorer_title">Eröffnungsdatenbank</string>
+    <string name="explorer_start">Zum Anfang</string>
+    <string name="explorer_db_local">Lokal</string>
+    <string name="explorer_db_imported">Importiert</string>
+    <string name="explorer_local_book">Standardbuch (offline)</string>
+    <string name="explorer_imported_book">Mein importiertes Buch</string>
+    <string name="explorer_online_book">Lichess-Onlinebuch</string>
+    <string name="explorer_info">Info</string>
+    <string name="explorer_use_for_play">Aktivieren</string>
+    <string name="explorer_book_active">Aktiv</string>
+    <string name="explorer_play_selected">Eröffnungsbuch für den Computer ausgewählt</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s Partie</item>
+        <item quantity="other">%1$s Partien</item>
+    </plurals>
+    <string name="explorer_source_lines">%1$s Varianten</string>
+    <string name="explorer_source_moves">%1$d Züge</string>
+    <string name="explorer_local_description">Offline-Buch mit ausgewählten Eröffnungen. „Variante“ kennzeichnet einen empfohlenen Zug ohne Partiestatistik.</string>
+    <string name="explorer_imported_description">Wenn dieses Buch aktiv ist, nutzt der Computer zuerst dessen Züge. Bei Lücken greift er auf das mitgelieferte Buch zurück.</string>
+    <string name="explorer_curated_move">Variante</string>
+    <string name="explorer_import">Import</string>
+    <string name="explorer_importing">Import läuft…</string>
+    <string name="explorer_import_help">Importiere eine PGN-Datei mit Partien oder Varianten, eine vorbereitete Pawncraft-Datenbank (.db) oder ein Buch im Format Polyglot (.bin) oder Arena (.abk) vom Gerät.</string>
+    <string name="explorer_import_ctg">Kopiere für ein CTG-Buch alle drei Dateien (.ctg, .ctb und .cto) zusammen in den Ordner DroidFish/book.</string>
+    <string name="explorer_book_file_installed">%1$s installiert und für den Computer aktiviert</string>
+    <string name="import_book_file">Buch importieren…</string>
+    <string name="explorer_import_success">Eröffnungsbuch importiert</string>
+    <string name="explorer_import_failed">Buch konnte nicht importiert werden. %1$s</string>
+    <string name="explorer_book_error">Buch konnte nicht gelesen werden. %1$s</string>
+    <string name="explorer_local_no_data">Dieses Buch enthält keine Fortsetzung. Du kannst eine größere PGN-Sammlung oder eine Eröffnungsdatenbank importieren.</string>
+    <string name="explorer_online_description">Online-Quelle · Internetverbindung und Lichess-API-Token erforderlich</string>
+    <string name="explorer_loading">Wird geladen…</string>
+    <string name="explorer_no_data">Keine Partien zu dieser Stellung gefunden</string>
+    <string name="explorer_api_token_required">Hinterlege ein Lichess-API-Token unter Einstellungen → Eröffnungsbuch.</string>
+    <string name="explorer_player_name_required">Gib unter Einstellungen → Eröffnungsbuch einen Lichess-Benutzernamen an, um die Partien dieses Spielers zu sehen.</string>
+    <string name="explorer_db_masters">Meister</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="explorer_db_player">Spieler</string>
+    <string name="explorer_draw">Remis</string>
+    <string name="explorer_total">Gesamt</string>
+    <string name="explorer_share">%1$s der Partien</string>
+    <string name="explorer_line_hint">Ausgewählte Variante ohne Partiestatistik</string>
+    <string name="explorer_no_stats">Keine Partiestatistik</string>
+    <string name="explorer_hdr_move">Zug</string>
+    <string name="explorer_hdr_games">Partien</string>
+    <string name="explorer_hdr_wdb">Weiß / Remis / Schwarz</string>
 </resources>

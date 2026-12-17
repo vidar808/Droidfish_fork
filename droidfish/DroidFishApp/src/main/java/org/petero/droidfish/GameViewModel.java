@@ -21,20 +21,10 @@ package org.petero.droidfish;
 import androidx.lifecycle.ViewModel;
 
 import org.petero.droidfish.gamelogic.DroidChessController;
+import org.petero.droidfish.gamelogic.Game;
 
-/**
- * ViewModel that holds game state across configuration changes (rotation).
- *
- * Since DroidFish declares android:configChanges for orientation, this
- * ViewModel primarily helps with:
- * - Surviving process death (when combined with SavedStateHandle)
- * - Decoupling game state from Activity lifecycle
- * - Providing a clean holder for the chess controller
- *
- * The DroidChessController manages all game logic, engine communication,
- * and game tree state. By hosting it in a ViewModel, we ensure it survives
- * any Activity recreation Android may trigger.
- */
+/** Holds the controller across Activity recreation within one process.
+ *  GameStateStore handles restoration in a new process. */
 public class GameViewModel extends ViewModel {
 
     /** The chess controller - persists across config changes. */
@@ -62,10 +52,12 @@ public class GameViewModel extends ViewModel {
         return initialized;
     }
 
-    /** Save game state for process death recovery. */
+    /** Keep an in-memory copy for this controller. */
     public void saveGameState() {
         if (ctrl != null) {
-            savedGameState = ctrl.toByteArray();
+            byte[] data = ctrl.toByteArray();
+            if (data != null)
+                setSavedGameState(data, Game.STATE_VERSION);
         }
     }
 
@@ -86,11 +78,8 @@ public class GameViewModel extends ViewModel {
 
     /** Restore controller state from saved data. */
     public boolean restoreGameState() {
-        if (ctrl != null && savedGameState != null) {
-            ctrl.fromByteArray(savedGameState, savedGameStateVersion);
-            return true;
-        }
-        return false;
+        return ctrl != null && savedGameState != null &&
+                ctrl.fromByteArray(savedGameState, savedGameStateVersion);
     }
 
     @Override

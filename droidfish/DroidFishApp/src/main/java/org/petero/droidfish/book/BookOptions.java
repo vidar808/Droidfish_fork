@@ -22,6 +22,8 @@ package org.petero.droidfish.book;
 public final class BookOptions {
     public static final String DEFAULT_FILENAME = "local:";
     public String filename = DEFAULT_FILENAME;
+    // Snapshot of the selected file. An atomic replacement can keep the same path.
+    public String fileVersion = "";
 
     /** Upgrade the old bundled-book preference without replacing user choices. */
     public static String normalizeFilename(String filename) {
@@ -48,6 +50,7 @@ public final class BookOptions {
 
     public BookOptions(BookOptions other) {
         filename = other.filename;
+        fileVersion = other.fileVersion;
         maxLength = other.maxLength;
         preferMainLines = other.preferMainLines;
         tournamentMode = other.tournamentMode;
@@ -68,6 +71,7 @@ public final class BookOptions {
         BookOptions other = (BookOptions)o;
 
         return ((filename.equals(other.filename)) &&
+                fileVersion.equals(other.fileVersion) &&
                 (maxLength == other.maxLength) &&
                 (preferMainLines == other.preferMainLines) &&
                 (tournamentMode == other.tournamentMode) &&

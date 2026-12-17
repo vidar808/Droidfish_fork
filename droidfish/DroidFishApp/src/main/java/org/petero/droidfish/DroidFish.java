@@ -39,10 +39,12 @@ import java.util.TreeMap;
 
 import org.petero.droidfish.BuildConfig;
 import org.petero.droidfish.activities.NetworkEngineConfig;
+import org.petero.droidfish.activities.BookChooser;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.QuickPlayDialog;
 import org.petero.droidfish.activities.EditBoard;
 import org.petero.droidfish.activities.EditOptions;
+import org.petero.droidfish.activities.EditPGN;
 import org.petero.droidfish.activities.EditPGNLoad;
 import org.petero.droidfish.activities.EditPGNSave;
 import org.petero.droidfish.activities.LoadFEN;
@@ -51,7 +53,11 @@ import org.petero.droidfish.activities.util.PGNFile;
 import org.petero.droidfish.activities.util.PGNFile.GameInfo;
 import org.petero.droidfish.activities.Preferences;
 import org.petero.droidfish.book.BookOptions;
+import org.petero.droidfish.book.UserBookFiles;
 import org.petero.droidfish.book.DroidBook;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
+import org.petero.droidfish.view.BoardMenus;
+import org.petero.droidfish.view.ExplorerSummary;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
 import org.petero.droidfish.engine.NetworkEngineFiles;
@@ -71,8 +77,6 @@ import org.petero.droidfish.view.MoveListView;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
 
-import com.caverock.androidsvg.SVG;
-import com.caverock.androidsvg.SVGParseException;
 import com.kalab.chess.enginesupport.ChessEngine;
 import com.kalab.chess.enginesupport.ChessEngineResolver;
 
@@ -86,7 +90,6 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -96,12 +99,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.content.res.Resources.NotFoundException;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
-import android.graphics.drawable.StateListDrawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
@@ -125,22 +126,15 @@ import android.text.style.StyleSpan;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Pair;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup.LayoutParams;
-import android.view.View.OnClickListener;
-import android.view.View.OnTouchListener;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.ImageButton;
-import android.widget.ImageView.ScaleType;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -181,9 +175,7 @@ public class DroidFish extends AppCompatActivity
     private MoveListView moveList;
     private View thinkingScroll;
     private TextView thinking;
-    private View buttons;
-    private ImageButton custom1Button, custom2Button, custom3Button;
-    private ImageButton flipButton, modeButton, undoButton, redoButton;
+    private TextView modeButton;
     private ButtonActions custom1ButtonActions, custom2ButtonActions, custom3ButtonActions;
     private TextView whiteTitleText, blackTitleText, engineTitleText;
     private View secondTitleLine;
@@ -206,6 +198,8 @@ public class DroidFish extends AppCompatActivity
 
     private SharedPreferences settings;
     private ObjectCache cache;
+    private GameStateStore gameState;
+    private PgnDocuments documents;
 
     boolean dragMoveEnabled;
     float scrollSensitivity;
@@ -242,7 +236,7 @@ public class DroidFish extends AppCompatActivity
     /** State of WRITE_EXTERNAL_STORAGE permission. */
     private PermissionState storagePermission = PermissionState.UNKNOWN;
 
-    private static String bookDir = "DroidFish/book";
+    private static final String bookDir = UserBookFiles.BOOK_DIR;
     private static String pgnDir = "DroidFish/pgn";
     private static String fenDir = "DroidFish/epd";
     private static String engineDir = "DroidFish/uci";
@@ -250,6 +244,7 @@ public class DroidFish extends AppCompatActivity
     private static String gtbDefaultDir = "DroidFish/gtb";
     private static String rtbDefaultDir = "DroidFish/rtb";
     private BookOptions bookOptions = new BookOptions();
+    private CharSequence bookWarning = "";
     private PGNOptions pgnOptions = new PGNOptions();
     private EngineOptions engineOptions = new EngineOptions();
 
@@ -562,6 +557,9 @@ public class DroidFish extends AppCompatActivity
         PreferenceManager.setDefaultValues(this, R.xml.preferences, false);
         settings = PreferenceManager.getDefaultSharedPreferences(this);
         cache = new ObjectCache();
+        gameState = new GameStateStore(settings, cache);
+        documents = new PgnDocuments(this, savedInstanceState, () -> ctrl.getPGN(),
+                () -> reShowDialog(SELECT_PGN_FILE_DIALOG));
 
         setWakeLock(false);
 
@@ -597,25 +595,9 @@ public class DroidFish extends AppCompatActivity
         tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
         ctrl.newGame(gameMode, tcData);
         setAutoMode(AutoMode.OFF);
-        {
-            byte[] data = null;
-            int version = 1;
-            if (savedInstanceState != null) {
-                byte[] token = savedInstanceState.getByteArray("gameStateT");
-                if (token != null)
-                    data = cache.retrieveBytes(token);
-                version = savedInstanceState.getInt("gameStateVersion", version);
-            } else {
-                String dataStr = settings.getString("gameState", null);
-                version = settings.getInt("gameStateVersion", version);
-                if (dataStr != null)
-                    data = strToByteArr(dataStr);
-            }
-            if (data != null)
-                ctrl.fromByteArray(data, version);
-        }
+        // Do not charge the human player for rebuilding a hidden Activity.
         ctrl.setGuiPaused(true);
-        ctrl.setGuiPaused(false);
+        gameState.restore(savedInstanceState, ctrl);
         ctrl.startGame();
         if (isChessUciImport) {
             handleChessUciImport(getIntent().getData());
@@ -796,15 +778,10 @@ public class DroidFish extends AppCompatActivity
                 }
                 if ((filename == null) &&
                     ("content".equals(scheme) || "file".equals(scheme))) {
-                    ContentResolver resolver = getContentResolver();
                     String sep = File.separator;
                     String fn = FileUtil.storageRoot() + sep +
                                 pgnDir + sep + ".sharedfile.pgn";
-                    try (InputStream in = resolver.openInputStream(data)) {
-                        if (in == null)
-                            throw new IOException("No input stream");
-                        FileUtil.writeFile(in, fn);
-                    }
+                    StorageImport.copy(this, data, new File(fn), false);
                     PGNFile pgnFile = new PGNFile(fn);
                     long fileLen = FileUtil.getFileLength(fn);
                     boolean moreThanOneGame = false;
@@ -822,10 +799,8 @@ public class DroidFish extends AppCompatActivity
                     }
                 }
             }
-        } catch (IOException e) {
-            DroidFishApp.toast(R.string.failed_to_read_pgn_data, Toast.LENGTH_SHORT);
-        } catch (SecurityException|IllegalArgumentException e) {
-            DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
+        } catch (IOException | RuntimeException e) {
+            DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG);
         }
         return new Pair<>(pgnOrFen,filename);
     }
@@ -861,33 +836,6 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private byte[] strToByteArr(String str) {
-        if (str == null)
-            return null;
-        int nBytes = str.length() / 2;
-        byte[] ret = new byte[nBytes];
-        for (int i = 0; i < nBytes; i++) {
-            int c1 = str.charAt(i * 2) - 'A';
-            int c2 = str.charAt(i * 2 + 1) - 'A';
-            ret[i] = (byte)(c1 * 16 + c2);
-        }
-        return ret;
-    }
-
-    private String byteArrToString(byte[] data) {
-        if (data == null)
-            return null;
-        StringBuilder ret = new StringBuilder(32768);
-        for (int b : data) {
-            if (b < 0) b += 256;
-            char c1 = (char)('A' + (b / 16));
-            char c2 = (char)('A' + (b & 15));
-            ret.append(c1);
-            ret.append(c2);
-        }
-        return ret.toString();
-    }
-
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
@@ -897,6 +845,7 @@ public class DroidFish extends AppCompatActivity
     /** Re-initialize UI when layout should change because of rotation or handedness change. */
     private void reInitUI() {
         ChessBoardPlay oldCB = cb;
+        ChessBoardPlay.Focus focus = oldCB.saveFocus();
         String statusStr = status.getText().toString();
         initUI();
         readPrefs(true);
@@ -909,6 +858,7 @@ public class DroidFish extends AppCompatActivity
         cb.setBlindMode(oldCB.blindMode);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        cb.restoreFocus(focus);
         setStatusString(statusStr);
         moveList.setOnLinkClickListener(gameTextListener);
         moveListUpdated();
@@ -943,7 +893,6 @@ public class DroidFish extends AppCompatActivity
         overrideViewAttribs();
 
         // title lines need to be regenerated every time due to layout changes (rotations)
-        View firstTitleLine = findViewById(R.id.first_title_line);
         secondTitleLine = findViewById(R.id.second_title_line);
         whiteTitleText = findViewById(R.id.white_clock);
         whiteTitleText.setSelected(true);
@@ -969,30 +918,27 @@ public class DroidFish extends AppCompatActivity
         status.setFocusable(false);
         moveListScroll.setFocusable(false);
         moveList.setFocusable(false);
+        thinking.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         thinking.setFocusable(false);
 
         initDrawers();
 
-        class ClickListener implements OnClickListener, OnTouchListener {
-            private float touchX = -1;
-            @Override
-            public void onClick(View v) {
-                boolean left = touchX <= v.getWidth() / 2.0;
-                drawerLayout.openDrawer(left ? Gravity.LEFT : Gravity.RIGHT);
-                touchX = -1;
-            }
-
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                touchX = event.getX();
-                return false;
-            }
-        }
-        ClickListener listener = new ClickListener();
-        firstTitleLine.setOnClickListener(listener);
-        firstTitleLine.setOnTouchListener(listener);
-        secondTitleLine.setOnClickListener(listener);
-        secondTitleLine.setOnTouchListener(listener);
+        BoardMenus menus = new BoardMenus(drawerLayout);
+        menus.bind(whiteTitleText, Gravity.LEFT, R.string.board_main_menu, R.string.white);
+        menus.bind(blackTitleText, Gravity.RIGHT, R.string.board_game_menu, R.string.black);
+        // Keep the optional material strip as a touch shortcut. The named
+        // clock buttons above are the two keyboard and TalkBack targets.
+        whiteFigText.setFocusable(false);
+        blackFigText.setFocusable(false);
+        secondTitleLine.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                v.setTag(R.id.second_title_line, event.getX() <= v.getWidth() / 2f);
+            return false;
+        });
+        secondTitleLine.setOnClickListener(v -> drawerLayout.openDrawer(
+                Boolean.FALSE.equals(v.getTag(R.id.second_title_line)) ? Gravity.RIGHT : Gravity.LEFT));
+        secondTitleLine.setFocusable(false);
+        secondTitleLine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         cb = findViewById(R.id.chessboard);
         cb.setFocusable(true);
@@ -1015,27 +961,25 @@ public class DroidFish extends AppCompatActivity
             return true;
         });
 
-        buttons = findViewById(R.id.buttons);
-        custom1Button = findViewById(R.id.custom1Button);
-        custom1ButtonActions.setImageButton(custom1Button, this);
-        custom2Button = findViewById(R.id.custom2Button);
-        custom2ButtonActions.setImageButton(custom2Button, this);
-        custom3Button = findViewById(R.id.custom3Button);
-        custom3ButtonActions.setImageButton(custom3Button, this);
+        custom1ButtonActions.setImageButton(findViewById(R.id.custom1Button), this);
+        custom2ButtonActions.setImageButton(findViewById(R.id.custom2Button), this);
+        custom3ButtonActions.setImageButton(findViewById(R.id.custom3Button), this);
 
-        flipButton = findViewById(R.id.flipButton);
+        findViewById(R.id.quickPlayButton).setOnClickListener(v -> showQuickPlayDialog());
+        View flipButton = findViewById(R.id.flipButton);
         flipButton.setOnClickListener(v -> {
             boardFlipped = !cb.flipped;
             setBooleanPref("boardFlipped", boardFlipped);
             cb.setFlipped(boardFlipped);
         });
         modeButton = findViewById(R.id.modeButton);
+        modeButton.setVisibility(View.VISIBLE);
         modeButton.setOnClickListener(v -> showDialog(GAME_MODE_DIALOG));
         modeButton.setOnLongClickListener(v -> {
             drawerLayout.openDrawer(Gravity.LEFT);
             return true;
         });
-        undoButton = findViewById(R.id.undoButton);
+        View undoButton = findViewById(R.id.undoButton);
         undoButton.setOnClickListener(v -> {
             setAutoMode(AutoMode.OFF);
             ctrl.undoMove();
@@ -1044,7 +988,7 @@ public class DroidFish extends AppCompatActivity
             reShowDialog(GO_BACK_MENU_DIALOG);
             return true;
         });
-        redoButton = findViewById(R.id.redoButton);
+        View redoButton = findViewById(R.id.redoButton);
         redoButton.setOnClickListener(v -> {
             setAutoMode(AutoMode.OFF);
             ctrl.redoMove();
@@ -1055,31 +999,26 @@ public class DroidFish extends AppCompatActivity
         });
     }
 
-    private static final int serializeVersion = 4;
-
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        documents.saveState(outState);
         if (ctrl != null) {
             byte[] data = ctrl.toByteArray();
-            byte[] token = data == null ? null : cache.storeBytes(data);
-            outState.putByteArray("gameStateT", token);
-            outState.putInt("gameStateVersion", serializeVersion);
-            // Also save in ViewModel for process death recovery
-            if (gameViewModel != null)
-                gameViewModel.setSavedGameState(data, serializeVersion);
+            if (data != null) {
+                gameState.saveInstance(outState, data);
+                gameViewModel.setSavedGameState(data, Game.STATE_VERSION);
+            }
         }
     }
 
     @Override
     protected void onResume() {
         if (ctrl != null) {
-            // The explorer can change the gameplay source without opening Settings.
-            String selectedBook = BookOptions.normalizeFilename(settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
-            if (!selectedBook.equals(bookOptions.filename)) {
-                bookOptions.filename = selectedBook;
-                setBookOptions();
-            }
+            // The explorer can replace a book without changing its saved name.
+            bookOptions.filename = BookOptions.normalizeFilename(
+                    settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
+            setBookOptions();
             ctrl.setGuiPaused(false);
         }
         cpuUsageWarning.onVisible();
@@ -1100,12 +1039,7 @@ public class DroidFish extends AppCompatActivity
         if (ctrl != null) {
             setAutoMode(AutoMode.OFF);
             ctrl.setGuiPaused(true);
-            byte[] data = ctrl.toByteArray();
-            Editor editor = settings.edit();
-            String dataStr = byteArrToString(data);
-            editor.putString("gameState", dataStr);
-            editor.putInt("gameStateVersion", serializeVersion);
-            editor.apply();
+            gameState.persist(ctrl.toByteArray());
         }
         cpuUsageWarning.onHidden();
         super.onPause();
@@ -1114,6 +1048,7 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onDestroy() {
         thermalMonitor.stop();
+        handlerTimer.removeCallbacks(r);
         setAutoMode(AutoMode.OFF);
         if (ctrl != null)
             ctrl.shutdownEngine();
@@ -1181,7 +1116,7 @@ public class DroidFish extends AppCompatActivity
 
         DroidFishApp.setLanguage(this, restartIfLangChange);
         int fontSize = getIntSetting("fontSize", 12);
-        int statusFontSize = fontSize;
+        int statusFontSize = Math.max(14, fontSize);
         Configuration config = getResources().getConfiguration();
         if (config.orientation == Configuration.ORIENTATION_PORTRAIT)
             statusFontSize = Math.min(statusFontSize, 16);
@@ -1287,6 +1222,8 @@ public class DroidFish extends AppCompatActivity
 
     private void overrideViewAttribs() {
         Util.overrideViewAttribs(findViewById(R.id.main));
+        PlayToolbar toolbar = findViewById(R.id.buttons);
+        toolbar.updateColors();
     }
 
     /**
@@ -1317,61 +1254,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     private void updateButtons() {
-        boolean largeButtons = settings.getBoolean("largeButtons", false);
-        Resources r = getResources();
-        int bWidth  = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 36, r.getDisplayMetrics()));
-        int bHeight = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 32, r.getDisplayMetrics()));
-        if (largeButtons) {
-            if (custom1ButtonActions.isEnabled() &&
-                custom2ButtonActions.isEnabled() &&
-                custom3ButtonActions.isEnabled()) {
-                Configuration config = getResources().getConfiguration();
-                if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                    bWidth  = bWidth  * 6 / 5;
-                    bHeight = bHeight * 6 / 5;
-                } else {
-                    bWidth  = bWidth  * 5 / 4;
-                    bHeight = bHeight * 5 / 4;
-                }
-            } else {
-                bWidth  = bWidth  * 3 / 2;
-                bHeight = bHeight * 3 / 2;
-            }
-        }
-        SVG svg = null;
-        try {
-            svg = SVG.getFromResource(getResources(), R.raw.touch);
-        } catch (SVGParseException ignore) {
-        }
-        setButtonData(custom1Button, bWidth, bHeight, custom1ButtonActions.getIcon(), svg);
-        setButtonData(custom2Button, bWidth, bHeight, custom2ButtonActions.getIcon(), svg);
-        setButtonData(custom3Button, bWidth, bHeight, custom3ButtonActions.getIcon(), svg);
-        setButtonData(flipButton, bWidth, bHeight, R.raw.flip, svg);
-        setButtonData(modeButton, bWidth, bHeight, R.raw.mode, svg);
-        setButtonData(undoButton, bWidth, bHeight, R.raw.left, svg);
-        setButtonData(redoButton, bWidth, bHeight, R.raw.right, svg);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void setButtonData(ImageButton button, int bWidth, int bHeight,
-                                     int svgResId, SVG touched) {
-        SVG svg = null;
-        try {
-            svg = SVG.getFromResource(getResources(), svgResId);
-        } catch (SVGParseException ignore) {
-        }
-        button.setBackgroundDrawable(new SVGPictureDrawable(svg));
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, new SVGPictureDrawable(touched));
-        button.setImageDrawable(sld);
-
-        LayoutParams lp = button.getLayoutParams();
-        lp.height = bHeight;
-        lp.width = bWidth;
-        button.setLayoutParams(lp);
-        button.setPadding(0,0,0,0);
-        button.setScaleType(ScaleType.FIT_XY);
+        PlayToolbar toolbar = findViewById(R.id.buttons);
+        toolbar.setLargeButtons(settings.getBoolean("largeButtons", false));
     }
 
     @SuppressLint("Wakelock")
@@ -1421,6 +1305,11 @@ public class DroidFish extends AppCompatActivity
             if (elo != Integer.MAX_VALUE)
                 eName = String.format(Locale.US, "%s: %d", eName, elo);
         engineTitleText.setText(eName);
+        boolean engineActive = gameMode.analysisMode() || !gameMode.playerWhite() || !gameMode.playerBlack();
+        engineTitleText.setVisibility(engineActive ? View.VISIBLE : View.GONE);
+        String mode = getString(NewGameDialog.modeLabel(gameMode.getModeNr()));
+        modeButton.setText(mode + " ▾");
+        modeButton.setContentDescription(mode + ", " + getString(R.string.select_game_mode));
     }
 
     /** Update center field in second header line. */
@@ -1456,13 +1345,23 @@ public class DroidFish extends AppCompatActivity
 
     private void setBookOptions() {
         BookOptions options = new BookOptions(bookOptions);
-        options.filename = BookOptions.normalizeFilename(options.filename);
-        if (!options.filename.endsWith(":")) {
-            String sep = File.separator;
-            if (!options.filename.startsWith(sep)) {
-                File extDir = FileUtil.storageRoot();
-                options.filename = extDir.getAbsolutePath() + sep + bookDir + sep + options.filename;
-            }
+        options.filename = UserBookFiles.resolve(options.filename);
+        options.fileVersion = UserBookFiles.version(this, options.filename);
+        // Build the link once on a source change or resume, never on each engine update.
+        String warning = new BookChooser(this).warning();
+        if (warning.isEmpty()) {
+            bookWarning = "";
+        } else {
+            SpannableStringBuilder text = new SpannableStringBuilder(warning).append(" ");
+            int link = text.length();
+            text.append(getString(R.string.option_select_book)).append(" ›");
+            text.setSpan(new android.text.style.ClickableSpan() {
+                @Override public void onClick(View widget) { reShowDialog(SELECT_BOOK_DIALOG); }
+                @Override public void updateDrawState(android.text.TextPaint paint) {
+                    paint.setUnderlineText(true);
+                }
+            }, link, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            bookWarning = text;
         }
         ctrl.setBookOptions(options);
     }
@@ -1592,9 +1491,22 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        drawerLayout.openDrawer(Gravity.LEFT);
-        return false;
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
+    }
+
+    private void openExplorer() {
+        Intent intent = new Intent(this, OpeningExplorerActivity.class);
+        intent.putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE, ctrl.getExplorerLine());
+        // Keep online lookups opt-in, including when an online book is enabled for play.
+        if ("imported:".equals(bookOptions.filename) &&
+                org.petero.droidfish.book.LocalBookDatabase.importedFile(this).isFile())
+            intent.putExtra("explorerSource", "imported");
+        intent.putExtra("playerName", bookOptions.lichessPlayerName);
+        intent.putExtra("playerColor", bookOptions.lichessPlayerColor);
+        intent.putExtra("lichessApiToken", bookOptions.lichessApiToken);
+        intent.putExtra("flipped", boardFlipped);
+        startActivity(intent);
     }
 
     /** React to a selection in the left/right drawers. */
@@ -1608,7 +1520,7 @@ public class DroidFish extends AppCompatActivity
 
         switch (id) {
         case NEW_GAME:
-            showDialog(NEW_GAME_DIALOG);
+            reShowDialog(NEW_GAME_DIALOG);
             break;
         case SET_STRENGTH:
             reShowDialog(SET_STRENGTH_DIALOG);
@@ -1646,16 +1558,9 @@ public class DroidFish extends AppCompatActivity
         case REPERTOIRE_TRAINING:
             startActivity(new Intent(DroidFish.this, RepertoireTrainerActivity.class));
             break;
-        case OPENING_EXPLORER: {
-            Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
-            i.putExtra("lichessDb", bookOptions.lichessExplorerDb);
-            i.putExtra("playerName", bookOptions.lichessPlayerName);
-            i.putExtra("playerColor", bookOptions.lichessPlayerColor);
-            i.putExtra("lichessApiToken", bookOptions.lichessApiToken);
-            i.putExtra("flipped", boardFlipped);
-            startActivity(i);
+        case OPENING_EXPLORER:
+            openExplorer();
             break;
-        }
         case MANAGE_ENGINES:
             reShowDialog(MANAGE_ENGINES_DIALOG);
             break;
@@ -1672,7 +1577,7 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_SETTINGS    =  1;
     static private final int RESULT_LOAD_PGN    =  2;
     static private final int RESULT_LOAD_FEN    =  3;
-    static private final int RESULT_SAVE_PGN    =  4;
+    static final int RESULT_SAVE_PGN = 4;
     static private final int RESULT_SELECT_SCID =  5;
     static private final int RESULT_OI_PGN_SAVE =  6;
     static private final int RESULT_OI_PGN_LOAD =  7;
@@ -1681,8 +1586,6 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_EDITOPTIONS = 10;
     static private final int RESULT_SCAN_QR     = 11;
     static private final int RESULT_NETWORK_CONFIG = 12;
-    static private final int RESULT_IMPORT_FILES = 13;
-    static private final int RESULT_EXPORT_PGN = 14;
     private static final int PERMISSION_REQUEST_CAMERA = 101;
     private static final int PERMISSION_REQUEST_NOTIFICATIONS = 102;
 
@@ -1712,12 +1615,17 @@ public class DroidFish extends AppCompatActivity
         case RESULT_LOAD_PGN:
             if (resultCode == RESULT_OK) {
                 try {
-                    String pgnToken = data.getAction();
-                    String pgn = cache.retrieveString(pgnToken);
+                    String pgnToken = data == null ? null : data.getAction();
+                    String pgn = pgnToken == null ? null : cache.retrieveString(pgnToken);
+                    if (pgn == null || pgn.isEmpty()) {
+                        DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG);
+                        break;
+                    }
                     int modeNr = ctrl.getGameMode().getModeNr();
                     if ((modeNr != GameMode.ANALYSIS) && (modeNr != GameMode.EDIT_GAME))
                         newGameMode(GameMode.EDIT_GAME);
                     ctrl.setFENOrPGN(pgn, false);
+                    rememberPgnFile(data);
                     setBoardFlip(true);
                 } catch (ChessParseError e) {
                     DroidFishApp.toast(getParseErrString(e), Toast.LENGTH_SHORT);
@@ -1725,9 +1633,12 @@ public class DroidFish extends AppCompatActivity
             }
             break;
         case RESULT_SAVE_PGN:
-            if (resultCode == RESULT_OK) {
-                long hash = data.getLongExtra("org.petero.droidfish.treeHash", -1);
-                ctrl.setLastSaveHash(hash);
+            if (resultCode == RESULT_OK && data != null && data.hasExtra("org.petero.droidfish.treeHash")) {
+                ctrl.setLastSaveHash(data.getLongExtra("org.petero.droidfish.treeHash", -1));
+                rememberPgnFile(data);
+                DroidFishApp.toast(R.string.game_saved, Toast.LENGTH_SHORT);
+            } else if (resultCode == EditPGN.SAVE_FAILED) {
+                showPgnSaveError();
             }
             break;
         case RESULT_SELECT_SCID:
@@ -1746,19 +1657,21 @@ public class DroidFish extends AppCompatActivity
             }
             break;
         case RESULT_OI_PGN_LOAD:
-            if (resultCode == RESULT_OK) {
-                String pathName = FileUtil.getFilePathFromUri(data.getData());
-                if (pathName != null)
-                    loadPGNFromFile(pathName);
-            }
-            break;
         case RESULT_OI_PGN_SAVE:
             if (resultCode == RESULT_OK) {
-                String pathName = FileUtil.getFilePathFromUri(data.getData());
-                if (pathName != null) {
-                    if ((pathName.length() > 0) && !pathName.contains("."))
-                        pathName += ".pgn";
-                    savePGNToFile(pathName);
+                Uri uri = data == null ? null : data.getData();
+                boolean load = requestCode == RESULT_OI_PGN_LOAD;
+                if (uri == null || "content".equals(uri.getScheme())) {
+                    documents.result(load ? PgnDocuments.IMPORT : PgnDocuments.EXPORT_GAME,
+                            resultCode, data);
+                    break;
+                }
+                String pathName = FileUtil.getFilePathFromUri(uri);
+                if (pathName != null && !pathName.isEmpty()) {
+                    if (load)
+                        loadPGNFromFile(pathName);
+                    else
+                        savePGNToFile(pathName.contains(".") ? pathName : pathName + ".pgn");
                 }
             }
             break;
@@ -1796,20 +1709,10 @@ public class DroidFish extends AppCompatActivity
         case RESULT_SCAN_QR:
             // QR scanning is now handled inside NetworkEngineConfig Activity
             break;
-        case RESULT_IMPORT_FILES:
-            if (resultCode == RESULT_OK && data != null)
-                importFiles(data);
-            break;
-        case RESULT_EXPORT_PGN:
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                try {
-                    StorageImport.writeText(this, data.getData(), ctrl.getPGN());
-                    DroidFishApp.toast(R.string.game_exported, Toast.LENGTH_SHORT);
-                } catch (IOException e) {
-                    DroidFishApp.toast(getString(R.string.export_failed) + ": " + e.getMessage(),
-                                       Toast.LENGTH_LONG);
-                }
-            }
+        case PgnDocuments.IMPORT:
+        case PgnDocuments.EXPORT_GAME:
+        case PgnDocuments.EXPORT_FILE:
+            documents.result(requestCode, resultCode, data);
             break;
         case RESULT_NETWORK_CONFIG:
             if (resultCode == NetworkEngineConfig.RESULT_DELETED) {
@@ -2047,7 +1950,8 @@ public class DroidFish extends AppCompatActivity
     private String thinkingStr1 = "";
     private String thinkingStr2 = "";
     private String bookInfoStr = "";
-    private String explorerInfoStr = "";
+    private ExplorerResult explorerResult;
+    private CharSequence explorerSummary;
     private String ecoInfoStr = "";
     private int distToEcoTree = 0;
     private String variantStr = "";
@@ -2061,7 +1965,11 @@ public class DroidFish extends AppCompatActivity
         thinkingStr1 = ti.pvStr;
         thinkingStr2 = ti.statStr;
         bookInfoStr = ti.bookInfo;
-        explorerInfoStr = ti.explorerInfo != null ? ti.explorerInfo : "";
+        // The same cached observations arrive with each PV update.
+        if (explorerResult != ti.explorerInfo) {
+            explorerResult = ti.explorerInfo;
+            explorerSummary = ExplorerSummary.build(this, explorerResult, this::openExplorer);
+        }
         ecoInfoStr = ti.eco;
         distToEcoTree = ti.distToEcoTree;
         pvMoves = ti.pvMoves;
@@ -2232,19 +2140,25 @@ public class DroidFish extends AppCompatActivity
             thinking.setText(sb.toString(), TextView.BufferType.SPANNABLE);
         }
         int maxDistToEcoTree = 10;
+        boolean showBook = mShowBookHints && ctrl.humansTurn();
+        boolean showExplorer = showBook && explorerSummary != null;
         if ((mEcoHints == ECO_HINTS_ALWAYS ||
             (mEcoHints == ECO_HINTS_AUTO && distToEcoTree <= maxDistToEcoTree)) &&
-            !ecoInfoStr.isEmpty()) {
+            !ecoInfoStr.isEmpty() && !(showExplorer && ecoInfoStr.equals(explorerResult.opening))) {
             String s = thinkingEmpty ? "" : "<br>";
             s += ecoInfoStr;
             thinking.append(styledText(s));
             thinkingEmpty = false;
         }
-        if (mShowBookHints && ctrl.humansTurn()) {
-            if (!explorerInfoStr.isEmpty()) {
-                String s = thinkingEmpty ? "" : "<br>";
-                s += explorerInfoStr;
-                thinking.append(styledText(s));
+        if (showBook) {
+            if (bookWarning.length() > 0) {
+                if (!thinkingEmpty) thinking.append("\n");
+                thinking.append(bookWarning);
+                thinkingEmpty = false;
+            }
+            if (showExplorer) {
+                if (!thinkingEmpty) thinking.append("\n");
+                thinking.append(explorerSummary);
                 thinkingEmpty = false;
             } else if (!bookInfoStr.isEmpty()) {
                 String s = thinkingEmpty ? "" : "<br>";
@@ -2366,13 +2280,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog newGameDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(R.string.option_new_game);
-        builder.setMessage(R.string.start_new_game);
-        builder.setNeutralButton(R.string.yes, (dialog, which) -> startNewGame(2));
-        builder.setNegativeButton(R.string.white, (dialog, which) -> startNewGame(0));
-        builder.setPositiveButton(R.string.black, (dialog, which) -> startNewGame(1));
-        return builder.create();
+        return NewGameDialog.create(this, gameMode, timeToString(timeControl),
+                                    movesPerSession, timeIncrement, this::startNewGame);
     }
 
     private Dialog setStrengthDialog() {
@@ -2475,14 +2384,11 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private void startNewGame(int type) {
-        if (type != 2) {
-            int gameModeType = (type == 0) ? GameMode.PLAYER_WHITE : GameMode.PLAYER_BLACK;
-            Editor editor = settings.edit();
-            String gameModeStr = String.format(Locale.US, "%d", gameModeType);
-            editor.putString("gameMode", gameModeStr);
-            editor.apply();
+    private void startNewGame(int gameModeType) {
+        if (gameModeType != gameMode.getModeNr()) {
+            settings.edit().putString("gameMode", Integer.toString(gameModeType)).apply();
             gameMode = new GameMode(gameModeType);
+            maybeAutoModeOff(gameMode);
         }
         TimeControlData tcData = new TimeControlData();
         tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
@@ -2549,9 +2455,9 @@ public class DroidFish extends AppCompatActivity
                             String sep = File.separator;
                             String fn = FileUtil.storageRoot() + sep +
                                         pgnDir + sep + ".sharedfile.pgn";
-                            try (FileOutputStream writer = new FileOutputStream(fn)) {
-                                writer.write(fenPgnData.getBytes());
-                                writer.close();
+                            try {
+                                FileReplacement.write(new File(fn), out ->
+                                        out.write(fenPgnData.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                                 loadPGNFromFile(fn);
                             } catch (IOException ex) {
                                 ctrl.setFENOrPGN(fenPgnData, true);
@@ -2689,36 +2595,6 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private void startActivityForResultSafe(Intent i, int code) {
-        try {
-            startActivityForResult(i, code);
-        } catch (ActivityNotFoundException e) {
-            DroidFishApp.toast(R.string.no_file_picker, Toast.LENGTH_LONG);
-        }
-    }
-
-    /** Copy picked files into the DroidFish folders, off the UI thread. */
-    private void importFiles(Intent data) {
-        final List<Uri> uris = new ArrayList<>();
-        if (data.getClipData() != null) {
-            for (int i = 0; i < data.getClipData().getItemCount(); i++)
-                uris.add(data.getClipData().getItemAt(i).getUri());
-        } else if (data.getData() != null) {
-            uris.add(data.getData());
-        }
-        final Context app = getApplicationContext();
-        new Thread(() -> {
-            StorageImport.Result r = StorageImport.importAll(app, uris);
-            String msg = getString(R.string.files_imported, r.imported);
-            if (r.skipped > 0)
-                msg += "\n" + getString(R.string.files_skipped, r.skipped);
-            if (r.failed > 0)
-                msg += "\n" + getString(R.string.export_failed) + ": " + r.lastError;
-            final String text = msg;
-            runOnUiThread(() -> DroidFishApp.toast(text, Toast.LENGTH_LONG));
-        }, "StorageImport").start();
-    }
-
     /** Ask for all-files access so the shared /sdcard/DroidFish folder is used. */
     @SuppressLint("InlinedApi")
     private void requestAllFilesAccess() {
@@ -2743,6 +2619,7 @@ public class DroidFish extends AppCompatActivity
         final int IMPORT_FILES      = 6;
         final int EXPORT_GAME       = 7;
         final int SHARED_FOLDER     = 8;
+        final int EXPORT_FILE       = 9;
 
         setAutoMode(AutoMode.OFF);
         List<String> lst = new ArrayList<>();
@@ -2761,6 +2638,7 @@ public class DroidFish extends AppCompatActivity
         lst.add(getString(R.string.save_game));     actions.add(SAVE_GAME);
         lst.add(getString(R.string.import_files));  actions.add(IMPORT_FILES);
         lst.add(getString(R.string.export_game));   actions.add(EXPORT_GAME);
+        lst.add(getString(R.string.pgn_export_file)); actions.add(EXPORT_FILE);
         if (!FileUtil.sharedStorageAvailable() && FileUtil.allFilesAccessDeclared(this)) {
             lst.add(getString(R.string.use_shared_folder)); actions.add(SHARED_FOLDER);
         }
@@ -2789,22 +2667,16 @@ public class DroidFish extends AppCompatActivity
             case LOAD_DELETED_GAME:
                 loadPGNFromFile(getAutoSaveFile(), false);
                 break;
-            case IMPORT_FILES: {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResultSafe(i, RESULT_IMPORT_FILES);
+            case IMPORT_FILES:
+                documents.pickImports();
                 break;
-            }
-            case EXPORT_GAME: {
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/x-chess-pgn");
-                i.putExtra(Intent.EXTRA_TITLE, "game.pgn");
-                startActivityForResultSafe(i, RESULT_EXPORT_PGN);
+            case EXPORT_GAME:
+                documents.chooseExport(null);
                 break;
-            }
+            case EXPORT_FILE:
+                selectFileDialog(pgnDir, R.string.pgn_export_file, R.string.no_pgn_files,
+                        "currentPGNFile", documents::chooseExport).show();
+                break;
             case SHARED_FOLDER:
                 requestAllFilesAccess();
                 break;
@@ -2856,76 +2728,11 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog selectBookDialog() {
-        String[] fileNames = FileUtil.findFilesInDirectory(bookDir, filename -> {
-            int dotIdx = filename.lastIndexOf(".");
-            if (dotIdx < 0)
-                return false;
-            String ext = filename.substring(dotIdx+1);
-            return ("ctg".equals(ext) || "bin".equals(ext) || "abk".equals(ext));
-        });
-        final ArrayList<String> labels = new ArrayList<>();
-        final ArrayList<String> choices = new ArrayList<>();
-        labels.add(getString(R.string.explorer_local_book));
-        choices.add(BookOptions.DEFAULT_FILENAME);
-        if (org.petero.droidfish.book.LocalBookDatabase.importedFile(this).isFile()) {
-            labels.add(getString(R.string.explorer_imported_book));
-            choices.add("imported:");
-        }
-        for (String name : fileNames) {
-            labels.add(name);
-            choices.add(name);
-        }
-        // Books imported through the file picker live in app-private storage.
-        for (File f : org.petero.droidfish.book.UserBookFiles.list(this)) {
-            labels.add(f.getName());
-            choices.add(f.getAbsolutePath());
-        }
-        labels.add(getString(R.string.eco_book));
-        choices.add("eco:");
-        labels.add(getString(R.string.no_book));
-        choices.add("nobook:");
-        if (bookOptions.lichessExplorerEnabled && !bookOptions.lichessApiToken.isEmpty()) {
-            labels.add(getString(R.string.explorer_online_book));
-            choices.add("lichess:");
-        }
-        final String importChoice = "import-book-file:";
-        labels.add(getString(R.string.import_book_file));
-        choices.add(importChoice);
-
-        int defaultItem = 0;
-        String oldName = BookOptions.normalizeFilename(bookOptions.filename);
-        File extDir = FileUtil.storageRoot();
-        String sep = File.separator;
-        String defDir = extDir.getAbsolutePath() + sep + bookDir + sep;
-        if (oldName.startsWith(defDir))
-            oldName = oldName.substring(defDir.length());
-        for (int i = 0; i < choices.size(); i++) {
-            if (oldName.equals(choices.get(i))) {
-                defaultItem = i;
-                break;
-            }
-        }
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(R.string.select_opening_book_file);
-        builder.setSingleChoiceItems(labels.toArray(new String[0]), defaultItem, (dialog, item) -> {
-            Editor editor = settings.edit();
-            final String bookFile = choices.get(item);
-            if (importChoice.equals(bookFile)) {
-                dialog.dismiss();
-                Intent i = new Intent(DroidFish.this, OpeningExplorerActivity.class);
-                i.putExtra(OpeningExplorerActivity.EXTRA_START_IMPORT, true);
-                i.putExtra("flipped", boardFlipped);
-                startActivity(i);
-                return;
-            }
-            editor.putString("bookFile", bookFile);
-            editor.apply();
-            bookOptions.filename = bookFile;
+        return new BookChooser(this).create(boardFlipped, () -> {
+            bookOptions.filename = BookOptions.normalizeFilename(
+                    settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
             setBookOptions();
-            dialog.dismiss();
         });
-        return builder.create();
     }
 
     private Dialog selectEngineDialog(final boolean abortOnCancel) {
@@ -3009,6 +2816,11 @@ public class DroidFish extends AppCompatActivity
         void load(String pathName);
     }
 
+    private static boolean isPgnEntry(String path) {
+        String name = new File(path).getName();
+        return !name.endsWith(".tmp_delete") && !name.endsWith(".part");
+    }
+
     private Dialog selectPgnFileDialog() {
         return selectFileDialog(pgnDir, R.string.select_pgn_file, R.string.no_pgn_files,
                                 "currentPGNFile", this::loadPGNFromFile);
@@ -3022,7 +2834,8 @@ public class DroidFish extends AppCompatActivity
     private Dialog selectFileDialog(final String defaultDir, int selectFileMsg, int noFilesMsg,
                                           String settingsName, final Loader loader) {
         setAutoMode(AutoMode.OFF);
-        final String[] fileNames = FileUtil.findFilesInDirectory(defaultDir, null);
+        final String[] fileNames = FileUtil.findFilesInDirectory(defaultDir,
+                defaultDir.equals(pgnDir) ? DroidFish::isPgnEntry : null);
         final int numFiles = fileNames.length;
         if (numFiles == 0) {
             AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -3052,7 +2865,7 @@ public class DroidFish extends AppCompatActivity
 
     private Dialog selectPgnFileSaveDialog() {
         setAutoMode(AutoMode.OFF);
-        final String[] fileNames = FileUtil.findFilesInDirectory(pgnDir, null);
+        final String[] fileNames = FileUtil.findFilesInDirectory(pgnDir, DroidFish::isPgnEntry);
         final int numFiles = fileNames.length;
         int defaultItem = 0;
         String currentPGNFile = settings.getString("currentPGNFile", "");
@@ -3073,7 +2886,7 @@ public class DroidFish extends AppCompatActivity
             String pgnFile;
             if (item >= numFiles) {
                 dialog.dismiss();
-                showDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG);
+                reShowDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG);
             } else {
                 dialog.dismiss();
                 pgnFile = fileNames[item];
@@ -3092,26 +2905,42 @@ public class DroidFish extends AppCompatActivity
         builder.setView(content);
         builder.setTitle(R.string.select_pgn_file_save);
         final EditText fileNameView = content.findViewById(R.id.create_pgn_filename);
-        fileNameView.setText("");
-        final Runnable savePGN = () -> {
-            String pgnFile = fileNameView.getText().toString();
-            if ((pgnFile.length() > 0) && !pgnFile.contains("."))
-                pgnFile += ".pgn";
-            String sep = File.separator;
-            String pathName = FileUtil.storageRoot() + sep + pgnDir + sep + pgnFile;
-            savePGNToFile(pathName);
-        };
-        builder.setPositiveButton(android.R.string.ok, (dialog, which) -> savePGN.run());
-        builder.setNegativeButton(R.string.cancel, null);
-
-        final Dialog dialog = builder.create();
-        fileNameView.setOnKeyListener((v, keyCode, event) -> {
-            if ((event.getAction() == KeyEvent.ACTION_DOWN) && (keyCode == KeyEvent.KEYCODE_ENTER)) {
-                savePGN.run();
-                dialog.cancel();
-                return true;
+        final TextView help = content.findViewById(R.id.pgn_name_help);
+        fileNameView.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            public void afterTextChanged(Editable s) {
+                help.setText(R.string.pgn_extension_hint);
             }
-            return false;
+        });
+        builder.setPositiveButton(R.string.pgn_save, null);
+        builder.setNegativeButton(R.string.cancel, null);
+        final AlertDialog dialog = builder.create();
+        final Runnable savePGN = () -> {
+            String name = fileNameView.getText().toString().trim();
+            if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
+                    name.contains("\n")) {
+                help.setText(name.isEmpty() ? R.string.pgn_name_required : R.string.pgn_invalid_name);
+                fileNameView.requestFocus();
+                return;
+            }
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".pgn"))
+                name += ".pgn";
+            File file = new File(new File(FileUtil.storageRoot(), pgnDir), name);
+            if (file.exists()) {
+                help.setText(R.string.pgn_name_in_use);
+                fileNameView.requestFocus();
+                return;
+            }
+            dialog.dismiss();
+            savePGNToFile(file.getPath());
+        };
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> savePGN.run()));
+        fileNameView.setOnEditorActionListener((v, action, event) -> {
+            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN)
+                savePGN.run();
+            return true;
         });
         return dialog;
     }
@@ -4089,14 +3918,25 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    private void rememberPgnFile(Intent result) {
+        String path = result.getStringExtra("org.petero.droidfish.pathname");
+        if (path != null)
+            settings.edit().putString("currentPGNFile", path).putInt("currFT", FT_PGN).apply();
+    }
+
+    private void showPgnSaveError() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.failed_to_save_game)
+                .setMessage(R.string.pgn_save_recovery)
+                .setPositiveButton(R.string.pgn_save_copy,
+                        (dialog, which) -> reShowDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG))
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
     /** Save current game to a PGN file. */
     private void savePGNToFile(String pathName) {
         String pgn = ctrl.getPGN();
         String pgnToken = cache.storeString(pgn);
-        Editor editor = settings.edit();
-        editor.putString("currentPGNFile", pathName);
-        editor.putInt("currFT", FT_PGN);
-        editor.apply();
         Intent i = new Intent(DroidFish.this, EditPGNSave.class);
         i.setAction("org.petero.droidfish.saveFile");
         i.putExtra("org.petero.droidfish.pathname", pathName);
@@ -4120,14 +3960,14 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void autoSaveGameIfAllowed(String pgn) {
-        if (storageAvailable())
-            autoSaveGame(pgn);
+        if (storageAvailable() && !autoSaveGame(pgn))
+            DroidFishApp.toast(R.string.pgn_backup_failed, Toast.LENGTH_LONG);
     }
 
     /** Save a copy of the pgn data in the .autosave.pgn file. */
-    public static void autoSaveGame(String pgn) {
+    public static boolean autoSaveGame(String pgn) {
         PGNFile pgnFile = new PGNFile(getAutoSaveFile());
-        pgnFile.autoSave(pgn);
+        return pgnFile.autoSave(pgn);
     }
 
     /** Load a PGN game from a file. */
@@ -4137,12 +3977,6 @@ public class DroidFish extends AppCompatActivity
 
     /** Load a PGN game from a file. */
     private void loadPGNFromFile(String pathName, boolean updateCurrFile) {
-        if (updateCurrFile) {
-            Editor editor = settings.edit();
-            editor.putString("currentPGNFile", pathName);
-            editor.putInt("currFT", FT_PGN);
-            editor.apply();
-        }
         Intent i = new Intent(DroidFish.this, EditPGNLoad.class);
         i.setAction("org.petero.droidfish.loadFile");
         i.putExtra("org.petero.droidfish.pathname", pathName);
@@ -4196,6 +4030,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void reportEngineName(String engine) {
+        if (gameMode != null && gameMode.playerWhite() && gameMode.playerBlack() && !gameMode.analysisMode())
+            return;
         String msg = String.format(Locale.US, "%s: %s",
                                    getString(R.string.engine), engine);
         DroidFishApp.toast(msg, Toast.LENGTH_SHORT);
@@ -4216,6 +4052,10 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void movePlayed(Position pos, Move move, boolean computerMove) {
+        // The engine can finish while the app is in the background, after
+        // Android has already taken its snapshot of the previous turn.
+        if (computerMove && ctrl.isGuiPaused() && !isFinishing() && !isDestroyed())
+            gameState.persist(ctrl.toByteArray());
         cb.announceMove(pos, move);
         if (moveAnnounceType.startsWith("speech_")) {
             speech.say(pos, move, moveSoundEnabled && computerMove);

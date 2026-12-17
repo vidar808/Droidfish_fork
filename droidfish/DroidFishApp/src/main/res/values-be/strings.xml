@@ -235,6 +235,10 @@
     <string name="uci_protocol_error">Абмыла UCI пратакола</string>
     <string name="network_engine_config_error">Абмыла канфігурацыі сеткавага рухавічка</string>
     <string name="invalid_network_port">Недапушчальны сеткавы порт</string>
+    <string name="quick_play">Хуткая гульня</string>
+    <string name="start_game">Пачаць гульню</string>
+    <string name="play_as">Гуляць за</string>
+    <string name="engine_strength">Сіла рухавіка</string>
     <string name="start_new_game">Пачаць новую партыю?</string>
     <string name="piece_names">П К А Л Ф Кр</string>
     <string name="highlight_last_move_title">Падсвятляць апошні ход</string>
@@ -790,4 +794,30 @@
         <item>Па-нямецку</item>
         <item>Па-іспанску</item>
     </string-array>
+    <string name="option_opening_explorer">@string/opening_explorer_title</string>
+    <string name="opening_explorer_title">Дэбютная база</string>
+    <string name="explorer_start">Да пачатку</string>
+    <string name="explorer_db_local">Мясцовая</string>
+    <string name="explorer_db_imported">Імпарт</string>
+    <string name="explorer_info">Звесткі</string>
+    <string name="explorer_use_for_play">Уключыць</string>
+    <string name="explorer_book_active">Актыўная</string>
+    <string name="explorer_import">Імпарт</string>
+    <string name="explorer_db_masters">Майстры</string>
+    <string name="explorer_db_player">Гулец</string>
+    <string name="explorer_hdr_move">Ход</string>
+    <string name="explorer_hdr_games">Партыі</string>
+    <string name="explorer_draw">Нічыя</string>
+    <string name="explorer_total">Усяго</string>
+    <string name="explorer_curated_move">Варыянт</string>
+    <string name="explorer_share">%1$s партый</string>
+    <string name="explorer_line_hint">Варыянт без статыстыкі партый</string>
+    <string name="explorer_no_stats">Няма статыстыкі партый</string>
+    <string name="explorer_hdr_wdb">Белыя / Нічыя / Чорныя</string>
+    <plurals name="explorer_source_games">
+        <item quantity="one">%1$s партыя</item>
+        <item quantity="few">%1$s партыі</item>
+        <item quantity="many">%1$s партый</item>
+        <item quantity="other">%1$s партыі</item>
+    </plurals>
 </resources>

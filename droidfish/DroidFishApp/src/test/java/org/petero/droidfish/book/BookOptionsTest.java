@@ -20,6 +20,17 @@ public class BookOptionsTest {
             assertEquals(file, BookOptions.normalizeFilename(file));
     }
 
+    @Test public void samePathReplacementInvalidatesThePreviousSelection() {
+        BookOptions original = new BookOptions();
+        original.filename = "imported:";
+        original.fileVersion = "one";
+        BookOptions copy = new BookOptions(original);
+        assertEquals(original, copy);
+        copy.fileVersion = "two";
+        assertNotEquals(original, copy);
+        assertEquals("one", original.fileVersion);
+    }
+
     @Test public void copyingDoesNotOverwriteTheSelectedUserBook() {
         BookOptions original = new BookOptions();
         original.filename = "imported:";

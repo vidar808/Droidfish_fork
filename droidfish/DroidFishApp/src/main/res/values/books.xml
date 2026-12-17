@@ -1,0 +1,34 @@
+<resources>
+    <string name="book_cancel">@android:string/cancel</string>
+    <string name="book_for_play">Book for play</string>
+    <string name="book_formats">PGN, Pawncraft database, Polyglot or Arena</string>
+    <string name="book_custom_path">Other book path</string>
+    <string name="book_path_help">Choose a .bin, .abk or .ctg file by path. Relative paths start in DroidFish/book.</string>
+    <string name="book_path_error">Choose a readable .bin or .abk file, or a .ctg file with its .ctb and .cto files. Your selection is unchanged.</string>
+    <string name="book_optional_online">Online book (optional)</string>
+    <string name="book_installed_name">%1$s · Installed</string>
+    <string name="book_strict">No move? The engine thinks.</string>
+    <string name="book_fallback">The bundled book can fill gaps.</string>
+    <string name="book_missing_strict">%1$s is unavailable. The engine will think.</string>
+    <string name="book_missing_fallback">%1$s is unavailable. Using the bundled book.</string>
+    <string name="book_unavailable">%1$s is unavailable. Restore it or choose another book.</string>
+    <string name="book_replace">Replace</string>
+    <string name="book_install">Install</string>
+    <string name="book_replace_collection">Replace %1$s with %2$s?</string>
+    <string name="book_replace_active">This will replace the collection used for study and play.</string>
+    <string name="book_replace_study">This replaces the study collection. Your book for play stays the same.</string>
+    <string name="book_install_file">Install %1$s?</string>
+    <string name="book_replace_file">Replace %1$s?</string>
+    <string name="book_install_effect">The app will save a copy on this device and use it for play.</string>
+    <string name="book_replace_effect">The installed copy will be replaced and the new book will be used for play.</string>
+    <string name="book_retry">Try again</string>
+    <string name="book_issue">Couldn’t import %1$s</string>
+    <string name="book_keep">Your books and selection are unchanged.</string>
+    <string name="book_read_error">Choose a readable PGN with moves from the starting position, or a Pawncraft .db file.</string>
+    <string name="book_binary_error">Choose a complete Polyglot .bin or Arena .abk book up to 512 MB.</string>
+    <string name="book_pick_error">No file picker is available. Enable a document provider and try again.</string>
+    <string name="book_study_ready">Imported %1$s for study. Use it for play too?</string>
+    <string name="book_keep_selection">Study only</string>
+    <string name="book_imported_active">%1$s is now active for play.</string>
+    <string name="book_strict_description">When selected for play, this book is the only source of moves. The engine thinks when there is no match.</string>
+</resources>

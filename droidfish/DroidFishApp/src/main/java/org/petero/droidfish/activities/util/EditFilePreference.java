@@ -128,7 +128,7 @@ public class EditFilePreference extends EditTextPreference {
                 prefs.runActivity(i, (resultCode, data) -> {
                     if (resultCode == Activity.RESULT_OK) {
                         String pathName = FileUtil.getFilePathFromUri(data.getData());
-                        if (pathName != null)
+                        if (pathName != null && callChangeListener(pathName))
                             setText(pathName);
                     }
                 });

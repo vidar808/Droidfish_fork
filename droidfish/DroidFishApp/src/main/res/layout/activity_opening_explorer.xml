@@ -1,233 +1,186 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<org.petero.droidfish.activities.util.ExplorerLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="#FF161512">
 
-    <!-- Chess board -->
     <org.petero.droidfish.activities.util.ChessBoardExplorer
         android:id="@+id/explorerBoard"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
 
-    <!-- Back / Forward buttons -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="32dp"
-        android:orientation="horizontal"
-        android:gravity="center"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
         android:background="#FF1E1C19">
 
-        <Button
-            android:id="@+id/btnBack"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="\u25C0"
-            android:textSize="14sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-
-        <Button
-            android:id="@+id/btnForward"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="\u25B6"
-            android:textSize="14sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-    </LinearLayout>
-
-    <!-- Local sources first; online sources are explicitly selected. -->
-    <LinearLayout
-        android:id="@+id/dbTabs"
-        android:layout_width="match_parent"
-        android:layout_height="32dp"
-        android:orientation="horizontal"
-        android:background="#FF2B2926"
-        android:gravity="center_vertical">
-
-        <TextView
-            android:id="@+id/tabLocal"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/explorer_db_local"
-            android:textSize="13sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-
-        <TextView
-            android:id="@+id/tabImported"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/explorer_db_imported"
-            android:textSize="13sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-
-        <TextView
-            android:id="@+id/tabMasters"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/explorer_db_masters"
-            android:textSize="13sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-
-        <TextView
-            android:id="@+id/tabLichess"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/explorer_db_lichess"
-            android:textSize="13sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-
-        <TextView
-            android:id="@+id/tabPlayer"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/explorer_db_player"
-            android:textSize="13sp"
-            android:textColor="#FFBAB6AD"
-            android:background="?android:attr/selectableItemBackground" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingLeft="7dp"
-        android:paddingRight="7dp"
-        android:background="#FF1E1C19">
-
-        <TextView
-            android:id="@+id/explorerSource"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/explorer_local_description"
-            android:textSize="11sp"
-            android:textColor="#FFBAB6AD"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp" />
+            android:gravity="center_vertical">
 
-        <Button
-            android:id="@+id/btnUseBook"
-            android:layout_width="wrap_content"
+            <Button
+                android:id="@+id/btnBack"
+                style="@style/ExplorerAction"
+                android:contentDescription="@string/go_back"
+                android:text="\u25C0" />
+
+            <LinearLayout
+                android:id="@+id/explorerLine"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/openingName"
+                    android:includeFontPadding="false"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFE8E6E3"
+                    android:text="@string/opening_explorer_title" />
+
+                <TextView
+                    android:id="@+id/movePath"
+                    android:includeFontPadding="false"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:ellipsize="start"
+                    android:gravity="center"
+                    android:textSize="12sp"
+                    android:textColor="#FFBAB6AD"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnForward"
+                style="@style/ExplorerAction"
+                android:contentDescription="@string/go_forward"
+                android:text="\u25B6" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:text="@string/explorer_use_for_play"
-            android:textSize="11sp"
-            android:textColor="#FFE8E6E3"
-            android:background="?android:attr/selectableItemBackground" />
+            android:id="@+id/sourceScroll"
+            android:fillViewport="true"
+            android:background="#FF2B2926">
 
-        <Button
-            android:id="@+id/btnImportBook"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:text="@string/explorer_import"
-            android:textSize="12sp"
-            android:textColor="#FFE8E6E3"
-            android:background="?android:attr/selectableItemBackground" />
-    </LinearLayout>
+            <LinearLayout
+                android:id="@+id/dbTabs"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent">
 
-    <!-- Opening name (always visible: shows ECO + name, or "Opening Explorer" at start) -->
-    <TextView
-        android:id="@+id/openingName"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingLeft="7dp"
-        android:paddingRight="7dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="2dp"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:textColor="#FFE8E6E3"
-        android:background="#FF1E1C19"
-        android:text="@string/opening_explorer_title" />
+                <TextView
+                    android:id="@+id/tabLocal"
+                    style="@style/ExplorerTab"
+                    android:text="@string/explorer_db_local" />
 
-    <!-- Move path: "1. e4 e5 2. Nf3 Nc6" -->
-    <TextView
-        android:id="@+id/movePath"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingLeft="7dp"
-        android:paddingRight="7dp"
-        android:paddingBottom="2dp"
-        android:textSize="12sp"
-        android:textColor="#99BAB6AD"
-        android:background="#FF1E1C19"
-        android:visibility="gone" />
+                <TextView
+                    android:id="@+id/tabImported"
+                    style="@style/ExplorerTab"
+                    android:text="@string/explorer_db_imported" />
 
-    <!-- Table header: Move | Games | White/Draw/Black -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="24dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingLeft="7dp"
-        android:paddingRight="7dp"
-        android:background="#FF2B2926">
+                <TextView
+                    android:id="@+id/tabMasters"
+                    style="@style/ExplorerTab"
+                    android:text="@string/explorer_db_masters" />
 
-        <TextView
-            android:layout_width="44dp"
+                <TextView
+                    android:id="@+id/tabLichess"
+                    style="@style/ExplorerTab"
+                    android:text="@string/explorer_db_lichess" />
+
+                <TextView
+                    android:id="@+id/tabPlayer"
+                    style="@style/ExplorerTab"
+                    android:text="@string/explorer_db_player" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/explorer_hdr_move"
-            android:textSize="11sp"
-            android:textColor="#99BAB6AD" />
+            android:gravity="center_vertical">
 
-        <TextView
-            android:layout_width="80dp"
-            android:layout_height="wrap_content"
-            android:text="@string/explorer_hdr_games"
-            android:textSize="11sp"
-            android:textColor="#99BAB6AD"
-            android:gravity="end"
-            android:paddingRight="6dp" />
+            <Button
+                android:id="@+id/explorerSource"
+                style="@style/ExplorerBookAction"
+                android:layout_weight="1"
+                android:text="@string/explorer_info" />
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            <Button
+                android:id="@+id/btnUseBook"
+                style="@style/ExplorerBookAction"
+                android:layout_weight="1.65"
+                android:text="@string/explorer_use_for_play" />
+
+            <Button
+                android:id="@+id/btnImportBook"
+                style="@style/ExplorerBookAction"
+                android:layout_weight="1.35"
+                android:text="@string/explorer_import" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:id="@+id/explorerColumns"
+            android:layout_height="30dp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:background="#FF2B2926">
+
+            <TextView
+                style="@style/ExplorerColumn"
+                android:layout_width="54dp"
+                android:layout_weight="0"
+                android:paddingLeft="0dp"
+                android:gravity="start|center_vertical"
+                android:text="@string/explorer_hdr_move" />
+
+            <TextView
+                style="@style/ExplorerColumn"
+                android:layout_width="66dp"
+                android:layout_weight="0"
+                android:text="@string/explorer_hdr_games" />
+
+            <TextView style="@style/ExplorerColumn" android:text="@string/white" />
+            <TextView style="@style/ExplorerColumn" android:text="@string/explorer_draw" />
+            <TextView style="@style/ExplorerColumn" android:text="@string/black" />
+        </LinearLayout>
+
+        <ListView
+            android:id="@+id/moveList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
             android:layout_weight="1"
-            android:text="@string/explorer_hdr_wdb"
-            android:textSize="11sp"
-            android:textColor="#99BAB6AD"
-            android:gravity="center" />
+            android:divider="#1ABAB6AD"
+            android:dividerHeight="1dp"
+            android:background="#FF161512" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="8dp"
+                android:textSize="13sp"
+                android:textColor="#FFBAB6AD"
+                android:visibility="gone" />
+        </ScrollView>
     </LinearLayout>
-
-    <!-- Explorer move rows -->
-    <ListView
-        android:id="@+id/moveList"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:divider="#1ABAB6AD"
-        android:dividerHeight="1dp"
-        android:background="#FF161512" />
-
-    <!-- Loading / empty state -->
-    <TextView
-        android:id="@+id/statusText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:padding="16dp"
-        android:textSize="13sp"
-        android:textColor="#99BAB6AD"
-        android:background="#FF161512"
-        android:visibility="gone" />
-
-</LinearLayout>
+</org.petero.droidfish.activities.util.ExplorerLayout>

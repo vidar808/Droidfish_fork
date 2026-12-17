@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" />
+
+    <org.petero.droidfish.PlayToolbar
+        android:id="@+id/buttons"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/quickPlayButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/quick_play_button"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="@string/quick_play"
+            android:letterSpacing="0"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:textColor="#142A49" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/shortcuts"
+            android:orientation="horizontal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+            <ImageButton
+                android:id="@+id/custom3Button"
+                style="@style/PlayControl" />
+            <ImageButton
+                android:id="@+id/custom2Button"
+                style="@style/PlayControl" />
+            <ImageButton
+                android:id="@+id/custom1Button"
+                style="@style/PlayControl" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/moreShortcuts"
+            style="@style/PlayControl"
+            android:contentDescription="@string/tools_menu"
+            android:src="@drawable/play_more"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/flipButton"
+            style="@style/PlayControl"
+            android:contentDescription="@string/buttonDesc_flip"
+            android:src="@drawable/play_flip" />
+
+        <ImageButton
+            android:id="@+id/undoButton"
+            style="@style/PlayControl"
+            android:contentDescription="@string/go_back"
+            android:src="@drawable/play_back" />
+
+        <ImageButton
+            android:id="@+id/redoButton"
+            style="@style/PlayControl"
+            android:contentDescription="@string/go_forward"
+            android:src="@drawable/play_forward" />
+    </org.petero.droidfish.PlayToolbar>
+</merge>

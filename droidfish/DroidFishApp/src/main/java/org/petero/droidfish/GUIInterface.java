@@ -20,6 +20,7 @@ package org.petero.droidfish;
 
 import java.util.ArrayList;
 
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import org.petero.droidfish.gamelogic.Game;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Position;
@@ -55,7 +56,7 @@ public interface GUIInterface {
         public String pvStr;
         public String statStr;
         public String bookInfo;
-        public String explorerInfo;
+        public ExplorerResult explorerInfo;
         public ArrayList<ArrayList<Move>> pvMoves;
         public ArrayList<Move> bookMoves;
         public int[] bookMoveTypes; // Parallel gambit line type array, or null

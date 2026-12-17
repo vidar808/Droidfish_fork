@@ -2,17 +2,30 @@ package org.petero.droidfish;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.View;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import java.util.concurrent.TimeoutException;
+
 import org.junit.Assume;
 import org.junit.Test;
+import org.petero.droidfish.activities.EditBoard;
+import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
+import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.view.ChessBoard;
 
 import static org.junit.Assert.*;
 
@@ -52,21 +65,22 @@ public class TalkBackBoardTest extends BoardTestFixture {
             }
             assertTrue("TalkBack service did not bind", bound);
             assertTrue("TalkBack did not enable touch exploration", manager.isTouchExplorationEnabled());
-            SystemClock.sleep(2000);
-            AccessibilityNodeInfo active = automation.getRootInActiveWindow();
-            android.util.Log.i("TalkBackBoardTest", "Active window: " + active);
-            if (active != null) active.recycle();
+            awaitWindow(board);
+            awaitInitialFocus(windowId(board));
             for (boolean flipped : new boolean[]{false, true}) {
                 main(() -> reset(flipped));
                 instrumentation.waitForIdleSync();
-                exploreAndDoubleTap("e2");
+                exploreAndDoubleTap(board, sq("e2"), "e2,");
                 main(() -> assertEquals(sq("e2"), board.selectedSquare));
-                exploreAndDoubleTap("e4");
+                if (!flipped) rotatePlayBoard();
+                exploreAndDoubleTap(board, sq("e4"), "e4,");
                 main(() -> {
                     assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
                     assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
                 });
             }
+            checkGameActions();
+            editWithTalkBack();
             android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
         } finally {
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services);
@@ -76,42 +90,246 @@ public class TalkBackBoardTest extends BoardTestFixture {
         }
     }
 
-    private void exploreAndDoubleTap(String square) {
+    private void rotatePlayBoard() {
+        ChessBoardPlay old = board;
+        boolean portrait = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        main(() -> activity.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (old.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
+            SystemClock.sleep(50);
+        instrumentation.waitForIdleSync();
+        TestWindows.awaitFocus(instrumentation, activity);
+        board = activity.findViewById(R.id.chessboard);
+        assertNotSame(old, board);
+        awaitWindow(board);
+        main(() -> {
+            assertEquals(sq("e2"), board.accessibilityFocus());
+            assertEquals(sq("e2"), board.selectedSquare);
+        });
+        awaitExploration(windowId(board), cellBounds(board, sq("e2")), "e2,");
+        android.util.Log.i("BoardGesture", "Rotation kept e2 selection and TalkBack focus");
+    }
+
+    private void checkGameActions() {
+        View clock = activity.findViewById(R.id.black_clock);
         Rect bounds = new Rect();
         main(() -> {
-            AccessibilityNodeInfo node = board.getAccessibilityNodeProvider().createAccessibilityNodeInfo(sq(square));
+            AccessibilityNodeInfo node = clock.createAccessibilityNodeInfo();
+            assertTrue(node.getContentDescription().toString().contains(activity.getString(R.string.board_game_menu)));
             node.getBoundsInScreen(bounds);
             node.recycle();
         });
+        explore(windowId(board), bounds, activity.getString(R.string.black));
+        doubleTap(bounds);
+        androidx.drawerlayout.widget.DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
+        long deadline = SystemClock.uptimeMillis() + 4000;
+        boolean[] open = new boolean[1];
+        do {
+            main(() -> open[0] = drawers.isDrawerOpen(android.view.Gravity.RIGHT));
+            if (open[0]) break;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        assertTrue("Double tap must open Game actions", open[0]);
+        android.util.Log.i("BoardGesture", "Opened Game actions by double tap");
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        awaitWindow(board);
+        main(() -> assertFalse(drawers.isDrawerVisible(android.view.Gravity.RIGHT)));
+    }
+
+    private void editWithTalkBack() {
+        EditBoard editor = (EditBoard)instrumentation.startActivitySync(new Intent(activity, EditBoard.class)
+                .setAction(TextIO.startPosFEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            TestWindows.awaitFocus(instrumentation, editor);
+            ChessBoardEdit start = editor.findViewById(R.id.eb_chessboard);
+            awaitWindow(start);
+            String knight = editor.getString(R.string.board_piece, editor.getString(R.string.white),
+                    editor.getString(R.string.board_knight));
+            exploreAndDoubleTap(start, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
+            exploreAndDoubleTap(start, sq("e4"), "e4,");
+            main(() -> assertEquals(Piece.WKNIGHT, start.pos.getPiece(sq("e4"))));
+            boolean portrait = editor.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+            main(() -> editor.setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (start.isAttachedToWindow() && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(100);
+            instrumentation.waitForIdleSync();
+            TestWindows.awaitFocus(instrumentation, editor);
+            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
+            assertNotSame("Expected a rotated editor", start, view);
+            awaitWindow(view);
+            main(() -> {
+                assertEquals(sq("e4"), view.accessibilityFocus());
+                assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4")));
+            });
+            exploreAndDoubleTap(view, 64, editor.getString(R.string.editor_palette_piece,
+                    editor.getString(R.string.editor_remove_piece)));
+            exploreAndDoubleTap(view, sq("e4"), "e4,");
+            main(() -> assertEquals(Piece.EMPTY, view.pos.getPiece(sq("e4"))));
+        } finally {
+            TestWindows.finishAndWait(instrumentation, editor);
+        }
+    }
+
+    private int windowId(ChessBoard target) {
+        int[] id = new int[1];
+        main(() -> {
+            AccessibilityNodeInfo node = target.createAccessibilityNodeInfo();
+            id[0] = node.getWindowId();
+            node.recycle();
+        });
+        return id[0];
+    }
+
+    // A newly attached activity may have input focus while TalkBack is still
+    // processing a window change. Never send the gesture into the old window.
+    private void awaitWindow(ChessBoard target) {
+        instrumentation.waitForIdleSync();
+        int window = windowId(target);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        do {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                boolean active = root.getWindowId() == window
+                        && activity.getPackageName().equals(root.getPackageName());
+                root.recycle();
+                if (active) {
+                    try {
+                        automation.waitForIdle(400, 5000);
+                    } catch (TimeoutException e) {
+                        throw new AssertionError("Accessibility window did not settle", e);
+                    }
+                    return;
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("TalkBack did not reach " + target.getClass().getSimpleName());
+    }
+
+    // The service can already be enabled and the application window active
+    // while TalkBack is still assigning its first focus (often a clock).
+    private void awaitInitialFocus(int window) {
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            AccessibilityNodeInfo current = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+            if (current != null) {
+                boolean ready = current.getWindowId() == window;
+                current.recycle();
+                if (ready) {
+                    android.util.Log.i("BoardGesture", "Initial TalkBack focus in " + window);
+                    return;
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("TalkBack did not assign initial focus in window " + window);
+    }
+
+    private void awaitExploration(int window, Rect bounds, String label) {
+        long deadline = SystemClock.uptimeMillis() + 4000;
+        String last = "none";
+        do {
+            AccessibilityNodeInfo node = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+            if (node != null) {
+                Rect actual = new Rect();
+                node.getBoundsInScreen(actual);
+                String desc = String.valueOf(node.getContentDescription());
+                last = desc + " at " + actual + " in window " + node.getWindowId();
+                boolean match = node.getWindowId() == window && bounds.equals(actual) && desc.startsWith(label);
+                node.recycle();
+                if (match) return;
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Expected TalkBack focus on " + label + " at " + bounds + " in window " + window +
+                ", last focus was " + last);
+    }
+
+    private Rect cellBounds(ChessBoard target, int id) {
+        Rect bounds = new Rect();
+        main(() -> {
+            AccessibilityNodeInfo node = target.getAccessibilityNodeProvider().createAccessibilityNodeInfo(id);
+            node.getBoundsInScreen(bounds);
+            assertTrue(node.isVisibleToUser());
+            assertTrue(node.isClickable());
+            node.recycle();
+        });
+        return bounds;
+    }
+
+    private void explore(int window, Rect bounds, String label) {
         float x = bounds.exactCenterX(), y = bounds.exactCenterY();
+        float offset = Math.min(bounds.width(), bounds.height()) / 4f;
         long down = SystemClock.uptimeMillis();
-        touch(down, MotionEvent.ACTION_DOWN, x - bounds.width() / 3f, y);
-        SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x + bounds.width() / 3f, y);
-        SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x, y);
-        SystemClock.sleep(450);
-        touch(down, MotionEvent.ACTION_UP, x, y);
-        SystemClock.sleep(350);
-        AccessibilityNodeInfo focused = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-        if (focused == null || focused.getContentDescription() == null) {
-            try (java.io.FileOutputStream out = new java.io.FileOutputStream(
-                    new java.io.File(activity.getExternalFilesDir(null), "talkback-focus.png"))) {
-                automation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
-            } catch (java.io.IOException e) { throw new AssertionError(e); }
-        }
-        assertNotNull("TalkBack did not focus " + square + " at " + bounds, focused);
-        assertTrue("TalkBack focused " + focused,
-                focused.getContentDescription() != null && focused.getContentDescription().toString().startsWith(square + ","));
-        focused.recycle();
-        for (int i = 0; i < 2; i++) {
-            down = SystemClock.uptimeMillis();
-            touch(down, MotionEvent.ACTION_DOWN, x, y);
-            SystemClock.sleep(60);
+        android.util.Log.i("BoardGesture", "Explore " + label + " in " + window + " " + bounds);
+        // Wait for Android to interpret the held finger as exploration before
+        // moving it. A slow service must not see the move as a swipe or tap.
+        try {
+            AccessibilityEvent gesture = automation.executeAndWaitForEvent(
+                    () -> touch(down, MotionEvent.ACTION_DOWN, x - offset, y),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START,
+                    4000);
+            gesture.recycle();
+            touch(down, MotionEvent.ACTION_MOVE, x + offset, y);
+            SystemClock.sleep(100);
+            touch(down, MotionEvent.ACTION_MOVE, x, y);
+            awaitExploration(window, bounds, label);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Touch exploration never started for " + label, e);
+        } finally {
             touch(down, MotionEvent.ACTION_UP, x, y);
-            SystemClock.sleep(80);
         }
-        SystemClock.sleep(500);
+        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
+        awaitExploration(window, bounds, label);
+    }
+
+    private void doubleTap(Rect bounds) {
+        float x = bounds.exactCenterX(), y = bounds.exactCenterY();
+        // Budget from the first down so binder latency does not get added
+        // to every delay. Each event uses its actual dispatch timestamp.
+        long first = SystemClock.uptimeMillis();
+        touch(first, MotionEvent.ACTION_DOWN, x, y);
+        sleepUntil(first + 50);
+        long up = SystemClock.uptimeMillis();
+        touch(first, MotionEvent.ACTION_UP, x, y);
+        sleepUntil(Math.max(up + 50, first + 120));
+        long second = SystemClock.uptimeMillis();
+        touch(second, MotionEvent.ACTION_DOWN, x, y);
+        sleepUntil(second + 50);
+        touch(second, MotionEvent.ACTION_UP, x, y);
+        android.util.Log.i("BoardGesture", "Tap timing in ms " + (up - first) + " / " +
+                (second - up) + " / " + (SystemClock.uptimeMillis() - second));
+    }
+
+    private void sleepUntil(long target) {
+        long delay = target - SystemClock.uptimeMillis();
+        if (delay > 0) SystemClock.sleep(delay);
+    }
+
+    private void exploreAndDoubleTap(ChessBoard target, int id, String label) {
+        Rect bounds = cellBounds(target, id);
+        int window = windowId(target);
+        explore(window, bounds, label);
+        // Send exactly one double tap. Wait for the virtual cell's click event
+        // rather than sampling game state at a fixed time after injecting it.
+        long start = SystemClock.uptimeMillis();
+        try {
+            AccessibilityEvent click = automation.executeAndWaitForEvent(() -> doubleTap(bounds),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED
+                    && event.getWindowId() == window && event.getContentDescription() != null
+                    && event.getContentDescription().toString().startsWith(label), 4000);
+            click.recycle();
+            android.util.Log.i("BoardGesture", "Clicked " + id + " " + label + " after " +
+                    (SystemClock.uptimeMillis() - start) + " ms from first tap");
+        } catch (TimeoutException e) {
+            throw new AssertionError("Double tap produced no matching click on " + label +
+                    " at " + bounds + " in window " + window, e);
+        }
+        instrumentation.waitForIdleSync();
+        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
     }
 
     private void touch(long downTime, int action, float x, float y) {
