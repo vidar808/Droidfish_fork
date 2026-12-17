@@ -14,7 +14,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "chess.py"
 
 
-def launch(tmp_path, own_pid=False, existing_pid=None, wrapper=False):
+def launch(tmp_path, own_pid=False, existing_pid=None, wrapper=False, args=()):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -41,6 +41,7 @@ def launch(tmp_path, own_pid=False, existing_pid=None, wrapper=False):
         shutil.copyfile(SCRIPT.parent / "deploy/linux/start-server.sh",
                         tmp_path / "start-server.sh")
         command = ["bash", "start-server.sh"]
+    command += args
     log_path = tmp_path / "console.log"
     with log_path.open("wb") as log:
         process = subprocess.Popen(command, cwd=tmp_path,
@@ -133,3 +134,54 @@ def test_stop_if_running_succeeds_when_absent_and_refuses_live_legacy_pid(tmp_pa
     path.write_text(str(os.getpid()))
     assert subprocess.run(command, cwd=tmp_path, timeout=5).returncode == 1
     assert path.read_text() == str(os.getpid())
+
+
+@pytest.mark.parametrize("args", [["--pair-only"], ["--pair", "--pair-only"]])
+def test_pair_only_writes_pairing_info_and_exits_without_serving(tmp_path, args):
+    process, port, pid_path, log = launch(tmp_path, args=args)
+    try:
+        try:
+            code = process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            pytest.fail("--pair-only kept running: " + log.read_text())
+        text = log.read_text()
+        assert code == 0, text
+        assert "Chess UCI Server - Pairing" in text
+        assert (tmp_path / "connection.chessuci").exists(), text
+        assert "Listening on" not in text
+        assert not pid_path.exists()
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Linux start script")
+def test_background_pair_shows_pairing_info_then_starts_server(tmp_path):
+    stop = [sys.executable, str(SCRIPT), "--stop-if-running"]
+    process, port, pid_path, log = launch(tmp_path, wrapper=True,
+                                          args=["--background", "--pair"])
+    try:
+        try:
+            code = process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pytest.fail("start script never returned: " + log.read_text())
+        assert code == 0, log.read_text()
+        assert "Chess UCI Server - Pairing" in log.read_text()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                    break
+            except OSError:
+                time.sleep(.05)
+        else:
+            pytest.fail("server never listened: " + (tmp_path / "server.log").read_text())
+    finally:
+        # Kill a stuck script first, or it would go on to start another server.
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+        stopped = subprocess.run(stop, cwd=tmp_path, capture_output=True, timeout=12)
+    assert stopped.returncode == 0, stopped.stdout + stopped.stderr
+    assert not pid_path.exists()

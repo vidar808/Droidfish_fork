@@ -3877,7 +3877,7 @@ if __name__ == "__main__":
         asyncio.run(_generate_connection())
         sys.exit(0)
 
-    if "--pair" in sys.argv:
+    if "--pair" in sys.argv or "--pair-only" in sys.argv:
         if "--pair-only" not in sys.argv:
             # The server started after pairing would refuse to run, so do
             # not print a QR code for it.
