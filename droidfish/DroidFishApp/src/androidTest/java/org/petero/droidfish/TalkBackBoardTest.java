@@ -2,6 +2,7 @@ package org.petero.droidfish;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -12,7 +13,11 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import org.junit.Assume;
 import org.junit.Test;
+import org.petero.droidfish.activities.EditBoard;
+import org.petero.droidfish.activities.util.ChessBoardEdit;
 import org.petero.droidfish.gamelogic.Piece;
+import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.view.ChessBoard;
 
 import static org.junit.Assert.*;
 
@@ -59,14 +64,15 @@ public class TalkBackBoardTest extends BoardTestFixture {
             for (boolean flipped : new boolean[]{false, true}) {
                 main(() -> reset(flipped));
                 instrumentation.waitForIdleSync();
-                exploreAndDoubleTap("e2");
+                exploreAndDoubleTap(board, sq("e2"), "e2,");
                 main(() -> assertEquals(sq("e2"), board.selectedSquare));
-                exploreAndDoubleTap("e4");
+                exploreAndDoubleTap(board, sq("e4"), "e4,");
                 main(() -> {
                     assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
                     assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
                 });
             }
+            editWithTalkBack();
             android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
         } finally {
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services);
@@ -76,18 +82,39 @@ public class TalkBackBoardTest extends BoardTestFixture {
         }
     }
 
-    private void exploreAndDoubleTap(String square) {
+    private void editWithTalkBack() {
+        EditBoard editor = (EditBoard)instrumentation.startActivitySync(new Intent(activity, EditBoard.class)
+                .setAction(TextIO.startPosFEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            TestWindows.awaitFocus(instrumentation, editor);
+            ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
+            String knight = editor.getString(R.string.board_piece, editor.getString(R.string.white),
+                    editor.getString(R.string.board_knight));
+            exploreAndDoubleTap(view, 64 + Piece.WKNIGHT, editor.getString(R.string.editor_palette_piece, knight));
+            exploreAndDoubleTap(view, sq("e4"), "e4,");
+            main(() -> assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4"))));
+            exploreAndDoubleTap(view, 64, editor.getString(R.string.editor_palette_piece,
+                    editor.getString(R.string.editor_remove_piece)));
+            exploreAndDoubleTap(view, sq("e4"), "e4,");
+            main(() -> assertEquals(Piece.EMPTY, view.pos.getPiece(sq("e4"))));
+        } finally {
+            TestWindows.finishAndWait(instrumentation, editor);
+        }
+    }
+
+    private void exploreAndDoubleTap(ChessBoard target, int id, String label) {
         Rect bounds = new Rect();
         main(() -> {
-            AccessibilityNodeInfo node = board.getAccessibilityNodeProvider().createAccessibilityNodeInfo(sq(square));
+            AccessibilityNodeInfo node = target.getAccessibilityNodeProvider().createAccessibilityNodeInfo(id);
             node.getBoundsInScreen(bounds);
             node.recycle();
         });
         float x = bounds.exactCenterX(), y = bounds.exactCenterY();
+        // Keep exploration within a single square, including the wider removal target.
         long down = SystemClock.uptimeMillis();
-        touch(down, MotionEvent.ACTION_DOWN, x - bounds.width() / 3f, y);
+        touch(down, MotionEvent.ACTION_DOWN, x - target.sqSize / 3f, y);
         SystemClock.sleep(150);
-        touch(down, MotionEvent.ACTION_MOVE, x + bounds.width() / 3f, y);
+        touch(down, MotionEvent.ACTION_MOVE, x + target.sqSize / 3f, y);
         SystemClock.sleep(150);
         touch(down, MotionEvent.ACTION_MOVE, x, y);
         SystemClock.sleep(450);
@@ -100,9 +127,9 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 automation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
             } catch (java.io.IOException e) { throw new AssertionError(e); }
         }
-        assertNotNull("TalkBack did not focus " + square + " at " + bounds, focused);
+        assertNotNull("TalkBack did not focus " + label + " at " + bounds, focused);
         assertTrue("TalkBack focused " + focused,
-                focused.getContentDescription() != null && focused.getContentDescription().toString().startsWith(square + ","));
+                focused.getContentDescription() != null && focused.getContentDescription().toString().startsWith(label));
         focused.recycle();
         for (int i = 0; i < 2; i++) {
             down = SystemClock.uptimeMillis();

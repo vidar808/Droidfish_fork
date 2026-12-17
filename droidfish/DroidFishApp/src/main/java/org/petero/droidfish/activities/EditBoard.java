@@ -130,11 +130,13 @@ public class EditBoard extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         ChessBoardEdit oldCB = cb;
+        int focused = oldCB.keyboardFocus();
         String statusStr = status.getText().toString();
         initUI();
         cb.setPosition(oldCB.pos);
         setSelection(oldCB.selectedSquare);
         cb.userSelectedSquare = oldCB.userSelectedSquare;
+        cb.restoreKeyboardFocus(focused);
         status.setText(statusStr);
         checkValidAndUpdateMaterialDiff();
     }
@@ -187,10 +189,13 @@ public class EditBoard extends Activity {
         });
 
         status.setFocusable(false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        cb.setActivationListener(this::activateSquare);
         cb.setFocusable(true);
         cb.requestFocus();
-        cb.setClickable(true);
+
         cb.setOnTouchListener(new OnTouchListener() {
+            private final ChessBoardEdit board = cb;
             private boolean pending = false;
             private int sq0 = -1;
             private Handler handler = new Handler();
@@ -198,7 +203,7 @@ public class EditBoard extends Activity {
                 public void run() {
                     pending = false;
                     handler.removeCallbacks(runnable);
-                    drawerLayout.openDrawer(Gravity.LEFT);
+                    if (cb == board) drawerLayout.openDrawer(Gravity.LEFT);
                 }
             };
             public boolean onTouch(View v, MotionEvent event) {
@@ -214,12 +219,8 @@ public class EditBoard extends Activity {
                         pending = false;
                         handler.removeCallbacks(runnable);
                         int sq = cb.eventToSquare(event);
-                        if (sq == sq0) {
-                            Move m = cb.mousePressed(sq);
-                            if (m != null)
-                                doMove(m);
-                            setEgtbHints(cb.getSelectedSquare());
-                        }
+                        if (sq == sq0 && sq != -1)
+                            activateSquare(sq);
                     }
                     break;
                 case MotionEvent.ACTION_CANCEL:
@@ -380,6 +381,14 @@ public class EditBoard extends Activity {
         for (Pair<Integer,ProbeResult> p : x)
             sd.add(new SquareDecoration(p.first, p.second));
         cb.setSquareDecorations(sd);
+    }
+
+    /** Touch, keyboard and accessibility use identical selection and editing rules. */
+    private void activateSquare(int square) {
+        Move move = cb.mousePressed(square);
+        if (move != null)
+            doMove(move);
+        setEgtbHints(cb.getSelectedSquare());
     }
 
     private void doMove(Move m) {

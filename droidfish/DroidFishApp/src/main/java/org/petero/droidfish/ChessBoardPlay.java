@@ -131,23 +131,6 @@ public class ChessBoardPlay extends ChessBoard {
         return isEnabled() && squareActivationListener != null && squareActivationListener.canActivate();
     }
 
-    private String pieceDescription(int piece) {
-        if (piece == Piece.EMPTY)
-            return getContext().getString(R.string.board_empty);
-        int name;
-        switch (Piece.makeWhite(piece)) {
-        case Piece.WKING: name = R.string.board_king; break;
-        case Piece.WQUEEN: name = R.string.board_queen; break;
-        case Piece.WROOK: name = R.string.board_rook; break;
-        case Piece.WBISHOP: name = R.string.board_bishop; break;
-        case Piece.WKNIGHT: name = R.string.board_knight; break;
-        default: name = R.string.board_pawn; break;
-        }
-        return getContext().getString(R.string.board_piece,
-                getContext().getString(Piece.isWhite(piece) ? R.string.white : R.string.black),
-                getContext().getString(name));
-    }
-
     /** Results go to the user's accessibility service, including captures and mate. */
     void announceMove(Position before, Move move) {
         AccessibilityManager manager = (AccessibilityManager)getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);

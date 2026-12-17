@@ -24,6 +24,7 @@ import java.util.List;
 
 import org.petero.droidfish.ColorTheme;
 import org.petero.droidfish.PieceSet;
+import org.petero.droidfish.R;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
@@ -430,6 +431,23 @@ public abstract class ChessBoard extends View {
         }
         userSelectedSquare = true;
         onBoardStateChanged();
+    }
+
+    protected final String pieceDescription(int piece) {
+        if (piece == Piece.EMPTY)
+            return getContext().getString(R.string.board_empty);
+        int name;
+        switch (Piece.makeWhite(piece)) {
+        case Piece.WKING: name = R.string.board_king; break;
+        case Piece.WQUEEN: name = R.string.board_queen; break;
+        case Piece.WROOK: name = R.string.board_rook; break;
+        case Piece.WBISHOP: name = R.string.board_bishop; break;
+        case Piece.WKNIGHT: name = R.string.board_knight; break;
+        default: name = R.string.board_pawn; break;
+        }
+        return getContext().getString(R.string.board_piece,
+                getContext().getString(Piece.isWhite(piece) ? R.string.white : R.string.black),
+                getContext().getString(name));
     }
 
     /** Let specialized boards update semantic state when the board changes. */

@@ -8,6 +8,8 @@
     <string name="board_knight">knight</string>
     <string name="board_pawn">pawn</string>
     <string name="board_piece">%1$s %2$s</string>
+    <string name="editor_palette_piece">Piece palette, %1$s</string>
+    <string name="editor_remove_piece">Remove piece</string>
     <string name="board_selected">selected</string>
     <string name="board_legal_destination">legal destination</string>
     <string name="board_move">%1$s, %2$s to %3$s</string>
