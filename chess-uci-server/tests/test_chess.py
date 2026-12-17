@@ -2551,6 +2551,21 @@ class TestMultiplexHandler:
         return cfg
 
     @pytest.mark.asyncio
+    async def test_no_auth_server_sends_greeting_before_reading(self):
+        config = self._make_config()
+        writer = MagicMock()
+        writer.drain = AsyncMock()
+        greeting = b"info string Chess-UCI-Server auth disabled\n"
+
+        async def eof():
+            writer.write.assert_called_once_with(greeting)
+            return b""
+
+        reader = MagicMock()
+        reader.readline = eof
+        await chess.multiplex_handler(reader, writer, config, chess.NoopFirewall())
+
+    @pytest.mark.asyncio
     async def test_engine_list_format(self):
         """ENGINE_LIST returns sorted engine names then ENGINES_END."""
         cfg = self._make_config()

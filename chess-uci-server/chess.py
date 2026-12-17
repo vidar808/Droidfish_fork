@@ -2070,6 +2070,12 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
             writer.close()
             return
 
+    else:
+        # A UCI-compatible informational line lets clients with saved credentials
+        # distinguish an auth-disabled server from a delayed AUTH_REQUIRED.
+        writer.write(b"info string Chess-UCI-Server auth disabled\n")
+        await writer.drain()
+
     # Engine negotiation: read first line
     try:
         data = await asyncio.wait_for(reader.readline(), timeout=30)

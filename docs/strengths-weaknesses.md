@@ -18,7 +18,7 @@
 ### Weaknesses
 
 1. **Monolithic main activity** - `DroidFish.java` is 158KB+ / thousands of lines; needs refactoring
-2. **~~Outdated SDK targets~~** - Updated to compileSdk 34, targetSdk 34, minSdk 21, Gradle 8.4, AGP 8.2.0
+2. **~~Outdated SDK targets~~** - Updated to compileSdk and targetSdk 36, minSdk 21 (Play 24), Gradle 8.14.3 and AGP 8.13.2
 3. **~~No authentication on network engine~~** - TLS encryption and token auth added to `NetworkEngine.java`
 4. **~~No reconnection logic~~** - Exponential backoff reconnection added (up to 5 attempts, 1s-30s backoff)
 5. **Hardcoded timeouts** - Startup timeout (10s) and connect timeout (15s) are constants; not yet user-configurable
@@ -28,7 +28,7 @@
 9. **~~Single client per engine~~** - Chess-UCI-Server supports session management and connection queuing
 10. **~~No engine discovery~~** - mDNS auto-discovery via NsdManager + QR code scanning via ZXing added
 11. **~~Outdated Gradle plugin~~** - Updated to AGP 8.2.0 / Gradle 8.4
-12. **Limited testing** - Unit tests added for LocalPipe, UCIOptions, UCIEngineBase; instrumentation tests still minimal
+12. **Limited testing** - JVM unit tests and emulator instrumentation cover gameplay, storage, networking and other app behavior
 13. **~~No Quick Play flow~~** - QuickPlayDialog added with ELO slider, time presets, color selection
 14. **~~No lifecycle persistence~~** - GameViewModel (AndroidX ViewModel) holds controller across config changes
 
@@ -59,7 +59,7 @@
 4. **~~No authentication protocol~~** - Token-based auth handshake added (AUTH_REQUIRED/AUTH/AUTH_OK)
 5. **Hardcoded timeouts** - 60-second readline timeout in both client command and engine response handlers
 6. **~~Heartbeat sends invalid UCI~~** - Replaced with valid `isready` keepalive to engine
-7. **~~No unit tests~~** - 295 pytest tests covering config, trust, auth, TLS, heartbeat, UCI overrides, SessionManager, OutputThrottler, mDNS, pairing
+7. **~~No unit tests~~** - pytest suites covering config, trust, auth, TLS, heartbeat, UCI overrides, SessionManager, OutputThrottler, mDNS, pairing
 8. **~~No proper packaging~~** - Dockerfile + docker-compose.yml added for containerized deployment
 9. **~~Logging configured twice~~** - Fixed: single `logging.basicConfig` call via `setup_logging()`
 10. **~~No graceful client disconnect~~** - SessionManager keeps engine alive after disconnect for warm reattach
@@ -87,7 +87,7 @@
 | **Logging** | Logcat (debug level) | Comprehensive file logging |
 | **Configuration** | 14-line NETE files | JSON (validated) |
 | **Error Handling** | Reconnection backoff, position tracking | SessionManager, OutputThrottler |
-| **Testing** | Unit tests (LocalPipe, UCIOptions, UCIEngineBase) | 295 pytest tests |
+| **Testing** | JVM unit tests and emulator instrumentation | pytest suites |
 | **Documentation** | Good README + detailed docs | Good README, no code docs |
 | **Cross-platform** | Android + desktop server | Cross-platform (Win/Lin/Mac) |
 | **Packaging** | Gradle (mature) | Docker + docker-compose |

@@ -69,7 +69,7 @@ This workspace integrates two complementary open-source chess projects to create
     │       ├── engines/          # Windows engine .exe files
     │       └── install.bat       # Installation script
     ├── tests/
-    │   ├── test_chess.py         # Server tests (302 total across both files)
+    │   ├── test_chess.py         # Server and CLI tests
     │   └── test_relay.py         # Relay server tests
     ├── docs/                     # Configuration, protocol, relay, troubleshooting
     └── config.json               # Server configuration (auto-generated)
@@ -119,7 +119,7 @@ This workspace integrates two complementary open-source chess projects to create
 - Relay server support for NAT traversal (`relay_server.py`, ~263 lines)
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
 - Comprehensive logging and watchdog timer
-- 302 pytest tests (in `tests/` directory)
+- Server, CLI and relay tests (in `tests/`)
 
 ## UCI Protocol Basics
 
@@ -142,7 +142,7 @@ The Universal Chess Interface (UCI) protocol is text-based:
 - Chess-UCI-Server is Python 3.12+ with optional deps (qrcode, zeroconf)
 - The TCP protocol supports optional TLS encryption and token authentication
 - Both projects are cross-platform; DroidFish additionally targets Android
-- Server tests: `python3 -m pytest tests/ -v` (302 tests)
+- Server tests: `python3 -m pytest tests/ -v`
 
 ## Recent Improvements
 

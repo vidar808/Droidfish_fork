@@ -48,7 +48,7 @@ droidfish/
 │   │           └── LichessExplorerBookTest.java
 │   └── src/androidTest/java/        # Instrumented tests (emulator)
 │       └── org/petero/droidfish/
-│           ├── ui/                  # Espresso UI tests (35 tests)
+│           ├── ui/                  # Espresso UI tests
 │           │   ├── BoardTestUtils.java
 │           │   ├── DisableTourGuideRule.java
 │           │   ├── MainActivityLaunchTest.java
@@ -72,7 +72,7 @@ droidfish/
     ├── deploy/linux/          # Linux deployment (chess.py, install.sh, Docker)
     ├── deploy/windows/        # Windows deployment (chess.py, install.bat)
     ├── docs/                  # Server-specific documentation
-    └── tests/                 # 302 pytest tests
+    └── tests/                 # pytest server, CLI and relay tests
 ```
 
 ### Engine Abstraction Layer
@@ -280,4 +280,4 @@ The upstream EngineServer (Java/Swing) has been removed and replaced by Chess-UC
 | GUI | Android UI / Swing | Console output |
 | License | GPL-3.0 | GPL-3.0 |
 | Dependencies | AndroidX, AndroidSVG, ZXing, Lifecycle | qrcode, zeroconf |
-| Tests | 79 JVM unit tests + 35 Espresso UI tests | 302 pytest tests |
+| Tests | JVM unit tests and emulator instrumentation | pytest server, CLI and relay tests |

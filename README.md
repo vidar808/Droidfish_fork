@@ -45,8 +45,8 @@ For current verification and remaining gates, see [project status](docs/current-
 │   ├── improvement-plan.md            # Planned enhancements
 │   └── integration-guide.md           # Setup, TLS, auth, discovery
 ├── droidfish/                         # DroidFish Android app
-│   ├── DroidFishApp/                  # Main app module (compileSdk 34, minSdk 21)
-│   └── build.gradle                   # Gradle 8.4 / AGP 8.2.0
+│   ├── DroidFishApp/                  # Main app module (compileSdk 36, minSdk 21 (Play 24))
+│   └── build.gradle                   # Gradle 8.14.3 / AGP 8.13.2
 ├── chess-uci-server/                  # Python network engine server
 │   ├── deploy/linux/                  # Linux deployment
 │   │   ├── chess.py                   # Canonical server source (deployment link)
@@ -97,7 +97,7 @@ A feature-rich Android chess application with three bundled engines, secure netw
 - [Accessible play board](docs/board-accessibility.md) with square/piece labels, legal destinations, TalkBack actions and keyboard moves
 - Localized in 15+ languages
 
-**Build**: Gradle 8.4 / AGP 8.2.0 / Java 1.8 / Android SDK 34 (minSdk 21) / NDK 25
+**Build**: Gradle 8.14.3 / AGP 8.13.2 / Java 8 app sources / Android SDK 36 (minSdk 21, Play 24) / NDK 28.2.13676358
 
 ---
 

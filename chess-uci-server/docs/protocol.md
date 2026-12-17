@@ -68,6 +68,11 @@ The `AUTH_REQUIRED` header lists available methods. Clients choose one.
 
 If `auth_method` is `"none"` or no token/PSK is configured, the server skips authentication and proceeds directly to UCI or engine selection.
 
+In single-port mode an auth-disabled server sends
+`info string Chess-UCI-Server auth disabled` before waiting for the first
+command. Clients may ignore the UCI informational greeting. Older servers
+may wait silently for the first command.
+
 ## Engine Selection (Single-Port Mode)
 
 When `enable_single_port` is `true`, all engines are multiplexed on one port. After authentication, clients can list and select engines.
