@@ -32,6 +32,7 @@ import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.net.ssl.SSLContext;
@@ -41,12 +42,12 @@ import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.FileUtil;
 import org.petero.droidfish.R;
 import org.petero.droidfish.engine.EngineUtil;
+import org.petero.droidfish.engine.NetworkEngineFiles;
+import org.petero.droidfish.engine.NetworkEngineImport;
 import org.petero.droidfish.engine.NetworkDiscovery;
 
 import android.Manifest;
@@ -55,9 +56,7 @@ import android.os.Build;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Environment;
@@ -118,43 +117,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
     private String engineName;
     private String selectedEngineName = "";
 
-    // QR-scanned relay/network info — saved to NETE file by saveConfig()
-    private String qrRelayHost = "";
-    private String qrRelayPort = "0";
-    private String qrRelaySession = "";
-    private String qrExternalHost = "";
-    private String qrMdnsName = "";
-
-    // Discovered engines from QR/mDNS (for multi-engine)
-    private List<EngineInfo> discoveredEngines = new ArrayList<>();
-
     // mDNS "Find Servers" state, cancelled in onDestroy()
     private final Handler discoveryHandler = new Handler(Looper.getMainLooper());
     private NetworkDiscovery discovery;
     private Runnable discoveryTimeout;
-
-    private static class EngineInfo {
-        String name;
-        int port;
-        String host;
-        boolean tls;
-        String token;
-        String psk;
-        String authMethod;
-        String fingerprint;
-        String relayHost = "";
-        int relayPort = 0;
-        String relaySessionId = "";
-        String externalHost = "";
-        String mdnsServiceName = "";
-        String selectedEngine = "";
-        String tailscaleHost = "";
-
-        @Override
-        public String toString() {
-            return name + " (port " + port + ")";
-        }
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -338,9 +304,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
         // Save
         findViewById(R.id.net_config_save).setOnClickListener(v -> {
-            saveConfig();
-            setResult(RESULT_OK);
-            finish();
+            if (saveConfig()) {
+                setResult(RESULT_OK);
+                finish();
+            }
         });
 
         // Cancel
@@ -358,9 +325,9 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
     }
 
-    private void saveConfig() {
+    private boolean saveConfig() {
         if (configPath == null || configPath.isEmpty())
-            return;
+            return false;
 
         String host = hostView.getText().toString().trim();
         String port = portView.getText().toString().trim();
@@ -377,24 +344,21 @@ public class NetworkEngineConfig extends AppCompatActivity {
             default: authMethod = "token"; break;
         }
 
-        // Use QR-scanned relay info if available; otherwise preserve from existing file
-        String relayHost = qrRelayHost;
-        String relayPort2 = qrRelayPort;
-        String relaySession = qrRelaySession;
-        String externalHost = qrExternalHost;
-        String mdnsServiceName = qrMdnsName;
-        if (relayHost.isEmpty() && relayPort2.equals("0") && relaySession.isEmpty()) {
-            // No QR info — try to preserve from existing file
+        // Preserve endpoints when changing the editable connection settings.
+        String[] existingLines = new String[0];
+        File file = new File(configPath);
+        if (file.isFile()) {
             try {
-                String[] existingLines = FileUtil.readFile(configPath);
-                if (existingLines.length >= 9) relayHost = existingLines[8].trim();
-                if (existingLines.length >= 10) relayPort2 = existingLines[9].trim();
-                if (existingLines.length >= 11) relaySession = existingLines[10].trim();
-                if (existingLines.length >= 12 && externalHost.isEmpty())
-                    externalHost = existingLines[11].trim();
-                if (existingLines.length >= 13 && mdnsServiceName.isEmpty())
-                    mdnsServiceName = existingLines[12].trim();
-            } catch (IOException ignore) {}
+                existingLines = FileUtil.readFile(configPath);
+            } catch (IOException exception) {
+                DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
+                return false;
+            }
+        }
+        File folder = file.getParentFile();
+        if (folder == null || (!folder.isDirectory() && !folder.mkdirs())) {
+            DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
+            return false;
         }
 
         try (FileWriter fw = new FileWriter(new File(configPath), false)) {
@@ -406,16 +370,17 @@ public class NetworkEngineConfig extends AppCompatActivity {
             fw.write(fingerprint + "\n");
             fw.write(authMethod + "\n");
             fw.write(psk + "\n");
-            fw.write(relayHost + "\n");
-            fw.write(relayPort2 + "\n");
-            fw.write(relaySession + "\n");
-            fw.write(externalHost + "\n");
-            fw.write(mdnsServiceName + "\n");
+            for (int index = 8; index <= 12; index++)
+                fw.write((existingLines.length > index ? existingLines[index] : "") + "\n");
             fw.write(selectedEngineName + "\n");
             fw.write(tailscaleHostView.getText().toString().trim() + "\n");
+            if (existingLines.length > 15)
+                fw.write(existingLines[15] + "\n");
         } catch (IOException e) {
             DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
+            return false;
         }
+        return true;
     }
 
     private void confirmDelete() {
@@ -527,7 +492,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             handleQrScanResult(content);
         } else if (requestCode == REQUEST_IMPORT_FILE && resultCode == RESULT_OK && data != null) {
             Uri uri = data.getData();
-            if (uri != null && isChessUciFile(uri)) {
+            if (FileUtil.isChessUciFile(getContentResolver(), uri)) {
                 Intent result = new Intent();
                 result.setData(uri);
                 setResult(RESULT_IMPORT_FILE, result);
@@ -538,153 +503,19 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
     }
 
-    private boolean isChessUciFile(Uri uri) {
-        String displayName = null;
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) {
-                    displayName = cursor.getString(idx);
-                }
-            }
-        }
-        if (displayName == null) {
-            displayName = uri.getLastPathSegment();
-        }
-        return displayName != null && displayName.endsWith(".chessuci");
-    }
-
     private void handleQrScanResult(String qrContent) {
         if (qrContent == null || qrContent.isEmpty()) {
-            DroidFishApp.toast(getString(R.string.qr_scan_failed), Toast.LENGTH_SHORT);
+            DroidFishApp.toast(R.string.qr_scan_failed, Toast.LENGTH_SHORT);
             return;
         }
         try {
-            JSONObject payload = new JSONObject(qrContent);
-            if (!"chess-uci-server".equals(payload.optString("type", ""))) {
-                DroidFishApp.toast(getString(R.string.qr_invalid_payload), Toast.LENGTH_SHORT);
-                return;
-            }
-
-            String host = payload.getString("host");
-            boolean tls = payload.optBoolean("tls", false);
-            String token = payload.optString("token", "");
-            String psk = payload.optString("psk", "");
-            String authMethod = payload.optString("auth_method", "token");
-            String fingerprint = payload.optString("fingerprint", "");
-            String externalHost = payload.optString("external_host", "");
-            String tailscaleHost = payload.optString("tailscale_host", "");
-            JSONArray engines = payload.getJSONArray("engines");
-
-            // Prefer external_host (WAN IP) as primary host when available;
-            // mDNS discovery handles the local-network case regardless.
-            String primaryHost = !externalHost.isEmpty() ? externalHost : host;
-
-            // Extract relay info
-            String relayHost = "";
-            int relayPort = 0;
-            JSONObject relayObj = payload.optJSONObject("relay");
-            if (relayObj != null) {
-                relayHost = relayObj.optString("host", "");
-                relayPort = relayObj.optInt("port", 0);
-            }
-
-            // Store QR relay/network info so saveConfig() can persist it
-            qrRelayHost = relayHost;
-            qrRelayPort = String.valueOf(relayPort);
-            qrExternalHost = externalHost;
-            tailscaleHostView.setText(tailscaleHost);
-            if (engines.length() > 0) {
-                JSONObject firstEngine = engines.getJSONObject(0);
-                qrRelaySession = firstEngine.optString("relay_session", "");
-                qrMdnsName = firstEngine.optString("mdns_name", firstEngine.getString("name"));
-            }
-
-            // Populate form from first engine
-            if (engines.length() > 0) {
-                int port = engines.getJSONObject(0).getInt("port");
-                hostView.setText(primaryHost);
-                portView.setText(String.valueOf(port));
-            }
-            tlsView.setChecked(tls);
-            authTokenView.setText(token);
-            pskView.setText(psk);
-
-            if (!fingerprint.isEmpty()) {
-                fingerprintValue.setText(fingerprint);
-                fingerprintRow.setVisibility(View.VISIBLE);
-            }
-
-            // Smart detection: if method is "token" but no token and no TLS, treat as "none"
-            Log.i(TAG, "QR parsed: host=" + host + " tls=" + tls
-                    + " authMethod=" + authMethod + " hasToken=" + !token.isEmpty()
-                    + " hasPsk=" + !psk.isEmpty() + " singlePort=" + payload.optBoolean("single_port", false)
-                    + " relay=" + relayHost + ":" + relayPort
-                    + " engines=" + engines.length());
-            if ("token".equals(authMethod) && token.isEmpty() && !tls) {
-                Log.i(TAG, "QR: overriding authMethod to 'none' (no token, no TLS)");
-                authMethod = "none";
-            }
-
-            // Set security method
-            if ("psk".equals(authMethod)) {
-                securitySpinner.setSelection(2);
-            } else if ("none".equals(authMethod)) {
-                securitySpinner.setSelection(0);
-            } else {
-                securitySpinner.setSelection(1);
-            }
-
-            // Check for single_port mode
-            boolean singlePort = payload.optBoolean("single_port", false);
-
-            // Engine import: build EngineInfo list from QR data
-            if (engines.length() >= 1) {
-                discoveredEngines.clear();
-                for (int i = 0; i < engines.length(); i++) {
-                    JSONObject e = engines.getJSONObject(i);
-                    EngineInfo info = new EngineInfo();
-                    info.name = e.getString("name");
-                    info.port = e.getInt("port");
-                    info.host = primaryHost;
-                    info.tls = tls;
-                    info.token = token;
-                    info.psk = psk;
-                    info.authMethod = authMethod;
-                    info.fingerprint = fingerprint;
-                    info.externalHost = externalHost;
-                    info.tailscaleHost = tailscaleHost;
-                    info.relayHost = relayHost;
-                    info.relayPort = relayPort;
-                    info.relaySessionId = e.optString("relay_session", "");
-                    info.mdnsServiceName = e.optString("mdns_name", e.getString("name"));
-                    // In single_port mode, all engines share the same port
-                    if (singlePort) {
-                        int sharedPort = payload.optInt("port", e.getInt("port"));
-                        info.port = sharedPort;
-                        info.selectedEngine = info.name;
-                    }
-                    discoveredEngines.add(info);
-                }
-                if (engines.length() > 1) {
-                    showMultiEngineDialog();
-                } else {
-                    // Single engine: install directly and auto-activate
-                    configureAllEngines();
-                }
-            }
-
-            // Hide fetch engines button when QR already provided engine info
-            if (engines.length() > 0 && fetchEnginesButton != null) {
-                fetchEnginesButton.setVisibility(View.GONE);
-            }
-
-            String msg = String.format(getString(R.string.qr_engines_found),
-                    engines.length(), host);
-            DroidFishApp.toast(msg, Toast.LENGTH_SHORT);
-
-        } catch (Exception e) {
-            DroidFishApp.toast(getString(R.string.qr_invalid_payload), Toast.LENGTH_SHORT);
+            List<NetworkEngineImport.Profile> profiles = NetworkEngineImport.fromQr(qrContent);
+            if (profiles.size() == 1)
+                installProfiles(profiles);
+            else
+                showMultiEngineDialog(profiles);
+        } catch (org.json.JSONException e) {
+            DroidFishApp.toast(R.string.qr_invalid_payload, Toast.LENGTH_SHORT);
         }
     }
 
@@ -770,89 +601,33 @@ public class NetworkEngineConfig extends AppCompatActivity {
     // Multi-engine (C2)
     // ---------------------------------------------------------------
 
-    private void showMultiEngineDialog() {
-        String[] items = new String[discoveredEngines.size()];
-        for (int i = 0; i < discoveredEngines.size(); i++) {
-            items[i] = discoveredEngines.get(i).toString();
-        }
+    private void showMultiEngineDialog(List<NetworkEngineImport.Profile> profiles) {
+        String[] items = new String[profiles.size()];
+        for (int i = 0; i < profiles.size(); i++)
+            items[i] = profiles.get(i).toString();
 
         new AlertDialog.Builder(this)
             .setTitle(R.string.net_config_select_engines)
-            .setItems(items, (dialog, which) -> {
-                EngineInfo info = discoveredEngines.get(which);
-                portView.setText(String.valueOf(info.port));
-            })
-            .setNeutralButton(R.string.net_config_configure_all, (dialog, which) -> {
-                configureAllEngines();
-            })
+            .setItems(items, (dialog, which) ->
+                    installProfiles(Collections.singletonList(profiles.get(which))))
+            .setNeutralButton(R.string.net_config_configure_all,
+                    (dialog, which) -> installProfiles(profiles))
             .setNegativeButton(R.string.cancel, null)
             .show();
     }
 
-    private void configureAllEngines() {
-        if (configPath == null) return;
-
-        String baseDir = new File(configPath).getParent();
-        if (baseDir == null) baseDir = org.petero.droidfish.FileUtil.storageRoot()
-                + File.separator + "DroidFish" + File.separator + "uci";
-
-        int count = 0;
-        for (EngineInfo info : discoveredEngines) {
-            String path = baseDir + File.separator + info.name;
-            Log.i(TAG, "configureAllEngines: writing " + info.name
-                    + " auth=" + info.authMethod + " hasToken=" + (info.token != null && !info.token.isEmpty())
-                    + " engine=" + info.selectedEngine
-                    + " relay=" + info.relayHost + ":" + info.relayPort
-                    + " session=" + (info.relaySessionId != null ? info.relaySessionId.length() + "c" : "null"));
-            try (FileWriter fw = new FileWriter(new File(path), false)) {
-                fw.write("NETE\n");
-                fw.write(info.host + "\n");
-                fw.write(info.port + "\n");
-                fw.write((info.tls ? "tls" : "notls") + "\n");
-                fw.write(info.token + "\n");
-                fw.write(info.fingerprint + "\n");
-                fw.write(info.authMethod + "\n");
-                fw.write(info.psk + "\n");
-                fw.write(info.relayHost + "\n");
-                fw.write(info.relayPort + "\n");
-                fw.write(info.relaySessionId + "\n");
-                fw.write(info.externalHost + "\n");
-                fw.write(info.mdnsServiceName + "\n");
-                fw.write(info.selectedEngine + "\n");
-                fw.write(info.tailscaleHost + "\n");
-                count++;
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to write config for " + info.name, e);
-            }
-        }
-
-        DroidFishApp.toast(String.format(getString(R.string.net_config_engines_added), count),
-                Toast.LENGTH_SHORT);
-
-        // Clean up the original config file if it's not one of the new engine files
-        // (e.g., a generic "Network Server" placeholder that was opened for QR scanning)
-        if (configPath != null) {
-            File configFile = new File(configPath);
-            boolean isNewEngine = false;
-            for (EngineInfo ei : discoveredEngines) {
-                if (configFile.getName().equals(ei.name)) {
-                    isNewEngine = true;
-                    break;
-                }
-            }
-            if (!isNewEngine && configFile.exists()) {
-                configFile.delete();
-                Log.i(TAG, "Cleaned up placeholder config: " + configFile.getName());
-            }
-        }
-
-        // Auto-activate: set result so DroidFish switches to the first imported engine
-        if (!discoveredEngines.isEmpty()) {
-            String firstPath = baseDir + File.separator + discoveredEngines.get(0).name;
-            Intent resultIntent = new Intent();
-            resultIntent.putExtra(EXTRA_ACTIVATE_ENGINE, firstPath);
-            setResult(RESULT_OK, resultIntent);
+    private void installProfiles(List<NetworkEngineImport.Profile> profiles) {
+        try {
+            File directory = NetworkEngineFiles.privateDirectory(getNoBackupFilesDir());
+            List<String> installed = NetworkEngineImport.install(directory, profiles);
+            DroidFishApp.toast(String.format(getString(R.string.net_config_engines_added),
+                    installed.size()), Toast.LENGTH_SHORT);
+            Intent result = new Intent();
+            result.putExtra(EXTRA_ACTIVATE_ENGINE, installed.get(0));
+            setResult(RESULT_OK, result);
             finish();
+        } catch (IOException exception) {
+            DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
         }
     }
 
