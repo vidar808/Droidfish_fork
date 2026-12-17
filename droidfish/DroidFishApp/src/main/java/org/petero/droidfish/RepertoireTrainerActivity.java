@@ -34,6 +34,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.petero.droidfish.activities.OpeningExplorerActivity;
@@ -72,6 +73,7 @@ public class RepertoireTrainerActivity extends Activity {
     /** Accessed on the UI thread only, after loading. */
     RepertoireTrainer trainer;
     private int loadGeneration;
+    private boolean importAvailable;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -90,10 +92,12 @@ public class RepertoireTrainerActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         CharSequence s = status.getText(), f = feedback.getText();
+        int selection = cb.getSelectedSquare();
         initUI();
         status.setText(s);
         feedback.setText(f);
         showPosition();
+        if (trainer != null) cb.setSelection(selection);
     }
 
     @Override protected void onPause() {
@@ -136,14 +140,18 @@ public class RepertoireTrainerActivity extends Activity {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_HORIZONTAL);
         showButton = button(R.string.repertoire_show, v -> reveal());
-        nextButton = button(R.string.repertoire_next, v -> nextLine());
+        nextButton = button(R.string.repertoire_next, v -> {
+            if (importAvailable) startImport();
+            else nextLine();
+        });
         colorButton = button(userWhite ? R.string.repertoire_as_black : R.string.repertoire_as_white, v -> switchColor());
-        buttons.addView(showButton);
-        buttons.addView(nextButton);
-        buttons.addView(colorButton);
+        for (Button b : new Button[]{showButton, nextButton, colorButton})
+            buttons.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        side.addView(buttons);
         side.addView(status);
         side.addView(feedback);
-        side.addView(buttons);
+        ScrollView panel = new ScrollView(this);
+        panel.addView(side);
 
         // As in the main layout: fill the width (portrait) or height (landscape) and let
         // ChessBoard.onMeasure size the other side. A fixed square box would hit its
@@ -151,8 +159,8 @@ public class RepertoireTrainerActivity extends Activity {
         root.addView(cb, landscape
                 ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(side, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                         ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                          ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         Util.overrideViewAttribs(root);
         updateButtons();
@@ -170,6 +178,7 @@ public class RepertoireTrainerActivity extends Activity {
     private void load() {
         final int generation = ++loadGeneration;
         trainer = null;
+        importAvailable = false;
         schedule = RepertoireSchedule.fromJson(settings.getString(PREF_PROGRESS + (userWhite ? "white" : "black"), ""));
         final RepertoireSchedule sched = schedule;
         final boolean white = userWhite;
@@ -195,7 +204,8 @@ public class RepertoireTrainerActivity extends Activity {
                 if (generation != loadGeneration || isFinishing()) return;
                 if (loaded == null || loaded.size() == 0) {
                     status.setText(message != null ? message : getString(R.string.repertoire_empty));
-                    offerImport();
+                    importAvailable = true;
+                    updateButtons();
                     return;
                 }
                 trainer = loaded;
@@ -233,15 +243,11 @@ public class RepertoireTrainerActivity extends Activity {
         };
     }
 
-    private void offerImport() {
-        nextButton.setText(R.string.repertoire_import);
-        nextButton.setEnabled(true);
-        nextButton.setOnClickListener(v -> {
-            Intent i = new Intent(this, OpeningExplorerActivity.class);
-            i.putExtra(OpeningExplorerActivity.EXTRA_START_IMPORT, true);
-            startActivity(i);
-            finish();
-        });
+    private void startImport() {
+        Intent i = new Intent(this, OpeningExplorerActivity.class);
+        i.putExtra(OpeningExplorerActivity.EXTRA_START_IMPORT, true);
+        startActivity(i);
+        finish();
     }
 
     private void nextLine() {
@@ -335,8 +341,10 @@ public class RepertoireTrainerActivity extends Activity {
     private void updateButtons() {
         if (showButton == null) return;
         boolean ready = trainer != null;
+        showButton.setVisibility(ready ? View.VISIBLE : View.GONE);
         showButton.setEnabled(ready && trainer.userTurn());
-        nextButton.setEnabled(ready);
+        nextButton.setText(importAvailable ? R.string.repertoire_import : R.string.repertoire_next);
+        nextButton.setEnabled(ready || importAvailable);
         colorButton.setEnabled(true);
     }
 
