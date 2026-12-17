@@ -756,6 +756,11 @@ def managed_by_systemd():
     return bool(directory) and os.path.realpath(directory) == os.path.realpath(os.getcwd())
 
 
+def service_is_active():
+    return managed_by_systemd() and _output(
+        ["systemctl", "is-active", "chess-uci-server"]).strip() == "active"
+
+
 def start_server(cfg):
     """Start the server in the background and wait until it listens."""
     process = None
@@ -1011,7 +1016,7 @@ def command_down(args, console):
     cfg = load_existing_config()
     if running_record(cfg) is None:
         print("  The server is not running.")
-    elif managed_by_systemd():
+    elif service_is_active():
         command = as_admin(["systemctl", "stop", "chess-uci-server"])
         if subprocess.run(command).returncode != 0:
             raise SetupError(f"The service did not stop. Run: {' '.join(command)}")

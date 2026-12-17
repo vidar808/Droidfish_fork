@@ -105,7 +105,7 @@ if [[ "$delete_dir" =~ ^[Yy]$ ]]; then
 else
     echo ""
     echo "  Directory kept. You can delete it manually:"
-    echo "    rm -rf $SCRIPT_DIR"
+    echo "    rm -rf \"$SCRIPT_DIR\""
 fi
 
 # ── Done ─────────────────────────────────────────────────────────

@@ -16,6 +16,7 @@ usage() {
     echo "  --connect MODE       who can connect: lan (default), tailscale, open or relay"
     echo "  --relay-host HOST    your relay server, with --connect relay"
     echo "  --relay-port PORT    its port"
+    echo "  --advertise HOST     address for phones to use, if the detected one is wrong"
     echo "  --no-start           set up only"
 }
 
@@ -28,7 +29,7 @@ while [ $# -gt 0 ]; do
         --service)  SERVICE=yes ;;
         --yes|-y)   INTERACTIVE=0; UP_ARGS+=("$1") ;;
         --no-start) START=0; UP_ARGS+=("$1") ;;
-        --connect|--relay-host|--relay-port)
+        --connect|--relay-host|--relay-port|--advertise)
             [ $# -ge 2 ] || { usage; exit 2; }
             UP_ARGS+=("$1" "$2"); shift ;;
         --help|-h)  usage; exit 0 ;;
@@ -122,6 +123,8 @@ if [ "$SERVICE" = yes ]; then
     [ "$INTERACTIVE" -eq 1 ] || SUDO="sudo -n"
     [ "$(id -u)" -ne 0 ] || SUDO=""
     SERVICE_PY=$(command -v "$PY")
+    "$PY" chess.py down > /dev/null
+    UNIT_DIR=${SCRIPT_DIR//%/%%}            # % is special in unit files
     $SUDO tee "$SERVICE_FILE" > /dev/null <<UNIT
 [Unit]
 Description=Chess UCI Server
@@ -131,9 +134,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$(id -un)
-WorkingDirectory=$SCRIPT_DIR
-ExecStart=$SERVICE_PY $SCRIPT_DIR/chess.py
-ExecStop=$SERVICE_PY $SCRIPT_DIR/chess.py --stop
+WorkingDirectory=$UNIT_DIR
+ExecStart="${SERVICE_PY//%/%%}" "$UNIT_DIR/chess.py"
+ExecStop="${SERVICE_PY//%/%%}" "$UNIT_DIR/chess.py" --stop
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
@@ -143,13 +146,13 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
-    "$PY" chess.py down > /dev/null
     $SUDO systemctl daemon-reload
     $SUDO systemctl enable chess-uci-server
     if [ "$START" -eq 1 ]; then
         $SUDO systemctl restart chess-uci-server
         echo "  The server now starts with this computer. Its log: journalctl -u chess-uci-server"
         sleep 3
+        STATUS=0
         "$PY" "$SCRIPT_DIR/chess.py" doctor || STATUS=$?
     fi
 fi

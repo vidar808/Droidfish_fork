@@ -152,3 +152,12 @@ def test_service_start_stop_and_working_directory_agree():
     assert Path(start[1]).parent == Path(unit["Service"]["WorkingDirectory"])
     assert unit["Service"]["User"] not in ("root", "0")
     assert unit["Service"]["Restart"] == "on-failure"
+
+
+def test_service_file_survives_spaces_in_the_path():
+    text = (LINUX / "install.sh").read_text()
+    for key in ("ExecStart", "ExecStop"):
+        assert f'{key}="${{SERVICE_PY//%/%%}}" "$UNIT_DIR/chess.py"' in text
+    # The background server must release the port before the service exists:
+    # afterwards "down" acts on the service
+    assert text.index("chess.py down") < text.index("<<UNIT")
