@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6 to 8.1, where cloud backups are not encrypted on the device: only
+     the user's games. Settings are left out since they may hold a Lichess token.
+     Android cancels the whole backup above 25 MB, so every list here names what
+     to include instead of copying engine data, books and tablebases. -->
+<full-backup-content>
+    <include domain="external" path="DroidFish/pgn/" />
+    <include domain="external" path="DroidFish/epd/" />
+</full-backup-content>

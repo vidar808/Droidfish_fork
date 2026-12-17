@@ -556,10 +556,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             if (found.isEmpty()) {
                 DroidFishApp.toast(getString(R.string.no_servers_found), Toast.LENGTH_SHORT);
             } else if (found.size() == 1) {
-                NetworkDiscovery.DiscoveredEngine engine = found.get(0);
-                hostView.setText(engine.host);
-                portView.setText(String.valueOf(engine.port));
-                tlsView.setChecked(engine.tls);
+                useDiscoveredEngine(found.get(0));
             } else {
                 showDiscoveredEngineDialog(found);
             }
@@ -580,6 +577,16 @@ public class NetworkEngineConfig extends AppCompatActivity {
         super.onDestroy();
     }
 
+    private void useDiscoveredEngine(NetworkDiscovery.DiscoveredEngine engine) {
+        hostView.setText(engine.host);
+        portView.setText(String.valueOf(engine.port));
+        // Anyone on the local network can announce a server, so an announcement may
+        // turn TLS on but never off. Without TLS the access token is sent in clear
+        // text; only the user can decide that, with the check box.
+        if (engine.tls)
+            tlsView.setChecked(true);
+    }
+
     private void showDiscoveredEngineDialog(List<NetworkDiscovery.DiscoveredEngine> engines) {
         String[] items = new String[engines.size()];
         for (int i = 0; i < engines.size(); i++) {
@@ -587,12 +594,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
         new AlertDialog.Builder(this)
             .setTitle(R.string.select_discovered_engine)
-            .setItems(items, (dialog, which) -> {
-                NetworkDiscovery.DiscoveredEngine engine = engines.get(which);
-                hostView.setText(engine.host);
-                portView.setText(String.valueOf(engine.port));
-                tlsView.setChecked(engine.tls);
-            })
+            .setItems(items, (dialog, which) -> useDiscoveredEngine(engines.get(which)))
             .setNegativeButton(R.string.cancel, null)
             .show();
     }

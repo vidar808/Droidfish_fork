@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. See res/xml/backup_rules.xml for the choice of files. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="opening-explorer-imported.db" />
+        <include domain="external" path="DroidFish/pgn/" />
+        <include domain="external" path="DroidFish/epd/" />
+    </cloud-backup>
+    <!-- Directly to the user's new device, without a size limit: everything except
+         what the app installs again by itself. -->
+    <device-transfer>
+        <exclude domain="file" path="rodent/" />
+        <exclude domain="file" path="opening-books/" />
+        <exclude domain="file" path="engine/" />
+        <exclude domain="file" path="engine-logs/" />
+        <exclude domain="file" path="shared/" />
+    </device-transfer>
+</data-extraction-rules>

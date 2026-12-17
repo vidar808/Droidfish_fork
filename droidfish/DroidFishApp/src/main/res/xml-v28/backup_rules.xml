@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11. Settings may hold a Lichess token, so they only leave the
+     device encrypted. See res/xml/backup_rules.xml for the choice of files. -->
+<full-backup-content>
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption" />
+    <include domain="file" path="opening-explorer-imported.db" requireFlags="clientSideEncryption" />
+    <include domain="external" path="DroidFish/pgn/" requireFlags="clientSideEncryption" />
+    <include domain="external" path="DroidFish/epd/" requireFlags="clientSideEncryption" />
+</full-backup-content>
