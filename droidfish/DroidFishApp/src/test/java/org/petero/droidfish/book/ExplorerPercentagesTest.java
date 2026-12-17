@@ -13,6 +13,7 @@ public class ExplorerPercentagesTest {
         assertArrayEquals(new int[]{34, 33, 33}, percentages(1, 1, 1));
         assertArrayEquals(new int[]{17, 33, 50}, percentages(1, 2, 3));
         assertArrayEquals(new int[]{0, 0, 0}, percentages(0, 0, 0));
+        assertArrayEquals(new int[]{34, 33, 33}, percentages(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE));
         assertArrayEquals(new int[]{0, 0, 100}, percentages(0, 0, Long.MAX_VALUE));
     }
 

@@ -115,8 +115,7 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             long total = sumWhite + sumDraws + sumBlack;
             holder.gamePct.setText("");
             holder.gameCount.setText(LichessExplorerBook.formatNumber(total));
-            int[] result = OpeningExplorer.percentages(sumWhite, sumDraws, sumBlack);
-            holder.wdlBar.setPercentages(result[0], result[1], result[2]);
+            holder.setResults(sumWhite, sumDraws, sumBlack);
             convertView.setBackgroundColor(0x1ABAB6AD);
         } else {
             // Regular move row
@@ -137,8 +136,7 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
                 holder.gameCount.setText(LichessExplorerBook.formatNumber(moveTotal));
             else
                 holder.gameCount.setText(move.lineCount > 0 ? getContext().getString(R.string.explorer_curated_move) : "");
-            int[] result = OpeningExplorer.percentages(move.white, move.draws, move.black);
-            holder.wdlBar.setPercentages(result[0], result[1], result[2]);
+            holder.setResults(move.white, move.draws, move.black);
             convertView.setBackgroundColor(0x00000000);
         }
 
@@ -150,5 +148,13 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
         TextView gamePct;
         TextView gameCount;
         WDLBarView wdlBar;
+
+        void setResults(long white, long draws, long black) {
+            int[] pct = OpeningExplorer.percentages(white, draws, black);
+            wdlBar.setPercentages(pct[0], pct[1], pct[2]);
+            wdlBar.setContentDescription(pct[0] + pct[1] + pct[2] == 0 ? null :
+                    wdlBar.getResources().getString(R.string.explorer_hdr_wdb) + ", " +
+                    pct[0] + "% / " + pct[1] + "% / " + pct[2] + "%");
+        }
     }
 }

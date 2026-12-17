@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.view.View;
 import android.widget.ListView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -14,6 +15,7 @@ import org.junit.runner.RunWith;
 import org.petero.droidfish.R;
 import org.petero.droidfish.Util;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
+import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.Position;
@@ -68,7 +70,8 @@ public class LocalExplorerTest {
     @Test public void bundledResultsHaveConsistentDisplayPercentages() throws Exception {
         File file = LocalBookDatabase.bundledFile(context);
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
-             Cursor rows = db.rawQuery("SELECT white,draws,black FROM moves WHERE games > 0", null)) {
+             Cursor rows = db.rawQuery("SELECT white,draws,black FROM moves WHERE games > 0 " +
+                     "UNION ALL SELECT white,draws,black FROM positions WHERE games > 0", null)) {
             assertTrue(rows.getCount() > 0);
             while (rows.moveToNext()) {
                 int[] pct = OpeningExplorer.percentages(rows.getLong(0), rows.getLong(1), rows.getLong(2));
@@ -79,6 +82,24 @@ public class LocalExplorerTest {
                 }
             }
         }
+    }
+
+    @Test public void explorerBarsDescribeResultsAndClearRecycledRows() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(context, new ArrayList<>());
+            ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+            moves.add(new OpeningExplorer.ExplorerMove("d5c4", "dxc4", 5, 3, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("e7e6", "e6", 0, 0, 0, 0, 1, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 5, 3, 0, moves));
+            ListView list = new ListView(context);
+            View row = adapter.getView(0, null, list);
+            View bar = row.findViewById(R.id.wdlBar);
+            assertTrue(bar.getContentDescription().toString().endsWith("63% / 37% / 0%"));
+            adapter.getView(1, row, list);
+            assertNull(bar.getContentDescription());
+            adapter.getView(2, row, list);
+            assertTrue(bar.getContentDescription().toString().endsWith("63% / 37% / 0%"));
+        });
     }
 
     @Test public void importedTranspositionsKeepEachMoveResultIndependent() throws Exception {
