@@ -107,6 +107,7 @@ public class NetworkEngine extends UCIEngineBase {
     private int relayPort = 0;
     private String relaySessionId = "";
     private String externalHost = "";
+    private int externalPort;
     private String tailscaleHost = ""; // Tailnet address or MagicDNS name (NETE line 15)
     private String mdnsServiceName = "";
     private String selectedEngine = "";
@@ -181,6 +182,7 @@ public class NetworkEngine extends UCIEngineBase {
         relayPort = 0;
         relaySessionId = "";
         externalHost = "";
+        externalPort = 0;
         tailscaleHost = "";
         selectedEngine = "";
 
@@ -231,6 +233,13 @@ public class NetworkEngine extends UCIEngineBase {
             }
             if (lines.length >= 15) {
                 tailscaleHost = lines[14].trim();
+            }
+            if (lines.length >= 16) {
+                try {
+                    int parsedExternalPort = Integer.parseInt(lines[15].trim());
+                    if (parsedExternalPort >= 1 && parsedExternalPort <= 65535)
+                        externalPort = parsedExternalPort;
+                } catch (NumberFormatException ignore) {}
             }
         } catch (IOException | NumberFormatException e) {
             Log.e(TAG, "Failed to parse network engine config", e);
@@ -579,6 +588,8 @@ public class NetworkEngine extends UCIEngineBase {
      *  Returns the first successful socket connection.
      */
     private Socket connectWithStrategy() throws IOException {
+        boolean hasLan = host != null && !host.isEmpty();
+        int wanPort = externalPort == 0 ? portNr : externalPort;
         boolean hasExternal = externalHost != null && !externalHost.isEmpty();
         boolean hasRelay = relayHost != null && !relayHost.isEmpty()
                 && relaySessionId != null && !relaySessionId.isEmpty()
@@ -599,7 +610,7 @@ public class NetworkEngine extends UCIEngineBase {
                 + " hasTailscale=" + hasTailscale);
 
         // If no alternate endpoints, use standard retry logic
-        if (!hasExternal && !hasRelay && !hasMdns && !hasTailscale) {
+        if (hasLan && !hasExternal && !hasRelay && !hasMdns && !hasTailscale) {
             fileLog.w(TAG, "No alternate endpoints — falling back to connectWithRetry()");
             return connectWithRetry();
         }
@@ -637,15 +648,17 @@ public class NetworkEngine extends UCIEngineBase {
         }
 
         // 1. Try LAN direct (fast timeout, hardcoded IP)
-        checkShutdown();
-        try {
-            Log.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
-            fileLog.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
-            return createSocketTo(host, portNr, LAN_TIMEOUT_MS);
-        } catch (IOException e) {
-            Log.i(TAG, "Strategy: LAN failed: " + e.getMessage());
-            fileLog.w(TAG, "Strategy: LAN failed: " + e.getMessage());
-            failures.add("LAN(" + host + ":" + portNr + "): " + e.getMessage());
+        if (hasLan) {
+            checkShutdown();
+            try {
+                Log.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
+                fileLog.i(TAG, "Strategy: trying LAN " + host + ":" + portNr);
+                return createSocketTo(host, portNr, LAN_TIMEOUT_MS);
+            } catch (IOException e) {
+                Log.i(TAG, "Strategy: LAN failed: " + e.getMessage());
+                fileLog.w(TAG, "Strategy: LAN failed: " + e.getMessage());
+                failures.add("LAN(" + host + ":" + portNr + "): " + e.getMessage());
+            }
         }
 
         // 1b. Try the Tailscale address. Reachable from anywhere when the phone's
@@ -663,13 +676,13 @@ public class NetworkEngine extends UCIEngineBase {
             }
         }
 
-        // 2. Try UPnP external IP (skip if same as host — already tried)
-        if (hasExternal && !externalHost.equals(host)) {
+        // 2. Try the external endpoint if distinct from the LAN endpoint.
+        if (hasExternal && (!externalHost.equals(host) || wanPort != portNr)) {
             checkShutdown();
             try {
-                Log.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + portNr);
-                fileLog.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + portNr);
-                return createSocketTo(externalHost, portNr, UPNP_TIMEOUT_MS);
+                Log.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + wanPort);
+                fileLog.i(TAG, "Strategy: trying UPnP " + externalHost + ":" + wanPort);
+                return createSocketTo(externalHost, wanPort, UPNP_TIMEOUT_MS);
             } catch (IOException e) {
                 Log.i(TAG, "Strategy: UPnP failed: " + e.getMessage());
                 fileLog.w(TAG, "Strategy: UPnP failed: " + e.getMessage());
@@ -694,7 +707,7 @@ public class NetworkEngine extends UCIEngineBase {
         // 4. Fall back to standard retry on primary host
         //    Skip if relay was available — retrying an unreachable host wastes time.
         checkShutdown();
-        if (hasRelay) {
+        if (hasRelay || !hasLan) {
             StringBuilder sb = new StringBuilder("All connection strategies failed:\n");
             for (String f : failures) {
                 sb.append("  - ").append(f).append("\n");

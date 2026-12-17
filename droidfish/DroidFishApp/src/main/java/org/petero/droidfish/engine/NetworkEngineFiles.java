@@ -36,6 +36,11 @@ import org.petero.droidfish.FileUtil;
 public final class NetworkEngineFiles {
     private NetworkEngineFiles() {}
 
+    /** Internal network profile storage, excluded from Android backup. */
+    public static File privateDirectory(File noBackupFilesDir) {
+        return new File(noBackupFilesDir, "network-engines");
+    }
+
     /** True for names the engine folder uses for other things: the built-in
      *  engines and data files (options, books, networks, logs). */
     public static boolean reservedName(String name) {
@@ -80,7 +85,7 @@ public final class NetworkEngineFiles {
     private static List<String> list(File dir, boolean selectedOnly) {
         File[] files = dir.listFiles(f -> {
             String path = f.getAbsolutePath();
-            if (!f.isFile() || reservedName(path) || !isNetworkEngine(path))
+            if (!f.isFile() || reservedName(f.getName()) || !isNetworkEngine(path))
                 return false;
             if (!selectedOnly)
                 return true;

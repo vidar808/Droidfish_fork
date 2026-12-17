@@ -22,7 +22,6 @@ package org.petero.droidfish;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,8 +36,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import org.petero.droidfish.BuildConfig;
 import org.petero.droidfish.activities.NetworkEngineConfig;
@@ -58,6 +55,7 @@ import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.engine.DroidComputerPlayer.EloData;
 import org.petero.droidfish.engine.EngineUtil;
 import org.petero.droidfish.engine.NetworkEngineFiles;
+import org.petero.droidfish.engine.NetworkEngineImport;
 import org.petero.droidfish.engine.UCIOptions;
 import org.petero.droidfish.gamelogic.DroidChessController;
 import org.petero.droidfish.gamelogic.ChessParseError;
@@ -862,142 +860,26 @@ public class DroidFish extends AppCompatActivity
             return;
         }
         try {
-            String jsonStr;
+            List<NetworkEngineImport.Profile> profiles;
             android.content.ContentResolver resolver = getContentResolver();
             try (InputStream in = resolver.openInputStream(data)) {
                 if (in == null)
                     throw new IOException("No input stream");
-                jsonStr = FileUtil.readFromStream(in);
+                profiles = NetworkEngineImport.fromConnectionFile(in);
             }
 
-            JSONObject root = new JSONObject(jsonStr);
-            if (!"chess-uci-server".equals(root.optString("type", ""))) {
-                DroidFishApp.toast(R.string.invalid_connection_file, Toast.LENGTH_SHORT);
-                return;
+            List<String> installed = NetworkEngineImport.install(privateNetworkFolder(), profiles);
+            DroidFishApp.toast(String.format(getString(R.string.engines_imported), installed.size()),
+                    Toast.LENGTH_SHORT);
+            if (installed.size() == 1) {
+                String engine = installed.get(0);
+                settings.edit().putString("engine", engine).apply();
+                setEngineOptions(false);
+                setEngine(engine);
             }
-            int version = root.optInt("version", 0);
-            if (version < 1) {
-                DroidFishApp.toast(R.string.invalid_connection_file, Toast.LENGTH_SHORT);
-                return;
-            }
-
-            JSONObject security = root.optJSONObject("security");
-            boolean tls = false;
-            String authMethod = "token";
-            String token = "";
-            String psk = "";
-            String fingerprint = "";
-            if (security != null) {
-                tls = security.optBoolean("tls", false);
-                authMethod = security.optString("auth_method", "token");
-                token = security.optString("token", "");
-                psk = security.optString("psk", "");
-                fingerprint = security.optString("fingerprint", "");
-            }
-
-            JSONArray engines = root.getJSONArray("engines");
-            boolean singlePort = root.optBoolean("single_port", false);
-            int sharedPort = root.optInt("port", 0);
-            int count = 0;
-            String lastConfigPath = null;
-
-            String sep = File.separator;
-            String engineDir = FileUtil.storageRoot() + sep +
-                    engineDir(this) + sep;
-            new File(engineDir).mkdirs();
-
-            for (int i = 0; i < engines.length(); i++) {
-                JSONObject eng = engines.getJSONObject(i);
-                String name = eng.getString("name");
-                int port = eng.getInt("port");
-                JSONObject endpoints = eng.optJSONObject("endpoints");
-
-                String lanHost = "";
-                String externalHost = "";
-                String tailscaleHost = "";
-                String relayHost = "";
-                int relayPort = 0;
-                String relaySession = "";
-                String mdnsName = eng.optString("mdns_name", name);
-                String selectedEngine = "";
-
-                // In single_port mode, all engines share the same port
-                if (singlePort && sharedPort > 0) {
-                    port = sharedPort;
-                    selectedEngine = name;
-                }
-
-                if (endpoints != null) {
-                    JSONObject lan = endpoints.optJSONObject("lan");
-                    if (lan != null) {
-                        lanHost = lan.optString("host", "");
-                        if (!singlePort) {
-                            port = lan.optInt("port", port);
-                        }
-                    }
-                    JSONObject upnp = endpoints.optJSONObject("upnp");
-                    if (upnp != null) {
-                        externalHost = upnp.optString("host", "");
-                    }
-                    JSONObject tailscale = endpoints.optJSONObject("tailscale");
-                    if (tailscale != null) {
-                        tailscaleHost = tailscale.optString("host", "");
-                    }
-                    JSONObject relay = endpoints.optJSONObject("relay");
-                    if (relay != null) {
-                        relayHost = relay.optString("host", "");
-                        relayPort = relay.optInt("port", 0);
-                        relaySession = relay.optString("session_id", "");
-                    }
-                }
-
-                if (lanHost.isEmpty()) {
-                    lanHost = root.optString("server_name", "").replaceAll("[^0-9.]", "");
-                }
-
-                // Prefer external_host (WAN IP) as primary host when available;
-                // mDNS discovery handles the local-network case regardless.
-                String primaryHost = !externalHost.isEmpty() ? externalHost : lanHost;
-
-                // Write extended NETE file (15 lines)
-                String configPath = engineDir + name;
-                try (FileWriter fw = new FileWriter(configPath)) {
-                    fw.write("NETE\n");
-                    fw.write(primaryHost + "\n");
-                    fw.write(port + "\n");
-                    fw.write((tls ? "tls" : "notls") + "\n");
-                    fw.write(token + "\n");
-                    fw.write(fingerprint + "\n");
-                    fw.write(authMethod + "\n");
-                    fw.write(psk + "\n");
-                    fw.write(relayHost + "\n");
-                    fw.write(relayPort + "\n");
-                    fw.write(relaySession + "\n");
-                    fw.write(externalHost + "\n");
-                    fw.write(mdnsName + "\n");
-                    fw.write(selectedEngine + "\n");
-                    fw.write(tailscaleHost + "\n");
-                    count++;
-                    lastConfigPath = configPath;
-                }
-            }
-
-            String msg = String.format(getString(R.string.engines_imported), count);
-            DroidFishApp.toast(msg, Toast.LENGTH_SHORT);
-
-            // If single engine, auto-select it
-            if (count == 1 && lastConfigPath != null) {
-                setEngine(lastConfigPath);
-            }
-
-        } catch (Exception e) {
+        } catch (IOException | org.json.JSONException e) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
         }
-    }
-
-    /** Get the engine config directory name. */
-    private static String engineDir(Context ctx) {
-        return "DroidFish" + File.separator + "uci";
     }
 
     private byte[] strToByteArr(String str) {
@@ -1528,10 +1410,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     private void setEngine(String engine) {
-        if (!storageAvailable()) {
-            if (!isBuiltinEngine(engine))
-                engine = "stockfish";
-        }
+        if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
+            engine = "stockfish";
         ctrl.setEngine(engine);
         setEngineTitle(engine, ctrl.eloData().getEloToUse());
     }
@@ -3111,6 +2991,11 @@ public class DroidFish extends AppCompatActivity
             }
         }
 
+        for (String path : NetworkEngineFiles.all(privateNetworkFolder())) {
+            ids.add(path);
+            items.add(new File(path).getName());
+        }
+
         String currEngine = ctrl.getEngine();
         int defaultItem = 0;
         final int nEngines = items.size();
@@ -3848,7 +3733,7 @@ public class DroidFish extends AppCompatActivity
     /** Return true if engine UCI options can be set now. */
     private boolean canSetEngineOptions() {
         String engine = settings.getString("engine", "stockfish");
-        if (!storageAvailable() && !isBuiltinEngine(engine))
+        if (!storageAvailable() && !isBuiltinEngine(engine) && !isPrivateNetworkEngine(engine))
             return false;
         UCIOptions uciOpts = ctrl.getUCIOptions();
         if (uciOpts == null)
@@ -3878,10 +3763,31 @@ public class DroidFish extends AppCompatActivity
         return new File(FileUtil.storageRoot() + File.separator + engineDir);
     }
 
+    private File privateNetworkFolder() {
+        return NetworkEngineFiles.privateDirectory(getNoBackupFilesDir());
+    }
+
+    private boolean isPrivateNetworkEngine(String path) {
+        return privateNetworkFolder().equals(new File(path).getParentFile()) &&
+                NetworkEngineFiles.isNetworkEngine(path);
+    }
+
+    private List<String> networkEngines(boolean selectedOnly) {
+        File privateFolder = privateNetworkFolder();
+        if (selectedOnly) {
+            List<String> files = NetworkEngineFiles.withSelectedEngine(privateFolder);
+            files.addAll(NetworkEngineFiles.withSelectedEngine(engineFolder()));
+            return files;
+        }
+        List<String> files = NetworkEngineFiles.all(privateFolder);
+        files.addAll(NetworkEngineFiles.all(engineFolder()));
+        return files;
+    }
+
     /** Return true if any network engine NETE files exist that have a
      *  selectedEngine (line 14) — i.e. actual engines, not server configs. */
     private boolean hasNetworkEngines() {
-        return !NetworkEngineFiles.withSelectedEngine(engineFolder()).isEmpty();
+        return !networkEngines(true).isEmpty();
     }
 
     /** Dialog to select a network engine for UCI option configuration.
@@ -3889,7 +3795,7 @@ public class DroidFish extends AppCompatActivity
      *  filtering out bare server configs (those belong in Configure Network Server). */
     private Dialog networkEngineUciDialog() {
         final List<String> itemList = new ArrayList<>();
-        final List<String> idList = NetworkEngineFiles.withSelectedEngine(engineFolder());
+        final List<String> idList = networkEngines(true);
         for (String path : idList)
             itemList.add(new File(path).getName());
         final int numItems = itemList.size();
@@ -3939,11 +3845,11 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog networkEngineDialog() {
-        final File folder = engineFolder();
+        final File folder = privateNetworkFolder();
         // Group NETE files by server (host:port) so multi-engine imports
         // from the same server appear as a single entry.
         java.util.LinkedHashMap<String, java.util.List<String>> serverGroups =
-                NetworkEngineFiles.groupByServer(NetworkEngineFiles.all(folder));
+                NetworkEngineFiles.groupByServer(networkEngines(false));
 
         // Build dialog items: one entry per server, plus New + Setup Guide
         List<String> itemList = new ArrayList<>();
@@ -4019,12 +3925,12 @@ public class DroidFish extends AppCompatActivity
         engineNameView.setText("");
         final Runnable createEngine = () -> {
             String engineName = engineNameView.getText().toString();
-            String sep = File.separator;
-            String pathName = FileUtil.storageRoot() + sep + engineDir + sep + engineName;
-            File file = new File(pathName);
+            File file = new File(privateNetworkFolder(), engineName);
+            String pathName = file.getPath();
             boolean nameOk = true;
             int errMsg = -1;
-            if (engineName.contains("/")) {
+            if (engineName.isEmpty() || engineName.startsWith(".") ||
+                    engineName.contains("/") || engineName.contains("\\")) {
                 nameOk = false;
                 errMsg = R.string.slash_not_allowed;
             } else if (NetworkEngineFiles.reservedName(engineName) || file.exists()) {
