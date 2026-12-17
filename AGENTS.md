@@ -2,7 +2,7 @@
 
 This repository contains the DroidFish Android fork, its bundled engines and the Python UCI server/relay. Other chess projects on the machine are outside scope.
 
-GitHub Issues at https://github.com/vidar808/Droidfish_fork/issues is the live work queue. Read [CONTRIBUTING.md](CONTRIBUTING.md) before implementation. Historical local `DF-*` records, ignored tools and QA snapshots may exist in older checkouts; they are evidence, not an additional public queue or a source of integration approval.
+GitHub Issues at https://github.com/vidar808/pawncraft/issues is the live work queue. Read [CONTRIBUTING.md](CONTRIBUTING.md) before implementation. Historical local `DF-*` records, ignored tools and QA snapshots may exist in older checkouts; they are evidence, not an additional public queue or a source of integration approval.
 
 - Read the issue and record acceptance criteria, an owner, branch/worktree and intended file scope before starting. Coordinate overlapping edits with the owner. Claims are cooperative, not locks across independent clones.
 - Use an isolated branch/worktree per issue. Stage explicit owned files. Preserve other agents' work and historical evidence; do not force push, reset a shared branch, use broad stashes or bundle unrelated work.

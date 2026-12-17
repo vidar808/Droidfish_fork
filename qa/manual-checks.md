@@ -2,7 +2,7 @@
 
 This register covers capabilities that a passing automated profile does not fully qualify. Use the **local DroidFish fork**, its installed APK and its Python server. Other chess projects are outside scope. Record the source manifest, APK SHA-256, device/API/ABI, engine identity, configuration and observed result with each run. Use synthetic games, credentials and a disposable device; preserve failed attempts.
 
-The live qualification queue is [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3); consult [current status](../docs/current-status.md) for executed follow-ups. The play board has focused `android-ui` and opt-in actual `android-talkback` regressions. UX-02 below still covers the wider application.
+The live qualification queue is [issue #3](https://github.com/vidar808/pawncraft/issues/3); consult [current status](../docs/current-status.md) for executed follow-ups. The play board has focused `android-ui` and opt-in actual `android-talkback` regressions. UX-02 below still covers the wider application.
 
 Status values: `PASS`, `FAIL`, `BLOCKED` (state the prerequisite), `NOT RUN`. A blocked or unrun check is not a pass. A release decision must identify which remaining gaps are acceptable for that release.
 

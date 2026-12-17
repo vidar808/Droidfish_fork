@@ -1,5 +1,7 @@
 # DroidFish fork project study
 
+> Links to test evidence and source snapshots that are not part of this repository were removed; their names are kept.
+
 > **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
 
 **Status: completed source and bounded executable study.** Reviewed on 5 December 2026 UTC. Main subject: [vidar808/Droidfish_fork](https://github.com/vidar808/Droidfish_fork), checked out at `/var/opt/CHESS`. Other chess projects on the machine are excluded.
@@ -90,7 +92,7 @@ The largest integration concentration is `DroidFish.java`, about **4,400 lines**
 
 Refactoring is justified at these boundaries, but a wholesale rewrite would put mature chess functionality at risk. First isolate the new-game transaction, connection lifecycle, and persistence results behind small interfaces, each covered by observable behavior checks. Extract UI and server modules incrementally after those contracts exist.
 
-Sources: [main activity](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [controller](studies/2026-12-05/closing-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/DroidChessController.java), [engine coordinator](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/DroidComputerPlayer.java), [server](studies/2026-12-05/baseline-source/chess-uci-server/chess.py).
+Sources: main activity, controller, engine coordinator, server.
 
 ## UX, navigation, and accessibility
 
@@ -114,7 +116,7 @@ Use one new-game operation accepting side, engine, strength mode, and clock conf
 
 Acceptance: start White and Black games from Analysis, Two Players, and an existing played game; verify initial position, selected side, first engine move, displayed mode, clocks, reload behavior, and prior-game recovery. Repeat with No time limit.
 
-Evidence: [`showQuickPlayDialog()` around line 3139](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [`newGameMode()` around 1942 and `startNewGame()` around 2521](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [controller `newGame()`/`startGame()`, 102–148](studies/2026-12-05/closing-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/DroidChessController.java).
+Evidence: `showQuickPlayDialog()` around line 3139, `newGameMode()` around 1942 and `startNewGame()` around 2521, controller `newGame()`/`startGame()`, 102–148.
 
 ### G04 — Difficulty setup must follow the selected engine
 
@@ -126,7 +128,7 @@ Quick Play hardcodes **1320–3190**, a Stockfish range, and writes `UCI_LimitSt
 
 Reuse negotiated UCI capabilities. Show the selected engine and supported strength mode, derive its range dynamically, and explain when it cannot honor a requested setting. Preserve a convenient ordinary-play default and remember the user's last valid choice. A nominal UCI Elo setting should not be presented as a precise human rating for every engine, device, and time control.
 
-Evidence: [QuickPlayDialog, 48–60 and 86–103](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/QuickPlayDialog.java), [ordinary strength capability check](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [Rodent options](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/cpp/rodent/uci_options.cpp), [Patricia options](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/cpp/patricia/src/uci.h), [option range rejection](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/UCIOptions.java).
+Evidence: QuickPlayDialog, 48–60 and 86–103, ordinary strength capability check, Rodent options, Patricia options, option range rejection.
 
 ### U01 — Increase touch targets and expose board semantics
 
@@ -138,7 +140,7 @@ The custom board classes inspected do not expose an evident virtual accessibilit
 
 Color-only gambit arrows and win/draw/loss percentages should also have text or shape equivalents. Check contrast against every supported board theme rather than assuming a color name is sufficient.
 
-Evidence: [toolbar layout](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/res/layout/main.xml), [button sizing](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [custom board](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/view/ChessBoard.java), [play-board input](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/ChessBoardPlay.java).
+Evidence: toolbar layout, button sizing, custom board, play-board input.
 
 ### U02 — Localize and simplify the first-game experience
 
@@ -148,7 +150,7 @@ Quick Play embeds English time labels and the `ELO:` prefix in Java. Its rating 
 
 Move user-visible strings into resources, initialize text explicitly, remember validated choices, and offer an engine-aware casual setup. Keep the existing analysis workspace available through an explicit task choice: **Play**, **Analyze**, or **Study openings**. This is a proposed navigation improvement, not a measured claim about user preference.
 
-Evidence: [QuickPlayDialog](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/QuickPlayDialog.java), [Quick Play layout](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/res/layout/quick_play_dialog.xml).
+Evidence: QuickPlayDialog, Quick Play layout.
 
 ## Gameplay, rules, and clocks
 
@@ -168,7 +170,7 @@ Quick Play passes `movesPerSession=60` for presets labeled as ordinary Bullet, B
 
 Use sudden-death semantics (`movesPerSession=0`) for whole-game presets, retaining explicitly named period-based controls separately. Verify 1+0, 5+0, and 15+10 across the move-60 boundary, save/resume, undo, and engine `go` parameters.
 
-Evidence: [Quick Play time setup](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [TimeControl.moveMade()](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControl.java), [executed clock log](studies/2026-12-05/rules-clock.log).
+Evidence: Quick Play time setup, TimeControl.moveMade(), [executed clock log](studies/2026-12-05/rules-clock.log).
 
 ### G03 — Chess clocks use adjustable wall time
 
@@ -178,7 +180,7 @@ Elapsed time is derived from `System.currentTimeMillis()` call sites and wall-ti
 
 Use Android's monotonic elapsed-time clock for durations and scheduling. Keep calendar time only for timestamps. Define background/pause behavior explicitly, and cover forward/backward wall-clock changes independently of legitimate game pauses.
 
-Evidence: [clock arithmetic](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/TimeControl.java), [game clock callers](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Game.java), [probe log](studies/2026-12-05/rules-clock.log).
+Evidence: clock arithmetic, game clock callers, [probe log](studies/2026-12-05/rules-clock.log).
 
 ### G05 — Patricia aliases strength limiting to Chess960
 
@@ -188,7 +190,7 @@ Patricia's `setoption` parser handles `UCI_LimitStrength` and `UCI_Chess960` in 
 
 Separate the option handlers and ignore unsupported options. Do not infer that ordinary DroidFish necessarily sends this command to Patricia: the GUI's capability filtering may reject it. Test the engine's raw UCI contract as well as GUI-mediated configuration.
 
-Evidence: [Patricia parser, 249–261](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/cpp/patricia/src/uci.h).
+Evidence: Patricia parser, 249–261.
 
 ### G06 — Define the rules supported by each game mode
 
@@ -200,7 +202,7 @@ Make the intended casual-play rules explicit, then add missing adjudication wher
 
 The Java castling generator also assumes orthodox king/rook origins. An engine advertising `UCI_Chess960` does not establish end-to-end Chess960 gameplay in this GUI. Either qualify variant support across setup, legality, castling notation, engine commands, and PGN, or clearly limit the exposed variant options.
 
-Evidence: [game-state decision](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/GameTree.java), [game-state enum](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/Game.java), [orthodox castling generation](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/MoveGen.java).
+Evidence: game-state decision, game-state enum, orthodox castling generation.
 
 ## Engines, personalities, and analysis
 
@@ -220,7 +222,7 @@ Their source presence does not establish frame-rate, battery, or thermal results
 
 Engine output, clocks, opening requests, and animation should have separate update lifecycles. An engine finishing its search must deliver the final score and PV even if the UI throttles intermediate output. Cancel obsolete callbacks on new game and teardown without dropping a current final result.
 
-Evidence: [board animation](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/view/ChessBoard.java), [current controller flush](studies/2026-12-05/closing-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/gamelogic/DroidChessController.java), [open FPS issue](https://github.com/vidar808/Droidfish_fork/issues/1), [package manifest](studies/2026-12-05/baseline-source/engines/lc0-maia/engine.json).
+Evidence: board animation, current controller flush, [open FPS issue](https://github.com/vidar808/Droidfish_fork/issues/1), package manifest.
 
 ## Opening study, books, and learning value
 
@@ -242,7 +244,7 @@ The configured base host is `explorer.lichess.ovh`; the current official contrac
 
 Implement database-specific request/response contracts. Include player, color, filters, and position in the cache identity; consume nonempty NDJSON records progressively; bind responses to the request generation; and expose loading, indexing, empty result, authentication failure, rate limit, and offline states distinctly. Test all of these with fixtures before a small authenticated live check.
 
-Evidence: [request construction, 383–405](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java), [response read, 358–369](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java), [cache key, 478–480](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java).
+Evidence: request construction, 383–405, response read, 358–369, cache key, 478–480.
 
 ### O02 — Online book lookup can consume the player's clock budget
 
@@ -254,7 +256,7 @@ Actual book move selection calls `getBookEntriesBlocking(..., 5000)`. That path 
 
 Prefetch where appropriate, apply one deadline derived from the move's remaining budget, and use an immediate local fallback when the network cannot meet it. Keep the reason visible in diagnostics. Verify with an intentionally slow local HTTP fixture and a one-minute game; measure clock accounting rather than just request completion.
 
-Evidence: [DroidBook.getBookMove()](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/DroidBook.java), [blocking lookup](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java), [request timing](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/LichessExplorerBook.java).
+Evidence: DroidBook.getBookMove(), blocking lookup, request timing.
 
 ### O03 — Track book-builder inputs and validate the shipped reader
 
@@ -264,7 +266,7 @@ Evidence: [DroidBook.getBookMove()](studies/2026-12-05/baseline-source/droidfish
 
 Declare source/configuration inputs and build outputs properly. Check clean versus incremental builds after a PGN edit. Add small round-trip cases for v1/v2, promotion, transposition, gambit-side metadata, conflicting annotations, truncated records, and missing assets. Use line provenance and explicit licensing for imported opening material; broad labels such as “Free/Open” are not a complete asset inventory.
 
-Evidence: [buildBook task](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/build.gradle), [InternalBook reader](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/book/InternalBook.java), [local source catalog](studies/2026-12-05/closing-source/book-library/sources.md), [executed validator log](studies/2026-12-05/opening-validation.log).
+Evidence: buildBook task, InternalBook reader, local source catalog, [executed validator log](studies/2026-12-05/opening-validation.log).
 
 ## Remote play, security, and server reliability
 
@@ -282,7 +284,7 @@ Preserve end-to-end authenticated encryption across every eligible route, or ref
 
 Acceptance: configure TLS with a known certificate, force direct connectivity to fail, and verify that relay use either retains server identity/encryption or is refused before credentials are sent.
 
-Evidence: [direct strategy](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [plain relay client](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [server relay listener](studies/2026-12-05/baseline-source/chess-uci-server/chess.py).
+Evidence: direct strategy, plain relay client, server relay listener.
 
 ### N02 — Requested TLS silently falls back to plaintext on certificate failure
 
@@ -294,7 +296,7 @@ Evidence: [direct strategy](studies/2026-12-05/baseline-source/droidfish/DroidFi
 
 Fail startup when TLS was requested but could not be initialized. Report effective security state from the listener/context, not configuration intent. Add a startup test proving no plaintext listener opens after a TLS initialization failure.
 
-Evidence: [SSL context creation](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [security summary](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [probe results](studies/2026-12-05/source-probes.json).
+Evidence: SSL context creation, security summary, [probe results](studies/2026-12-05/source-probes.json).
 
 ### N03 — Authentication logs disclose credential text
 
@@ -306,7 +308,7 @@ Evidence: [SSL context creation](studies/2026-12-05/baseline-source/chess-uci-se
 
 Log the method, outcome, connection identifier, and safe diagnostics; redact secrets and bearer-like session values before any sink. Verify both success and failure logs using synthetic tokens. Handle existing deployed logs through the project's normal credential-management process; this study did not inspect private runtime credentials or logs.
 
-Evidence: [auth logging](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [network strategy log](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [probe results](studies/2026-12-05/source-probes.json).
+Evidence: auth logging, network strategy log, [probe results](studies/2026-12-05/source-probes.json).
 
 ### N04 — Certificate pinning exists, but empty-pin TLS trusts any certificate
 
@@ -316,7 +318,7 @@ The client does check a configured SHA-256 fingerprint. Older documents saying p
 
 Use system trust plus hostname validation, or an explicit fingerprint/TOFU workflow with a visible first-trust decision and a hard failure on subsequent identity changes. Do not silently treat encryption as verified server identity. Test an unknown certificate, a changed pin, hostname mismatch, and cancellation during first trust.
 
-Evidence: [trust manager](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [connection-test certificate collection](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/NetworkEngineConfig.java).
+Evidence: trust manager, connection-test certificate collection.
 
 ### N05 — `max_connections` is not a shared connection limit
 
@@ -328,7 +330,7 @@ Each invocation of `client_handler()` creates its own semaphore. Different clien
 
 Move admission control to shared server/engine ownership. Define whether the limit covers sockets, authenticated clients, live processes, or active searches, and bound pending handshakes as well. Add a concurrency test that holds the first client while a second is refused or queued without spawning another engine.
 
-Evidence: [per-handler semaphore](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [executed probe](studies/2026-12-05/source-probes.json).
+Evidence: per-handler semaphore, [executed probe](studies/2026-12-05/source-probes.json).
 
 ### N06 — Warm sessions do not establish exclusive ownership
 
@@ -340,7 +342,7 @@ The session dictionary is keyed by engine name, without an active-client lease. 
 
 Use atomic reservation/creation, an explicit owner/lease, and identity-checked release. Keep search cancellation and client handoff separate from keeping hash tables warm. A client must not terminate or consume another client's session. Preserve independent engines for independent games unless a deliberate shared-analysis protocol is implemented.
 
-Evidence: [SessionManager, 1101–1188](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [two session probes](studies/2026-12-05/source-probes.json).
+Evidence: SessionManager, 1101–1188, [two session probes](studies/2026-12-05/source-probes.json).
 
 ### N07 — Client EOF need not finish the server handler
 
@@ -352,7 +354,7 @@ The server awaits `gather(process_client_commands(), process_engine_responses())
 
 Use first-completion ownership: close/cancel the paired direction, await task settlement, then stop/release the engine according to its lease policy. Bound terminate/wait and escalate to kill if needed. Test EOF while idle, during search, after bestmove, and during handoff; verify actual process reaping and no leftover reader task.
 
-Evidence: [handler gather and cleanup](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [expected-failure tests](studies/2026-12-05/baseline-source/qa/integration/test_session_mgmt.py), [probe](studies/2026-12-05/source-probes.json).
+Evidence: handler gather and cleanup, expected-failure tests, [probe](studies/2026-12-05/source-probes.json).
 
 ### N08 — Connection setup has incomplete read/handshake deadlines
 
@@ -364,7 +366,7 @@ Connect timeouts are supplied, but the reviewed client socket paths do not set r
 
 Apply explicit stage deadlines, bound line lengths, close the socket to cancel blocked reads, and report the stage that failed. Keep long-running analysis reads distinct from bounded startup negotiation. Add local fixtures for a silent TCP peer, partial greeting, stalled TLS handshake, and close during negotiation.
 
-Evidence: [socket creation](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [authentication](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [startup watchdog](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java).
+Evidence: socket creation, authentication, startup watchdog.
 
 ### N09 — Initial retries do not establish in-game recovery
 
@@ -376,7 +378,7 @@ The exponential-backoff loop is used while establishing the socket. The active r
 
 Design recovery around a fresh UCI handshake, selected engine, options, full position history, search identity, and remaining clock budget. Do not blindly replay an old `go wtime/btime` command after a long outage. Provide a visible disconnected/recovering/failed state and a way to keep or export the local game.
 
-Evidence: [initial retry](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [active read loop](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java), [recorded commands](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkEngine.java).
+Evidence: initial retry, active read loop, recorded commands.
 
 ### N10 — Server overrides do not parse multiword UCI option names
 
@@ -386,7 +388,7 @@ The override parser assumes the option name occupies one space-delimited token. 
 
 Parse the complete name between `name` and `value`, including button options and names/values with spaces. Define global versus per-engine precedence and the `override` sentinel once, then test it consistently.
 
-Evidence: [option parser](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [probe](studies/2026-12-05/source-probes.json).
+Evidence: option parser, [probe](studies/2026-12-05/source-probes.json).
 
 ### N11 — The quick-deploy example is openly exposed if followed literally
 
@@ -396,7 +398,7 @@ The shipped example binds all interfaces, disables trusted-source checks and aut
 
 Ship an explicit local-only profile and a separately configured authenticated remote profile. Make public exposure an informed setup choice, show effective transport/auth state, and avoid creating a port mapping for a service that has no access control. Test the actual installer/example path rather than only a minimal test config.
 
-Evidence: [Linux example config](studies/2026-12-05/baseline-source/chess-uci-server/deploy/linux/example_config.json), [root example config](../chess-uci-server/example_config.json), [UPnP defaults](studies/2026-12-05/baseline-source/chess-uci-server/chess.py).
+Evidence: Linux example config, [root example config](../chess-uci-server/example_config.json), UPnP defaults.
 
 ### Additional server and relay improvements
 
@@ -418,7 +420,7 @@ PGN/FEN import/export, annotations, variations, autosave, and saved application 
 
 Use an explicit result type and show success only after a completed write/close. Preserve the original through a temporary-document or provider-appropriate transactional strategy, and stream content where possible. Support cancellation and a recovery/export route when the provider cannot provide atomic replacement. Test null streams, read/write/close failures, large files, non-ASCII PGN, and revoked access.
 
-Evidence: [URI append implementation](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/util/PGNFile.java).
+Evidence: URI append implementation.
 
 ### D02 — Broad storage access is still part of startup
 
@@ -428,7 +430,7 @@ The manifest requests `MANAGE_EXTERNAL_STORAGE`, and startup directory creation 
 
 Keep secrets and internal working state in app-private storage, with appropriate key-backed protection where useful. Use SAF grants for user-selected PGN, books, and tablebases. Make broad access an explicitly justified advanced capability if it remains necessary for a supported workflow. Keep credentials out of normal game exports, logs, and default backup scope.
 
-Evidence: [manifest permissions](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/AndroidManifest.xml), [startup permission route](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [NETE serialization](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/activities/NetworkEngineConfig.java), [network log location](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/engine/NetworkFileLogger.java).
+Evidence: manifest permissions, startup permission route, NETE serialization, network log location.
 
 ### D03 — Qualify lifecycle recovery as a whole workflow
 
@@ -438,7 +440,7 @@ The ViewModel holds a controller and byte snapshots, but is not itself process-d
 
 Test short and large game trees, variations, custom FEN, promotion pending, engine thinking, orientation, activity recreation, true process death, and missing cache data. Require the same position, selected engine/strength/mode, annotations, and lawful clock state. Preserve damaged state for recovery instead of silently replacing it with a new game.
 
-Evidence: [activity setup](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [save/pause/destroy](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/DroidFish.java), [ViewModel](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/GameViewModel.java), [ObjectCache](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/java/org/petero/droidfish/ObjectCache.java).
+Evidence: activity setup, save/pause/destroy, ViewModel, ObjectCache.
 
 ## Build, packaging, distribution, and operations
 
@@ -450,7 +452,7 @@ Compose uses `deploy/linux` as its build context. The Dockerfile copies `require
 
 Choose one canonical context/package, include dependencies deliberately, and configure the installed engine explicitly. Then verify a clean image build and one real handshake/search. Check writable secrets/PID/log paths: the Compose configuration mount is read-only, while server-secret initialization may need to persist configuration. Use a non-root runtime user and a bounded health check as part of delivery.
 
-Evidence: [Compose context and mount](studies/2026-12-05/baseline-source/chess-uci-server/deploy/linux/docker-compose.yml), [Dockerfile COPY/install](studies/2026-12-05/baseline-source/chess-uci-server/deploy/linux/Dockerfile), [root requirements](studies/2026-12-05/baseline-source/chess-uci-server/requirements.txt), [engine registry](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [secret persistence](studies/2026-12-05/baseline-source/chess-uci-server/chess.py).
+Evidence: Compose context and mount, Dockerfile COPY/install, root requirements, engine registry, secret persistence.
 
 ### B02 — Native packaging depends on a release task and mutable source outputs
 
@@ -460,7 +462,7 @@ Java compilation and JNI merging depend on `copyToJniLibs`, which always depends
 
 Use variant-aware generated output directories with declared inputs/outputs and fail when a required engine is missing. Qualify a build starting with no ignored engine outputs or stale assets. The wrapper should also pin distribution checksums, and dependency versions should be recorded with a reproducible release manifest. The build script requires Java 17+, while the README's JDK 8+ prerequisite is misleading for this toolchain.
 
-Evidence: [copy/native task wiring](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/build.gradle), [Gradle wrapper](studies/2026-12-05/baseline-source/droidfish/gradle/wrapper/gradle-wrapper.properties), [build script](studies/2026-12-05/baseline-source/build-apk.sh).
+Evidence: copy/native task wiring, Gradle wrapper, build script.
 
 ### B03 — Current distribution needs SDK and native-page qualification
 
@@ -470,7 +472,7 @@ The app targets SDK 34. Google's current published requirement for ordinary new 
 
 The existing debug APK's inspected native load segments use **4,096-byte alignment**, including the 64-bit libraries. That is a concrete property of this artifact, not a fresh-build result. Android's guidance requires native compatibility with 16 KB devices and currently identifies **1 February 2027** as the Play update enforcement date. Rebuild and check both ELF and ZIP packaging alignment, then execute on a 16 KB environment. [Official page-size guidance](https://developer.android.com/guide/practices/page-sizes).
 
-Evidence: [SDK configuration](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/build.gradle), [NDK/ABI configuration](studies/2026-12-05/baseline-source/droidfish/DroidFishApp/src/main/cpp/Application.mk), [existing APK inventory](studies/2026-12-05/existing-apk-inventory.json).
+Evidence: SDK configuration, NDK/ABI configuration, [existing APK inventory](studies/2026-12-05/existing-apk-inventory.json).
 
 ### B04 — Reduce package duplication before sacrificing offline functionality
 
@@ -522,7 +524,7 @@ Examples include:
 
 Keep a concise feature matrix with implemented behavior, user entry point, verification, platform scope, and remaining limitation. Retain historical investigations with a dated status rather than making each document an independent current roadmap. Define a version/tag and changelog for releases, with artifact checksums and a minimal reproducible setup.
 
-Evidence: [README](studies/2026-12-05/baseline-source/README.md), [current server keys](studies/2026-12-05/baseline-source/chess-uci-server/chess.py), [improvement plan](improvement-plan.md), [strengths/weaknesses](strengths-weaknesses.md), [service file](studies/2026-12-05/baseline-source/chess-uci-server/deploy/linux/chess-uci-server.service).
+Evidence: README, current server keys, [improvement plan](improvement-plan.md), [strengths/weaknesses](strengths-weaknesses.md), service file.
 
 ### Licensing and dependency maintenance
 

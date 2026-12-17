@@ -1,6 +1,6 @@
 # Contributing to the DroidFish fork
 
-Use [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues) for bugs, enhancements and QA work. An issue should state the observed behavior, reproduction steps, expected behavior and acceptance checks. For a defect, identify the tested commit, device/runtime and relevant sanitized evidence. Distinguish a reproduced defect from a proposal or an untested qualification gate.
+Use [GitHub Issues](https://github.com/vidar808/pawncraft/issues) for bugs, enhancements and QA work. An issue should state the observed behavior, reproduction steps, expected behavior and acceptance checks. For a defect, identify the tested commit, device/runtime and relevant sanitized evidence. Distinguish a reproduced defect from a proposal or an untested qualification gate.
 
 Before editing, record the owner, branch, worktree and file scope on the issue or PR. Use one isolated branch/worktree per issue. Coordinate overlapping scope; independent clones cannot rely on a local claim file. Keep credentials, installed configuration and other agents' changes out of commits.
 

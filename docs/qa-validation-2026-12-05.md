@@ -1,5 +1,7 @@
 # DroidFish QA system and operational validation
 
+> Links to test evidence and source snapshots that are not part of this repository were removed; their names are kept.
+
 > **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
 
 **Later complete QA:** [source-pinned QA and ticketing handoff](qa-complete-2026-12-05.md) reproduces Rodent failure even with normal initialization and records a board accessibility defect. The narrower observations below retain their historical scope.
@@ -38,7 +40,7 @@ The runner gives suites bounded execution and owned process groups. Missing prer
 
 ## Executed results
 
-The principal [combined run](../qa/results/20261205-acceptance/REPORT.md) and [machine-readable manifest](../qa/results/20261205-acceptance/report.json) retain the original outcome. All suites' hashed inputs remained stable during their execution. The combined run **failed** on a Rodent first-search probe, described below; that historical failure has not been relabeled. Its Docker runtime check was skipped because the local daemon was unavailable.
+The principal combined run and machine-readable manifest retain the original outcome. All suites' hashed inputs remained stable during their execution. The combined run **failed** on a Rodent first-search probe, described below; that historical failure has not been relabeled. Its Docker runtime check was skipped because the local daemon was unavailable.
 
 | Area | Observed result |
 |---|---|
@@ -53,12 +55,12 @@ The principal [combined run](../qa/results/20261205-acceptance/REPORT.md) and [m
 | Android rules, variations, PGN, clocks, books and offline explorer | 72 passed |
 | Android remote adapter, identity/auth refusal, cancellation and Quick Play White/Black | 8 passed |
 | Bundled-engine searches in the original combined run | Stockfish and Patricia passed; Rodent crashed |
-| Bundled-engine searches following the app's initialization sequence | All 3 passed in the [focused follow-up](../qa/results/20261205-bundled-engines-final/REPORT.md) |
+| Bundled-engine searches following the app's initialization sequence | All 3 passed in the focused follow-up |
 | Fresh container runtime | Skipped: Docker daemon unavailable |
 
 Across the combined run and the corrected, focused normal-workflow follow-up, **385 direct host/protocol cases, 70 JVM cases and 83 Android cases passed**. That is 538 cases, excluding duplicate wrapper counts and repeat attempts. This is a cross-run accounting of exercised scope, not a claim that the original combined run passed or that all project capabilities are qualified. After correcting only the bundled-engine driver, verification was limited to the affected build/engine suite. The app APK was byte-identical between that follow-up and the combined run; the test APK changed. The original Rodent edge case remains a failing diagnostic.
 
-The emulator was Android API 34, x86_64, 720×1280, running read-only without saving snapshots. The tested app APK SHA-256 was `d85564d111ab0b045e31d2a55418999798751ae597f7a0d55b23b2113dff3084`. Runtime identities were **Stockfish 19**, **Rodent IV 0.33** and **Patricia 5.1** in the APK; the separate real server engine was **Stockfish 16**. [Environment receipt](../qa/results/20261205-acceptance/environment.json), [device engine identities](../qa/results/20261205-bundled-engines-final/android-engines.instrumentation.txt), [remote identities/process-cleanup receipts](../qa/results/20261205-acceptance/remote-engine.receipts.jsonl).
+The emulator was Android API 34, x86_64, 720×1280, running read-only without saving snapshots. The tested app APK SHA-256 was `d85564d111ab0b045e31d2a55418999798751ae597f7a0d55b23b2113dff3084`. Runtime identities were **Stockfish 19**, **Rodent IV 0.33** and **Patricia 5.1** in the APK; the separate real server engine was **Stockfish 16**. Environment receipt, device engine identities, remote identities/process-cleanup receipts.
 
 The build was incremental and used this machine's prepared SDK/NDK/cache and native artifacts. It establishes the tested debug APK behavior; it does not establish a clean, signed, reproducible release or every ABI. No source was committed, pushed or deployed during this work. Existing concurrent product changes were preserved.
 
@@ -74,9 +76,9 @@ The build was incremental and used this machine's prepared SDK/NDK/cache and nat
 python3 -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
 ```
 
-The [final probe invocation](../qa/results/20261205-rodent-probe-final/probe-invocation.json) exited **1**, with [actual instrumentation evidence](../qa/results/20261205-rodent-probe-final/rodent-first-search.instrumentation.txt) and [native crash log](../qa/results/20261205-rodent-probe-final/crash.log). The observed Rodent binary Build ID was `24e6321b769c380de65f075a1e96f65003805d18`. The stripped binary did not provide symbolized source locations, so the exact native cause is not established. Investigate initialization with a symbolized/sanitizer build before claiming bare-UCI robustness; current evidence does not demonstrate this crash through the app's ordinary game-start sequence.
+The final probe invocation exited **1**, with actual instrumentation evidence and native crash log. The observed Rodent binary Build ID was `24e6321b769c380de65f075a1e96f65003805d18`. The stripped binary did not provide symbolized source locations, so the exact native cause is not established. Investigate initialization with a symbolized/sanitizer build before claiming bare-UCI robustness; current evidence does not demonstrate this crash through the app's ordinary game-start sequence.
 
-**Test infrastructure failures were separated from product failures.** Earlier attempts included an emulator System UI freeze, a popup-root selection mistake in Espresso, and a fixture teardown deadlock. The popup driver now targets the actual spinner popup; the fixture settles clients before waiting for Python 3.12 listener closure. Those attempts remain under [retained attempts](../qa/results/20261205-attempts/). Secondary worker review was advisory; a later implementation-review attempt reached its deadline without a verdict and is not treated as sign-off or test execution.
+**Test infrastructure failures were separated from product failures.** Earlier attempts included an emulator System UI freeze, a popup-root selection mistake in Espresso, and a fixture teardown deadlock. The popup driver now targets the actual spinner popup; the fixture settles clients before waiting for Python 3.12 listener closure. Those attempts remain under retained attempts. Secondary worker review was advisory; a later implementation-review attempt reached its deadline without a verdict and is not treated as sign-off or test execution.
 
 ## Remaining qualification work
 

@@ -1,6 +1,6 @@
 # DroidFish project QA
 
-Open work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues). See [current status](../docs/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
+Open work is tracked in [GitHub Issues](https://github.com/vidar808/pawncraft/issues). See [current status](../docs/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
 
 The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.
 
@@ -94,7 +94,7 @@ python3 qa/android/run_instrumentation.py --serial <serial> \
   --output qa/results/device
 ```
 
-Record the device model, Android version and ABI with the results in [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3).
+Record the device model, Android version and ABI with the results in [issue #3](https://github.com/vidar808/pawncraft/issues/3).
 
 ### Release outputs
 
@@ -131,7 +131,7 @@ Actual TalkBack is opt-in because prepared emulators may not include it. On a di
 
 The API 34 test uses Android’s hidden input-filter test API (`--no-hidden-api-checks` for the instrumented test process): ordinary `injectInputEvent` bypasses that filter and cannot validate TalkBack gestures. This test mechanism is confined to the disposable emulator. It preserves existing accessibility-service settings, enables TalkBack, checks touch exploration, explores/double-taps squares to play in both board orientations, then restores settings in teardown. UiAutomation keeps other accessibility services active. A missing TalkBack package is a recorded gap, not a simulated pass. This board test does not qualify every dialog, locale or switch-access service.
 
-The capability map is [capabilities.json](capabilities.json). Device and release checks remain in [manual-checks.md](manual-checks.md) and [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3). Passing loopback tests does not establish public WAN routing, real-camera pairing, rating calibration or process-death recovery.
+The capability map is [capabilities.json](capabilities.json). Device and release checks remain in [manual-checks.md](manual-checks.md) and [issue #3](https://github.com/vidar808/pawncraft/issues/3). Passing loopback tests does not establish public WAN routing, real-camera pairing, rating calibration or process-death recovery.
 
 [GitHub Actions QA](../.github/workflows/qa.yml) runs strict quick/server profiles and retains reports for 14 days. [The APK workflow](../.github/workflows/build-droidfish.yml) separately builds the app with hydrated LFS assets. Android and release acceptance require explicitly prepared runtimes; a successful host workflow alone does not qualify them. Preserve source, build-run and artifact hashes when attaching evidence to an issue.
 

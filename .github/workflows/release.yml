@@ -95,7 +95,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "DroidFish $GITHUB_REF_NAME" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --title "Pawncraft $GITHUB_REF_NAME" --generate-notes \
             droidfish/DroidFishApp/build/outputs/apk/release/*.apk \
             droidfish/DroidFishApp/build/outputs/apk/release/build-receipt.json
 

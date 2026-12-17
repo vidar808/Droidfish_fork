@@ -136,9 +136,9 @@ QA now compares hydrated Git LFS model bytes with their committed payload OID an
 
 ## Build System
 
-- **Gradle**: Updated to 8.4 / AGP 8.2.0
-- **Target/Compile SDK**: 34 (was 33)
-- **NDK**: 25.1.8937393
+- **Gradle**: Updated to 8.14.3 / AGP 8.13.2
+- **Target/Compile SDK**: 36 (was 33)
+- **NDK**: 28.2.13676358
 - **Version**: `1.0` (Pawncraft; the first GitHub release was `1.90-custom`)
 - **Application ID**: `app.pawncraft` (was `org.petero.droidfish.custom`)
 - **Dependency added**: ZXing QR scanner (`com.journeyapps:zxing-android-embedded:4.3.0`)

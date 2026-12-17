@@ -40,7 +40,7 @@ Pawncraft is an enhanced fork of [DroidFish](https://github.com/peterosterlund2/
 - Pair with a QR code, or find the server by mDNS, Tailscale or a relay.
 - If the connection drops during a search, the app restarts the search.
 
-The app is available in 14 languages. [FORK_CHANGES.md](droidfish/FORK_CHANGES.md) lists everything that differs from DroidFish.
+The app is translated into 13 languages besides English; texts of newer features are still in English there. [FORK_CHANGES.md](droidfish/FORK_CHANGES.md) lists everything that differs from DroidFish.
 
 ## Install
 
@@ -115,4 +115,4 @@ Report bugs and suggest features in [GitHub Issues](https://github.com/vidar808/
 
 ## License
 
-[GPL-3.0](LICENSE). DroidFish is by Peter Österlund and contributors. The bundled engines keep their own licences, which are in their source folders. Opening statistics come from Lichess broadcasts, under CC BY-SA 4.0.
+[GPL-3.0](LICENSE). DroidFish is by Peter Österlund and contributors. Stockfish and Rodent IV are also under GPL-3.0, and Patricia is under the [MIT License](droidfish/DroidFishApp/src/main/cpp/patricia/LICENSE). Opening statistics come from Lichess broadcasts, under CC BY-SA 4.0.

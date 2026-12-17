@@ -690,7 +690,7 @@ settings, open the UCI options editor and click `RESET` and `OK`.
 bundled [Chess-UCI-Server](../chess-uci-server/README.md).
 
 * Install and start Chess-UCI-Server on the remote computer (see
-  [Quick Deploy](chess-uci-server/README.md#quick-deploy)).
+  [Quick Deploy](../chess-uci-server/README.md#quick-deploy)).
 
 * The easiest way to connect is to scan the QR code displayed by
   `python3 chess.py --pair` using *Manage Chess Engines* -> *Scan QR*.

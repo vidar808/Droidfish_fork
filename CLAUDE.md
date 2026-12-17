@@ -54,13 +54,12 @@ This workspace integrates two complementary open-source chess projects to create
 │   └── analysis/          # Coverage analysis & build test scripts
 ├── droidfish/             # DroidFish source (cloned from GitHub)
 │   ├── DroidFishApp/      # Main Android app module (compile/targetSdk 36, minSdk 21)
-│   ├── EngineServer/      # Built-in Java engine server
 │   └── build.gradle       # Gradle 8.14.3 / AGP 8.13.2 / NDK r28
 └── chess-uci-server/      # Chess-UCI-Server source (cloned)
     ├── deploy/
     │   ├── linux/
-    │   │   ├── chess.py          # Main Python server (~3,100 lines)
-    │   │   ├── relay_server.py   # Relay server for NAT traversal (~263 lines)
+    │   │   ├── chess.py          # Main Python server (~4,100 lines)
+    │   │   ├── relay_server.py   # Relay server for NAT traversal (~460 lines)
     │   │   ├── engines/          # Linux engine binaries
     │   │   ├── install.sh        # Installation script
     │   │   └── Dockerfile        # Docker image
@@ -100,14 +99,8 @@ This workspace integrates two complementary open-source chess projects to create
 - **QR Scanner**: ZXing integration parses JSON payload (host, engines, tls, token)
 - Both accessed via buttons in network engine config dialog
 
-### DroidFish EngineServer (Built-in Java Server)
-- **File**: `droidfish/EngineServer/src/main/java/org/petero/engineserver/EngineServer.java`
-- Simple Java TCP server with Swing GUI
-- Supports up to 20 engine slots
-- No security, no logging, no connection management
-
-### Chess-UCI-Server (Python Server - Enhanced Replacement)
-- **File**: `chess-uci-server/deploy/linux/chess.py` (~3,100 lines)
+### Chess-UCI-Server (Python Server)
+- **File**: `chess-uci-server/deploy/linux/chess.py` (~4,100 lines)
 - Python asyncio-based TCP server with optional TLS and token/PSK auth
 - Multi-engine support with single-port mode and per-engine ports
 - Engine auto-discovery from `engine_directory`
@@ -117,8 +110,9 @@ This workspace integrates two complementary open-source chess projects to create
 - Tailscale (`enable_tailscale`, default on): advertises the tailnet IPv4 in QR/connection files and trusts peers verified by `tailscale whois` (see `chess-uci-server/docs/tailscale.md`)
 - UPnP automatic port mapping
 - QR code pairing, connection file generation
-- Relay server support for NAT traversal (`relay_server.py`, ~263 lines)
+- Relay server support for NAT traversal (`relay_server.py`, ~460 lines)
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
+- Clients may send only UCI commands and set only options the engine declares; text options (file paths) need `"override"` in `custom_variables`. UPnP is refused without a token or PSK
 - Comprehensive logging and watchdog timer
 - Server, CLI and relay tests (in `tests/`)
 
