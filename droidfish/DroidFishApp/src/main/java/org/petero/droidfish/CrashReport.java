@@ -37,14 +37,22 @@ final class CrashReport {
     static synchronized void showPending(File privateDir, File legacyDir,
                                          File legacyAppStorage, Display display)
             throws IOException {
-        File latest = new File(privateDir, FILE_NAME);
-        File legacy = new File(legacyDir, FILE_NAME);
         File legacyExternal = legacyAppStorage == null ? null
                 : new File(new File(legacyAppStorage, "DroidFish"), FILE_NAME);
-        File pending = latest.isFile() ? latest : legacy;
-        if (!pending.isFile() && legacyExternal != null)
-            pending = legacyExternal;
-        if (!pending.isFile())
+        File[] reports = {
+            new File(privateDir, FILE_NAME),
+            new File(legacyDir, FILE_NAME),
+            new File(new File(legacyDir, "DroidFish"), FILE_NAME),
+            legacyExternal
+        };
+        File pending = null;
+        for (File report : reports) {
+            if (report != null && report.isFile()) {
+                pending = report;
+                break;
+            }
+        }
+        if (pending == null)
             return;
 
         char[] data = new char[MAX_CHARS];
@@ -59,9 +67,8 @@ final class CrashReport {
             }
         }
         display.show(new String(data, 0, length));
-        latest.delete();
-        legacy.delete();
-        if (legacyExternal != null)
-            legacyExternal.delete();
+        for (File report : reports)
+            if (report != null)
+                report.delete();
     }
 }

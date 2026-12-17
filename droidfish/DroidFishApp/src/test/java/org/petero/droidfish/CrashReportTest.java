@@ -32,6 +32,21 @@ public class CrashReportTest {
     }
 
     @Test
+    public void readsLegacyInternalStorageFallback() throws Exception {
+        File reports = temporary.newFolder();
+        File legacy = temporary.newFolder();
+        File nested = new File(legacy, "DroidFish");
+        Files.createDirectory(nested.toPath());
+        Files.write(new File(nested, "crash_log.txt").toPath(),
+                    "fallback".getBytes(StandardCharsets.UTF_8));
+
+        List<String> shown = new ArrayList<>();
+        CrashReport.showPending(reports, legacy, null, shown::add);
+        CrashReport.showPending(reports, legacy, null, shown::add);
+        assertEquals(Arrays.asList("fallback"), shown);
+    }
+
+    @Test
     public void readsLegacyAppExternalReport() throws Exception {
         File reports = temporary.newFolder();
         File legacy = temporary.newFolder();
