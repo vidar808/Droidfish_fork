@@ -11,6 +11,7 @@ import android.widget.RadioButton;
 import android.widget.TextView;
 
 import org.junit.Test;
+import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.view.MoveListView;
 
 import static android.view.View.MeasureSpec.EXACTLY;
@@ -24,6 +25,20 @@ import static org.junit.Assert.*;
 
 /** Regression coverage for the play surface and game confirmation. */
 public class PlayControlsTest extends BoardTestFixture {
+    @Test public void explorerSnapshotDoesNotFollowOrChangeFutureMoves() {
+        main(() -> {
+            activity.ctrl.makeHumanMove(TextIO.UCIstringToMove("e2e4"), false);
+            activity.ctrl.makeHumanMove(TextIO.UCIstringToMove("c7c5"), false);
+            String afterReply = activity.ctrl.getFEN();
+            activity.ctrl.undoMove();
+            String before = activity.ctrl.getFEN();
+            assertEquals(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4"), activity.ctrl.getExplorerLine());
+            assertEquals(before, activity.ctrl.getFEN());
+            activity.ctrl.redoMove();
+            assertEquals(afterReply, activity.ctrl.getFEN());
+        });
+    }
+
     @Test public void modeAndDirectQuickPlayKeepTheirOwnActions() {
         main(() -> {
             assertEquals(View.GONE, activity.findViewById(R.id.title_text).getVisibility());

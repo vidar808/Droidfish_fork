@@ -63,7 +63,7 @@ public class ExplorerLayoutTest {
                 View root = View.inflate(scaled, R.layout.activity_opening_explorer, null);
                 ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(scaled, new ArrayList<>());
                 ArrayList<ExplorerMove> data = new ArrayList<>();
-                data.add(new ExplorerMove("c7c5", "c5", 1208, 0, 0, 0));
+                data.add(new ExplorerMove("e1c1", "O-O-O+", 1208, 0, 0, 0));
                 adapter.updateMoves(new ExplorerResult("", 1208, 0, 0, data));
                 ListView list = root.findViewById(R.id.moveList);
                 list.setAdapter(adapter);
@@ -72,7 +72,7 @@ public class ExplorerLayoutTest {
                     ViewGroup columns = root.findViewById(R.id.explorerColumns);
                     for (int i = 0; i < columns.getChildCount(); i++)
                         assertFits((TextView)columns.getChildAt(i));
-                    for (int id : new int[]{R.id.gameCount, R.id.gamePct, R.id.whitePct,
+                    for (int id : new int[]{R.id.moveSan, R.id.gameCount, R.id.gamePct, R.id.whitePct,
                             R.id.drawPct, R.id.blackPct, R.id.explorerSource, R.id.btnUseBook, R.id.btnImportBook})
                         assertFits(root.findViewById(id));
                 }

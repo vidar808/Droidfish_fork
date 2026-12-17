@@ -689,6 +689,50 @@ public class LocalExplorerTest {
         }
     }
 
+    @Test public void studyingAnotherReplyDiscardsBothFutureMoveAndFuturePosition() throws Exception {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4", "e7e5")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnBack).performClick());
+            awaitRows(scenario);
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                int index = 0;
+                while (index < list.getCount()) {
+                    OpeningExplorer.ExplorerMove move = (OpeningExplorer.ExplorerMove)list.getItemAtPosition(index);
+                    if (move != null && "c7c5".equals(move.uci)) break;
+                    index++;
+                }
+                assertTrue("Missing c5", index < list.getCount());
+                list.performItemClick(list.getChildAt(index), index, list.getItemIdAtPosition(index));
+                assertFalse(activity.findViewById(R.id.btnForward).isEnabled());
+                activity.findViewById(R.id.btnBack).performClick();
+                activity.findViewById(R.id.btnForward).performClick();
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertEquals("rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                        TextIO.toFEN(board.pos));
+            });
+        }
+    }
+
+    @Test public void copiedLineReplaysEnPassantAndCastling() {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN,
+                                "e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "c7d6",
+                                "g1f3", "g8f6", "f1e2", "e7e6", "e1g1")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertEquals("rnbqkb1r/1p3ppp/p2ppn2/8/8/5N2/PPPPBPPP/RNBQ1RK1 b kq - 1 6",
+                        TextIO.toFEN(board.pos));
+            });
+        }
+    }
+
     @Test public void explorerOpensLocalWithoutTokenAndSurvivesRecreation() throws Exception {
         Intent intent = new Intent(context, OpeningExplorerActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

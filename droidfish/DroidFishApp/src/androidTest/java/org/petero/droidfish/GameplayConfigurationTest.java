@@ -23,7 +23,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.petero.droidfish.activities.QuickPlayDialog;
 import org.petero.droidfish.gamelogic.GameClock;
-import org.petero.droidfish.gamelogic.TextIO;
 import static org.junit.Assert.*;
 import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
@@ -80,20 +79,6 @@ public class GameplayConfigurationTest {
             }
         }
         e.commit();
-    }
-
-    @Test public void explorerSnapshotDoesNotFollowOrChangeFutureMoves() {
-        instrumentation.runOnMainSync(() -> {
-            activity.ctrl.makeHumanMove(TextIO.UCIstringToMove("e2e4"), false);
-            activity.ctrl.makeHumanMove(TextIO.UCIstringToMove("c7c5"), false);
-            String afterReply = activity.ctrl.getFEN();
-            activity.ctrl.undoMove();
-            String before = activity.ctrl.getFEN();
-            assertEquals(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4"), activity.ctrl.getExplorerLine());
-            assertEquals(before, activity.ctrl.getFEN());
-            activity.ctrl.redoMove();
-            assertEquals(afterReply, activity.ctrl.getFEN());
-        });
     }
 
     private int[] pick(int preset, boolean black, int progress, QuickPlayDialog.EloRange range) {
