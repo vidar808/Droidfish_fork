@@ -85,7 +85,7 @@ final class MoveListAccessibility extends ExploreByTouchHelper {
     @Override protected void onVirtualViewKeyboardFocusChanged(int id, boolean focused) {
         int index = indexForId(id);
         if (focused && index >= 0)
-            view.reveal(index);
+            view.rememberCursor(index);
         view.invalidate();
     }
 

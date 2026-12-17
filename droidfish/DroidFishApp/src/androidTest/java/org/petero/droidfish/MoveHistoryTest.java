@@ -111,8 +111,18 @@ public class MoveHistoryTest extends BoardTestFixture {
         checkFocus("White, e4", false);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        checkFocus("Move 1, Black, c6, Caro-Kann draft", false);
         key(KeyEvent.KEYCODE_TAB);
-        main(() -> assertFalse(history().hasFocus()));
+        main(() -> {
+            assertFalse(history().hasFocus());
+            // A metadata update rebuilds the notation while another control owns focus.
+            java.util.Map<String,String> headers = new java.util.HashMap<>();
+            activity.ctrl.getHeaders(headers);
+            headers.put("Event", "Practice");
+            activity.ctrl.setHeaders(headers);
+            assertFalse(history().hasFocus());
+        });
+        instrumentation.waitForIdleSync();
         long time = SystemClock.uptimeMillis();
         for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
             instrumentation.sendKeySync(new KeyEvent(time, SystemClock.uptimeMillis(), action,

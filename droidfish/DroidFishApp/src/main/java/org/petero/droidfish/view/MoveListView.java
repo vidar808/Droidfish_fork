@@ -291,16 +291,19 @@ public class MoveListView extends View {
         return navigation.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
     }
 
+    void rememberCursor(int index) {
+        lastFocus = index;
+        reveal(index);
+    }
+
     @Override protected void onFocusChanged(boolean gained, int direction, Rect previous) {
         super.onFocusChanged(gained, direction, previous);
         if (navigation == null || navigation.size() == 0)
             return;
-        if (gained) {
+        if (gained)
             navigation.focus(Math.max(0, lastFocus));
-        } else {
-            lastFocus = navigation.keyboardIndex();
+        else
             navigation.clearKeyboard();
-        }
     }
 
     @Override public boolean onKeyDown(int key, KeyEvent event) {
@@ -334,15 +337,21 @@ public class MoveListView extends View {
     }
 
     public static final class Focus {
-        private final Node key, explored;
-        private Focus(MoveListAccessibility nav, Node pending) {
-            key = nav.node(nav.keyboardIndex());
-            explored = pending != null ? pending : nav.node(nav.exploredIndex());
+        private final Node key, position, explored;
+        private final boolean active;
+
+        private Focus(MoveListView view) {
+            MoveListAccessibility nav = view.navigation;
+            int index = nav.keyboardIndex();
+            active = view.hasFocus();
+            key = nav.node(index >= 0 ? index : view.lastFocus);
+            position = nav.node(view.selected);
+            explored = view.pendingExplore != null ? view.pendingExplore : nav.node(nav.exploredIndex());
         }
     }
 
     public Focus saveFocus() {
-        return new Focus(navigation, pendingExplore);
+        return new Focus(this);
     }
 
     public void restoreFocus(Focus focus) {
@@ -350,11 +359,16 @@ public class MoveListView extends View {
     }
 
     private void restoreFocus(Focus focus, boolean rotating) {
-        if (focus.key != null && navigation.size() > 0) {
+        // A redraw can happen between Tab and Shift+Tab. Keep that cursor
+        // by game node without taking focus back from another control.
+        if (focus.key != null && navigation.size() > 0 &&
+                (focus.active || focus.position == navigation.node(selected))) {
             int index = navigation.indexOf(focus.key);
             lastFocus = index >= 0 ? index : selected;
-            requestFocus();
-            navigation.focus(Math.max(0, lastFocus));
+            if (focus.active) {
+                requestFocus();
+                navigation.focus(Math.max(0, lastFocus));
+            }
         }
         if (focus.explored != null) {
             // During rotation TalkBack first restores its previous window target
