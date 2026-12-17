@@ -61,6 +61,8 @@ In DroidFish, the user has four ways to configure a network engine:
 4. Select the `.chessuci` file from the system file picker
 5. DroidFish imports the engine configuration(s) and creates NETE profiles automatically
 
+After pairing (options B and D) the app tests every route to the server and offers to play with the engine. With manual entry, tap "Test Connection".
+
 DroidFish saves the config as a 15-line NETE file:
 ```
 NETE

@@ -85,8 +85,12 @@ This workspace integrates two complementary open-source chess projects to create
 - Connects via TCP or TLS socket to `host:port`
 - Optional token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK)
 - Reads NETE profiles with a LAN host and port, optional security and fallback routes, and an optional external port. Older profiles use the LAN port for the external endpoint.
-- Connect order: mDNS → host (LAN) → Tailscale host → external (UPnP/WAN) → relay; tries every resolved address of a name
-- Connection retries with exponential backoff (up to 5 attempts, initial connect)
+- Connect order: host (LAN) → mDNS → Tailscale host → external (UPnP/WAN) → relay; tries every resolved address of a name
+- `ServerLink` makes every connection (route, TLS pin, relay, login, engine choice) for play, the connection
+  test and the engine list, and throws a typed `Failure`; `NetworkProfile` parses NETE files and gives the routes
+- `RouteTest` tests all routes at once; `activities/ConnectionTest` shows it after pairing, from the server settings
+  and when a game cannot connect; `ConnectionAdvice` holds the plain-language explanations
+- Initial connection: all routes are tried again for about 20 s (up to 5 times); not after a wrong token or certificate
 - Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times
 - `ConnectionWatchdog` notices a silent, dead connection: it probes with `isready` during a search, but only counts silence against engines that answered before (Rodent IV drops `isready` while searching)
 - Uses `LocalPipe` for thread-safe command buffering

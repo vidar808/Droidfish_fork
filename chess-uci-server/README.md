@@ -15,7 +15,11 @@ You need Python 3.9 or newer (3.11 for your own relay). On Windows this opens a 
 
 Setup downloads Stockfish if you have no engine, turns on encryption, creates an access token, starts the server, tests every way to connect by playing a move over it, and shows a QR code.
 
-In the app, open **Manage Chess Engines > Configure Network Server > New Server > Scan QR Code**. The server then tells you that the app has connected, or why it was refused.
+In the app, open **Manage Chess Engines > Configure Network Server > New Server > Scan QR Code**. The app then tests every way to reach the server, at home and away, and says what works and what to do about the rest:
+
+<img src="docs/images/app-connection-test.png" alt="The connection test in the app" width="300">
+
+The server also tells you that the app has connected, or why it was refused.
 
 **If something does not work**, look at *Connection test* in the window, or run `python3 chess.py doctor` (on Windows `python chess.py doctor`) in the folder of the installer. It repeats the tests and says how to fix each problem:
 

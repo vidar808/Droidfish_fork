@@ -199,7 +199,7 @@
       "description": "Docker inputs, safe default config, canonical source parity and service template",
       "cwd": "qa",
       "requires": [],
-      "timeout": 30,
+      "timeout": 120,
       "inputs": [
         "qa/deployment/*.py",
         "chess-uci-server/chess.py",

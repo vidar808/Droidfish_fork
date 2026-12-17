@@ -51,24 +51,24 @@ By default only your own network and your Tailscale devices can connect. From el
 
 ## Connection Issues
 
-### "Connection refused"
+### What the app says
 
-- Verify the server is running: `python3 chess.py` should show "Listening on ..."
-- Check the port matches your client config (default: 9998)
-- The server auto-selects an available port if the configured one is occupied. Check server output for "Port XXXX in use, using port YYYY" messages.
-- Ensure `host` in `config.json` is `"0.0.0.0"` (not `"127.0.0.1"`) for remote access
+The app tests all routes after pairing. To test again, open the server in **Manage Chess Engines > Configure Network Server** and tap **Test Connection**, or tap **Test** in the message shown when a game cannot use the server.
 
-### "Connection timed out"
+| The app says | What it means |
+|---|---|
+| Nothing answered | The computer is off, the server is not running, or a firewall drops the connection. `doctor` tells which |
+| The server is running on this network, but port 9998 is blocked | The app received the server's announcement (mDNS), but could not connect: the computer's [firewall](#firewall-advanced) |
+| The computer answered, but the chess server is not running on it | Start it: `python3 chess.py up`, or the server window on Windows |
+| Not from here | Normal: your home address works only at home, and many routers do not let you use the internet address from inside |
+| Tailscale is off on this device | Open the Tailscale app on the phone and connect |
+| This is not the server this device was paired with | The certificate changed. If you set the server up again, pair again: `python3 chess.py pair`. If not, something else answers at this address |
+| The server no longer accepts this device's access token | The token changed. Pair again |
+| The server does not accept connections from this device's network | See the next section |
+| The server has no room for another connection | `max_connections` is reached |
+| The relay works, but the chess server is not connected to it | The server is off or has no internet access |
 
-- Server may not be reachable from the client's network
-- Check if UPnP mapping succeeded (look for "UPnP: Mapped" in server output)
-- Try relay mode for NAT traversal
-
-### Client disconnects immediately
-
-- If authentication is configured, ensure the client sends the correct token/PSK
-- Check server logs for `AUTH_FAIL` messages
-- If the token or certificate changed, scan the QR code again: `python3 chess.py pair`
+Pairing again updates the connection in the app; you do not need to delete the old one.
 
 ### "Untrusted source" / connection rejected
 
