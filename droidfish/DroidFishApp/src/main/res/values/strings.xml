@@ -263,7 +263,9 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="pgn_open_failed">Could not open the game. Check file access and select it again.</string>
     <string name="pgn_delete_failed">Could not delete the file. Check write access and try again.</string>
     <string name="pgn_backup_failed">Could not back up the game. Check free space and folder access.</string>
-    <string name="pgn_invalid_name">Enter a file name without a folder path or a leading dot.</string>
+    <string name="pgn_extension_hint">The .pgn extension is added automatically.</string>
+    <string name="pgn_name_required">Enter a name for the new file.</string>
+    <string name="pgn_invalid_name">Use a file name without a folder path or a leading dot.</string>
     <string name="pgn_name_in_use">That name is in use. Choose a different name.</string>
     <string name="failed_to_save_game">Failed to save game</string>
     <string name="failed_to_delete_game">Failed to delete game</string>

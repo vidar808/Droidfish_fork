@@ -2905,6 +2905,14 @@ public class DroidFish extends AppCompatActivity
         builder.setView(content);
         builder.setTitle(R.string.select_pgn_file_save);
         final EditText fileNameView = content.findViewById(R.id.create_pgn_filename);
+        final TextView help = content.findViewById(R.id.pgn_name_help);
+        fileNameView.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            public void afterTextChanged(Editable s) {
+                help.setText(R.string.pgn_extension_hint);
+            }
+        });
         builder.setPositiveButton(R.string.pgn_save, null);
         builder.setNegativeButton(R.string.cancel, null);
         final AlertDialog dialog = builder.create();
@@ -2912,14 +2920,16 @@ public class DroidFish extends AppCompatActivity
             String name = fileNameView.getText().toString().trim();
             if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
                     name.contains("\n")) {
-                fileNameView.setError(getString(R.string.pgn_invalid_name));
+                help.setText(name.isEmpty() ? R.string.pgn_name_required : R.string.pgn_invalid_name);
+                fileNameView.requestFocus();
                 return;
             }
             if (!name.toLowerCase(Locale.ROOT).endsWith(".pgn"))
                 name += ".pgn";
             File file = new File(new File(FileUtil.storageRoot(), pgnDir), name);
             if (file.exists()) {
-                fileNameView.setError(getString(R.string.pgn_name_in_use));
+                help.setText(R.string.pgn_name_in_use);
+                fileNameView.requestFocus();
                 return;
             }
             dialog.dismiss();

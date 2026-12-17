@@ -3,6 +3,8 @@ package org.petero.droidfish;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import org.junit.Test;
 import org.petero.droidfish.activities.EditPGNSave;
@@ -46,6 +48,20 @@ public class PgnRecoveryTest extends BoardTestFixture {
         });
     }
 
+    // Wait for the result dialog to be the active window. Espresso can otherwise
+    // latch onto the outgoing save activity while it is losing focus.
+    private void awaitDialog(int text) {
+        String expected = activity.getString(text);
+        long end = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < end) {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null && !root.findAccessibilityNodeInfosByText(expected).isEmpty())
+                return;
+            SystemClock.sleep(50);
+        }
+        fail("Missing dialog: " + expected);
+    }
+
     @Test public void canceledPickersDoNotChangeFileGameOrSaveHash() {
         edit();
         main(() -> {
@@ -60,8 +76,8 @@ public class PgnRecoveryTest extends BoardTestFixture {
         edit();
         main(() -> activity.onActivityResult(PgnDocuments.EXPORT_GAME, Activity.RESULT_OK,
                 new Intent().setData(Uri.parse("content://pgn.offline/game.pgn"))));
-        TestWindows.retry(() -> onView(withText(R.string.pgn_export_recovery))
-                .check(matches(isDisplayed())));
+        awaitDialog(R.string.pgn_not_exported);
+        onView(withText(R.string.pgn_export_recovery)).check(matches(isDisplayed()));
         onView(withId(android.R.id.button2)).perform(click());
         assertUnchanged();
     }
@@ -76,8 +92,12 @@ public class PgnRecoveryTest extends BoardTestFixture {
                     .putExtra("org.petero.droidfish.pgn", new ObjectCache().storeString(activity.ctrl.getPGN()));
             activity.startActivityForResult(i, DroidFish.RESULT_SAVE_PGN);
         });
-        TestWindows.retry(() -> onView(withText(R.string.pgn_save_copy)).perform(click()));
+        awaitDialog(R.string.pgn_save_recovery);
+        onView(withText(R.string.pgn_save_copy)).perform(click());
+        awaitDialog(R.string.pgn_extension_hint);
         onView(withId(R.id.create_pgn_filename)).check(matches(isDisplayed()));
+        onView(withId(android.R.id.button1)).perform(click());
+        onView(withText(R.string.pgn_name_required)).check(matches(isDisplayed()));
         onView(withId(android.R.id.button2)).perform(click());
         assertUnchanged();
     }
