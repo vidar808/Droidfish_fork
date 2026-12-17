@@ -21,7 +21,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application files
-COPY chess.py relay_server.py ./
+COPY chess.py server_setup.py relay_server.py ./
 
 # Default config: example_config.json with the apt engine registered
 # explicitly, logs and the connection file under /app/data. Extra engines

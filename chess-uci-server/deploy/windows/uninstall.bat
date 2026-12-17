@@ -56,6 +56,8 @@ for %%f in (
     "%~dp0config.json"
     "%~dp0chess-uci-server.pid"
     "%~dp0server.log"
+    "%~dp0startup.log"
+    "%~dp0chess-uci-server-clients.json"
     "%~dp0connection.chessuci"
     "%~dp0cert.pem"
     "%~dp0key.pem"
@@ -69,6 +71,10 @@ for %%f in (
 
 if exist "%~dp0logs" (
     rmdir /s /q "%~dp0logs" >nul 2>&1
+    set /a REMOVED_COUNT+=1
+)
+if exist "%~dp0certs" (
+    rmdir /s /q "%~dp0certs" >nul 2>&1
     set /a REMOVED_COUNT+=1
 )
 if exist "%~dp0__pycache__" (

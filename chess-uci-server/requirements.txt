@@ -2,3 +2,5 @@ qrcode>=7.0
 zeroconf>=0.80.0
 miniupnpc>=2.2.0
 psutil>=5.9
+# TLS certificates where openssl is not installed
+cryptography>=42; platform_system == "Windows"

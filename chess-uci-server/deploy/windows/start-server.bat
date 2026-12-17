@@ -25,7 +25,7 @@ if not exist "%~dp0chess.py" (
 
 if not exist "%~dp0config.json" (
     echo   ERROR: config.json not found.
-    echo   Run install.bat to generate a config, or copy example_config.json to config.json.
+    echo   Run install.bat to create one.
     pause
     exit /b 1
 )

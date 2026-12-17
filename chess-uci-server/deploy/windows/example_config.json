@@ -8,6 +8,7 @@
   "enable_single_port": true,
   "enable_mdns": true,
   "enable_upnp": false,
+  "advertise_wan_ip": false,
   "enable_auto_trust": false,
   "enable_tailscale": true,
   "enable_trusted_sources": true,

@@ -146,7 +146,7 @@ def test_pair_only_writes_pairing_info_and_exits_without_serving(tmp_path, args)
             pytest.fail("--pair-only kept running: " + log.read_text())
         text = log.read_text()
         assert code == 0, text
-        assert "Chess UCI Server - Pairing" in text
+        assert "Connect the app to this server" in text
         assert (tmp_path / "connection.chessuci").exists(), text
         assert "Listening on" not in text
         assert not pid_path.exists()
@@ -167,7 +167,7 @@ def test_background_pair_shows_pairing_info_then_starts_server(tmp_path):
         except subprocess.TimeoutExpired:
             pytest.fail("start script never returned: " + log.read_text())
         assert code == 0, log.read_text()
-        assert "Chess UCI Server - Pairing" in log.read_text()
+        assert "Connect the app to this server" in log.read_text()
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             try:

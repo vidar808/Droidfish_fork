@@ -262,10 +262,12 @@ When the server starts with `relay_server_url` set, it will:
 4. Start a `relay_listener` coroutine per engine (or one for multiplexed mode)
    that connects to the relay, registers, waits for clients, and handles UCI.
 
-### 5.3 Default Relay Server
+### 5.3 Choosing a Relay Server
 
-The setup wizard uses a default relay at `spacetosurf.com:19000`. This can be
-overridden during setup or by editing `config.json` directly.
+There is no public relay: you run `relay_server.py` on a server of your own and
+name it with `python3 chess.py up --connect relay --relay-host relay.example.com`.
+If you do not have such a server, use [Tailscale](tailscale.md) instead. It needs
+no server and no open port.
 
 ### 5.4 Keepalive
 

@@ -17,6 +17,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import sys
@@ -1024,8 +1025,7 @@ class TestPairing:
         """generate_pairing_qr should print without errors."""
         chess.generate_pairing_qr(minimal_config)
         captured = capsys.readouterr()
-        assert "Chess UCI Server" in captured.out
-        assert "Pairing" in captured.out
+        assert "Connect the app to this server" in captured.out
         assert "Payload (for manual import" not in captured.out
 
     def test_qr_includes_distinct_mapped_port(self, minimal_config):
@@ -4353,53 +4353,6 @@ class TestUpnpNeedsAuthentication:
             "_server": ("203.0.113.5", 9998)}
 
 
-class TestSetupWizard:
-    @pytest.fixture
-    def wizard(self, tmp_path, monkeypatch):
-        engines = tmp_path / "engines"
-        engines.mkdir()
-        for name in ("Stockfish", "Rodent"):
-            (engines / name).write_text("#!/bin/sh\n")
-            (engines / name).chmod(0o755)
-        monkeypatch.chdir(tmp_path)
-        # Never touch the machine's real firewall.
-        monkeypatch.setattr(chess.subprocess, "run",
-                            MagicMock(return_value=MagicMock(returncode=1, stderr="")))
-        monkeypatch.setattr(chess, "generate_tls_certs",
-                            lambda cert_dir="./certs": ("/c.crt", "/c.key", "AA:BB"))
-
-        def run(engines="", connectivity="", tls="", auth=""):
-            answers = iter(["127.0.0.1", "", "", engines, connectivity, tls, auth])
-            monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
-            chess.run_setup_wizard()
-            return json.loads((tmp_path / "config.json").read_text())
-        return run
-
-    def test_lan_only_opens_nothing_to_the_internet(self, wizard):
-        cfg = wizard()
-        assert cfg["enable_upnp"] is False
-        assert cfg["enable_trusted_sources"] is True
-        assert cfg["enable_tls"] is True and cfg["auth_token"]
-
-    def test_internet_access_replaces_the_address_list_with_tls_and_token(self, wizard):
-        cfg = wizard(connectivity="2", tls="n", auth="3")  # declined both
-        assert cfg["enable_tls"] is True and cfg["tls_cert_path"] == "/c.crt"
-        assert chess.auth_credentials(cfg)
-        assert cfg["enable_trusted_sources"] is False and cfg["enable_upnp"] is True
-
-    def test_internet_access_without_a_certificate_stays_lan_only(self, wizard, monkeypatch):
-        def fail(cert_dir="./certs"):
-            raise FileNotFoundError("openssl")
-        monkeypatch.setattr(chess, "generate_tls_certs", fail)
-        cfg = wizard(connectivity="2")
-        assert cfg["enable_trusted_sources"] is True and cfg["enable_upnp"] is False
-
-    def test_only_selected_engines_are_served(self, wizard):
-        cfg = wizard(engines="stockfish")
-        assert list(cfg["engines"]) == ["Stockfish"]
-        assert cfg["engine_directory"] == ""
-
-
 # ===========================================================================
 # Tailscale support
 # ===========================================================================
@@ -4483,10 +4436,11 @@ class TestTailscale:
     def test_pairing_payload_and_connection_file_include_tailscale(self, minimal_config, capsys, monkeypatch):
         monkeypatch.setattr(chess, "tailscale_advertised_host", lambda cfg: "100.101.102.103")
         monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        monkeypatch.setattr(chess, "private_network_kind", lambda: "")
         payload = chess.generate_pairing_qr(minimal_config)
         out = capsys.readouterr().out
         assert payload["tailscale_host"] == "100.101.102.103"
-        assert "Tailscale: 100.101.102.103" in out
+        assert re.search(r"Tailscale: +100\.101\.102\.103", out)
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "test.chessuci")
             minimal_config["connection_file_path"] = path

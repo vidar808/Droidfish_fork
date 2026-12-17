@@ -8,9 +8,9 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 
 import pytest
-import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / "chess-uci-server"
@@ -53,9 +53,14 @@ def test_image_config_generation_registers_the_installed_engine(tmp_path):
 
 
 def test_deployed_sources_match_canonical_server():
-    for name in ("chess.py", "relay_server.py", "requirements.txt"):
+    for name in ("chess.py", "server_setup.py", "relay_server.py", "requirements.txt"):
         assert (LINUX / name).read_bytes() == (SERVER / name).read_bytes(), name
-    assert (SERVER / "deploy/windows/chess.py").read_bytes() == (SERVER / "chess.py").read_bytes()
+    # Windows checkouts and ZIP downloads turn symlinks into text files, so
+    # deploy/windows has launchers that run the canonical files.
+    for name in ("chess.py", "relay_server.py"):
+        launcher = SERVER / "deploy/windows" / name
+        assert not launcher.is_symlink(), name
+        assert f'os.path.join(ROOT, "{name}")' in launcher.read_text(), name
 
 
 def test_example_configs_are_safe_and_identical():
@@ -74,60 +79,74 @@ def test_example_configs_are_safe_and_identical():
     assert private and all(net.is_private for net in private)
 
 
-def run_linux_installer(tmp_path, answers, existing_config=None):
-    """Run the real install.sh with sudo, pip and a system Stockfish stubbed."""
+def run_linux_installer(tmp_path, *options, existing_config=None):
+    """Run the real install.sh with a stub system Stockfish. It does not start
+    the server here; chess-uci-server/tests/test_setup.py covers that."""
     install = tmp_path / "server"
     shutil.copytree(LINUX, install)  # follows the chess.py symlink
     if existing_config is not None:
         (install / "config.json").write_text(json.dumps(existing_config))
     stubs = tmp_path / "stubs"
     stubs.mkdir()
-    for name in ("sudo", "pip3", "ufw", "stockfish"):
+    for name in ("sudo", "ufw", "stockfish"):
         (stubs / name).write_text("#!/bin/sh\nexit 0\n")
         (stubs / name).chmod(0o755)
     result = subprocess.run(
-        ["bash", str(install / "install.sh")], input=answers, text=True,
-        capture_output=True, timeout=60,
+        ["bash", str(install / "install.sh"), "--yes", "--no-start", *options],
+        stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=300,
         env=dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}"))
     assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads((install / "config.json").read_text()), str(stubs / "stockfish")
+    return json.loads((install / "config.json").read_text())
 
 
-def test_installer_default_is_private_and_serves_the_system_engine(tmp_path):
-    config, stockfish = run_linux_installer(tmp_path, "1\nn\nn\n")
-    assert config["engines"] == {"Stockfish": {"path": stockfish, "port": 9998}}
+def test_installer_default_is_private_and_encrypted(tmp_path):
+    config = run_linux_installer(tmp_path)
     assert config["auth_method"] == "token" and len(config["auth_token"]) >= 32
     assert config["enable_trusted_sources"] is True
     assert config["enable_upnp"] is False
+    assert config["enable_tls"] is True
+    assert Path(config["tls_key_path"]).stat().st_mode & 0o077 == 0
 
 
-@pytest.mark.parametrize("answers", ["1\nn\nn\n", "3\n\n\nn\nn\n"])
-def test_installer_closes_an_old_open_config(tmp_path, answers):
+@pytest.mark.parametrize("options", [
+    ["--connect", "lan"],
+    ["--connect", "relay", "--relay-host", "relay.example.org"],
+    ["--connect", "tailscale"],
+])
+def test_installer_closes_an_old_open_config(tmp_path, options):
     """Configs of older versions asked the router for a port and trusted everyone."""
     old = json.loads((SERVER / "example_config.json").read_text())
     old.update(enable_upnp=True, enable_auto_trust=True, enable_trusted_sources=False,
                trusted_sources=[], trusted_subnets=[], auth_method="token",
                auth_token="kept-token")
-    config, _ = run_linux_installer(tmp_path, answers, existing_config=old)
+    config = run_linux_installer(tmp_path, *options, existing_config=old)
     assert config["enable_upnp"] is False
     assert config["enable_auto_trust"] is False
-    assert config["enable_trusted_sources"] is True and config["trusted_subnets"]
+    assert config["enable_trusted_sources"] is True
     assert config["auth_token"] == "kept-token"
 
 
-def test_windows_installer_matches_the_choice_too():
-    text = (SERVER / "deploy/windows/install.bat").read_text()
-    assert text.count("server['restrict_to_lan'](cfg)") == 2  # LAN only and relay
+def test_installer_closes_an_open_config_without_a_token_unasked(tmp_path):
+    old = json.loads((SERVER / "example_config.json").read_text())
+    old.update(enable_auto_trust=True, enable_trusted_sources=False, auth_token="")
+    config = run_linux_installer(tmp_path, existing_config=old)
+    assert config["enable_auto_trust"] is False and config["enable_trusted_sources"] is True
+    assert config["auth_token"]
 
 
 def test_installer_internet_option_requires_tls_and_token(tmp_path):
-    config, _ = run_linux_installer(tmp_path, "2\nn\nn\n")
+    config = run_linux_installer(tmp_path, "--connect", "open")
     assert config["enable_tls"] is True
-    assert Path(config["tls_cert_path"]).is_file() and Path(config["tls_key_path"]).is_file()
-    assert Path(config["tls_key_path"]).stat().st_mode & 0o077 == 0
+    assert Path(config["tls_cert_path"]).is_file()
     assert config["auth_method"] == "token" and config["auth_token"]
     assert config["enable_trusted_sources"] is False
     assert config["enable_upnp"] is True
+
+
+def test_both_installers_run_the_same_setup():
+    """One implementation decides about access, encryption and tokens."""
+    assert '/chess.py" up ' in (LINUX / "install.sh").read_text()
+    assert 'chess.py" up %*' in (SERVER / "deploy/windows/install.bat").read_text()
 
 
 def test_relay_service_is_unprivileged_and_matches_the_deploy_script():

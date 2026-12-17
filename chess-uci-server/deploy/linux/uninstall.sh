@@ -3,6 +3,8 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PY=python3
+[ -x "$SCRIPT_DIR/.venv/bin/python" ] && PY="$SCRIPT_DIR/.venv/bin/python"
 
 echo ""
 echo "  Chess UCI Server - Uninstall"
@@ -29,7 +31,7 @@ echo ""
 
 # ── Step 1: Stop the server ─────────────────────────────────────
 
-if ! (cd "$SCRIPT_DIR" && python3 chess.py --stop-if-running); then
+if ! (cd "$SCRIPT_DIR" && "$PY" chess.py --stop-if-running); then
     echo "  Could not verify shutdown. Stop the server using its supervisor and rerun uninstall."
     exit 1
 fi
@@ -57,6 +59,8 @@ for f in \
     "$SCRIPT_DIR/config.json" \
     "$SCRIPT_DIR/chess-uci-server.pid" \
     "$SCRIPT_DIR/server.log" \
+    "$SCRIPT_DIR/startup.log" \
+    "$SCRIPT_DIR/chess-uci-server-clients.json" \
     "$SCRIPT_DIR/connection.chessuci" \
     "$SCRIPT_DIR/cert.pem" \
     "$SCRIPT_DIR/key.pem" \
@@ -69,7 +73,7 @@ do
 done
 
 # Remove log directories
-for d in "$SCRIPT_DIR/logs" "$SCRIPT_DIR/__pycache__"; do
+for d in "$SCRIPT_DIR/logs" "$SCRIPT_DIR/__pycache__" "$SCRIPT_DIR/.venv" "$SCRIPT_DIR/certs"; do
     if [ -d "$d" ]; then
         rm -rf "$d"
         REMOVED_COUNT=$((REMOVED_COUNT + 1))

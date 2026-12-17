@@ -6,6 +6,9 @@ __pycache__/
 dist/
 build/
 
+# Virtual environment created by deploy/linux/install.sh
+.venv/
+
 # Pytest
 .pytest_cache/
 
@@ -14,6 +17,7 @@ config.json
 
 # Runtime artifacts
 *.pid
+*-clients.json
 *.log
 *.chessuci
 

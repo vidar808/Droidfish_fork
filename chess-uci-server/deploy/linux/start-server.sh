@@ -5,6 +5,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# The installer creates .venv where pip may not change the system Python
+PY=python3
+[ -x "$SCRIPT_DIR/.venv/bin/python" ] && PY="$SCRIPT_DIR/.venv/bin/python"
+
 echo ""
 echo "  Chess UCI Server - Start"
 echo "  ========================"
@@ -26,7 +30,7 @@ fi
 
 if [ ! -f "$SCRIPT_DIR/config.json" ]; then
     echo "  ERROR: config.json not found."
-    echo "  Run install.sh to generate a config, or copy example_config.json to config.json."
+    echo "  Run install.sh to create one."
     exit 1
 fi
 
@@ -49,10 +53,10 @@ if echo "$@" | grep -q -- "--background"; then
     echo "  Starting server in background..."
     if [ -n "$PAIR_FLAG" ]; then
         # Show QR first, then background the server
-        python3 chess.py --pair-only $EXTRA_ARGS 2>/dev/null || true
+        "$PY" chess.py --pair-only $EXTRA_ARGS || exit 1
         echo ""
     fi
-    nohup python3 chess.py $EXTRA_ARGS >> "$SCRIPT_DIR/server.log" 2>&1 &
+    nohup "$PY" chess.py $EXTRA_ARGS >> "$SCRIPT_DIR/server.log" 2>&1 &
     server_pid=$!
     sleep 1
     if ! kill -0 "$server_pid" 2>/dev/null; then
@@ -66,5 +70,5 @@ else
     echo "  Starting server..."
     echo "  Press Ctrl+C to stop."
     echo ""
-    exec python3 chess.py $PAIR_FLAG $EXTRA_ARGS
+    exec "$PY" chess.py $PAIR_FLAG $EXTRA_ARGS
 fi

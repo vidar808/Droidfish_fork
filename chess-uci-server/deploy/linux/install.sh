@@ -1,293 +1,139 @@
 #!/bin/bash
-# Chess UCI Server - Linux Installation Script
+# Chess UCI Server - Linux installation
+#
+# Installs the Python packages, then runs "chess.py up", which sets up the
+# server, starts it, tests it and shows the pairing QR code. Run it again at
+# any time: it keeps the configuration and repairs what is missing.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-ENGINES_DIR="$SCRIPT_DIR/engines"
+cd "$SCRIPT_DIR"
+
+usage() {
+    echo "Usage: $0 [--yes] [--service] [options of \"chess.py up\"]"
+    echo "  --yes                ask nothing, use the recommended answers"
+    echo "  --service            also start the server when the computer starts (systemd)"
+    echo "  --connect MODE       who can connect: lan (default), tailscale, open or relay"
+    echo "  --relay-host HOST    your relay server, with --connect relay"
+    echo "  --relay-port PORT    its port"
+    echo "  --no-start           set up only"
+}
+
+SERVICE=""
+INTERACTIVE=1
+START=1
+UP_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --service)  SERVICE=yes ;;
+        --yes|-y)   INTERACTIVE=0; UP_ARGS+=("$1") ;;
+        --no-start) START=0; UP_ARGS+=("$1") ;;
+        --connect|--relay-host|--relay-port)
+            [ $# -ge 2 ] || { usage; exit 2; }
+            UP_ARGS+=("$1" "$2"); shift ;;
+        --help|-h)  usage; exit 0 ;;
+        *)          echo "Unknown option: $1"; usage; exit 2 ;;
+    esac
+    shift
+done
+[ -t 0 ] || INTERACTIVE=0
 
 echo ""
-echo "  Chess UCI Server - Linux Installer"
-echo "  ==================================="
-echo ""
+echo "  Chess UCI Server"
+echo "  ================"
 
-# ── Step 1: Check Python ──────────────────────────────────────────
+# ── Python ────────────────────────────────────────────────────────
 
 if ! command -v python3 &> /dev/null; then
-    echo "  ERROR: Python 3 is not installed."
-    echo "  Install it with: sudo apt install python3 python3-pip"
+    echo "  ERROR: Python 3 is not installed. Install it, for example with:"
+    echo "    sudo apt install python3 python3-venv"
+    exit 1
+fi
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+    echo "  ERROR: Python 3.9 or newer is needed, this is $(python3 --version)"
     exit 1
 fi
 
-PYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
-PYTHON_MAJOR=$(python3 -c 'import sys; print(sys.version_info.major)')
-PYTHON_MINOR=$(python3 -c 'import sys; print(sys.version_info.minor)')
+PY=python3
+[ -x "$SCRIPT_DIR/.venv/bin/python" ] && PY="$SCRIPT_DIR/.venv/bin/python"
 
-if [ "$PYTHON_MAJOR" -lt 3 ] || ([ "$PYTHON_MAJOR" -eq 3 ] && [ "$PYTHON_MINOR" -lt 7 ]); then
-    echo "  ERROR: Python 3.7+ is required (found $PYTHON_VERSION)"
-    exit 1
-fi
+missing_packages() {
+    local package missing=""
+    for package in qrcode zeroconf psutil miniupnpc; do
+        "$PY" -c "import $package" 2>/dev/null || missing="$missing $package"
+    done
+    echo "$missing"
+}
 
-echo "  [1/5] Python $PYTHON_VERSION .............. OK"
+# One at a time: a package that cannot be built must not block the others
+install_packages() {
+    local package
+    for package in $(missing_packages); do
+        "$PY" -m pip install -q "$package" >/dev/null 2>&1 || true
+    done
+}
 
-# ── Step 2: Install Python dependencies ───────────────────────────
-
-DEP_FAIL=0
-MISSING_DEPS=""
-
-if pip3 install -q -r "$SCRIPT_DIR/requirements.txt" 2>/dev/null; then
-    echo "  [2/5] Python dependencies ........... OK"
-else
-    # Bulk install failed — check each dependency individually
-    for dep in qrcode zeroconf miniupnpc psutil; do
-        if ! python3 -c "import $dep" 2>/dev/null; then
-            if ! pip3 install -q "$dep" 2>/dev/null; then
-                DEP_FAIL=$((DEP_FAIL + 1))
-                MISSING_DEPS="$MISSING_DEPS $dep"
-            fi
+if [ -n "$(missing_packages)" ]; then
+    echo "  Installing Python packages:$(missing_packages)"
+    install_packages
+    if [ -n "$(missing_packages)" ] && [ "$PY" = python3 ]; then
+        # Current Debian and Ubuntu do not let pip change the system Python
+        # (PEP 668), so use a private environment next to the server.
+        if python3 -m venv --system-site-packages "$SCRIPT_DIR/.venv" >/dev/null 2>&1; then
+            PY="$SCRIPT_DIR/.venv/bin/python"
+            install_packages
+        else
+            rm -rf "$SCRIPT_DIR/.venv"
+            echo "  (For all features: sudo apt install python3-venv, then run this again)"
         fi
-    done
-
-    if [ "$DEP_FAIL" -eq 0 ]; then
-        echo "  [2/5] Python dependencies ........... OK"
-    else
-        echo "  [2/5] Python dependencies ........... PARTIAL"
-        echo "        Failed to install:$MISSING_DEPS"
-        for dep in $MISSING_DEPS; do
-            case "$dep" in
-                qrcode)   echo "          - qrcode: QR pairing display unavailable" ;;
-                zeroconf) echo "          - zeroconf: mDNS auto-discovery disabled" ;;
-                miniupnpc) echo "          - miniupnpc: UPnP port mapping disabled" ;;
-                psutil)   echo "          - psutil: verified stop requires Linux pidfd support" ;;
-            esac
-        done
-        echo "        Install manually: pip3 install$MISSING_DEPS"
     fi
-fi
-
-# ── Step 3: Detect engines ────────────────────────────────────────
-
-ENGINE_COUNT=0
-
-# Check engines/ folder
-if [ -d "$ENGINES_DIR" ]; then
-    for f in "$ENGINES_DIR"/*; do
-        [ -f "$f" ] && [ -x "$f" ] && ENGINE_COUNT=$((ENGINE_COUNT + 1))
+    for package in $(missing_packages); do
+        case "$package" in
+            qrcode)    echo "  Without qrcode there is no QR code; use the connection file" ;;
+            zeroconf)  echo "  Without zeroconf the app cannot discover this server" ;;
+            psutil)    echo "  Without psutil some older systems cannot stop the server by command" ;;
+            miniupnpc) echo "  Without miniupnpc the router must be set up by hand (only for --connect open)" ;;
+        esac
     done
 fi
 
-# Check system stockfish
-if command -v stockfish &> /dev/null; then
-    SYSTEM_SF=$(which stockfish)
-    ENGINE_COUNT=$((ENGINE_COUNT + 1))
+# ── Set up, start, test, pair ─────────────────────────────────────
+
+STATUS=0
+"$PY" "$SCRIPT_DIR/chess.py" up "${UP_ARGS[@]}" || STATUS=$?
+[ -f config.json ] || exit "$STATUS"
+
+# ── Start with the computer ───────────────────────────────────────
+
+SERVICE_FILE="/etc/systemd/system/chess-uci-server.service"
+if [ -z "$SERVICE" ] && [ "$INTERACTIVE" -eq 1 ] && [ "$STATUS" -eq 0 ] &&
+        [ -d /run/systemd/system ] && [ ! -f "$SERVICE_FILE" ]; then
+    read -r -p "  Start the server automatically when this computer starts? (y/n) [n]: " reply || reply=n
+    [[ "$reply" =~ ^[Yy] ]] && SERVICE=yes
 fi
 
-if [ "$ENGINE_COUNT" -eq 0 ]; then
-    echo "  [3/5] No engines found"
-    echo ""
-    echo "  You need at least one UCI engine. Options:"
-    echo "    a) Install Stockfish:  sudo apt install stockfish"
-    echo "    b) Place engine binaries in: $ENGINES_DIR/"
-    echo "       (make sure they are executable: chmod +x <engine>)"
-    echo ""
-    read -p "  Install Stockfish via apt now? [Y/n] " install_sf
-    if [[ ! "$install_sf" =~ ^[Nn]$ ]]; then
-        sudo apt-get update -qq && sudo apt-get install -y -qq stockfish
-        SYSTEM_SF=$(which stockfish)
-        ENGINE_COUNT=1
-        echo "  [3/5] Stockfish installed ........... OK"
-    else
-        echo ""
-        echo "  WARNING: No engines available. Add engines before starting the server."
-        echo "           Place executables in: $ENGINES_DIR/"
+if [ "$SERVICE" = yes ]; then
+    if [ ! -d /run/systemd/system ]; then
+        echo "  ERROR: This system does not use systemd, so --service cannot work."
+        exit 1
     fi
-else
-    echo "  [3/5] Found $ENGINE_COUNT engine(s) ........... OK"
-fi
-
-# ── Step 4: Generate config.json ──────────────────────────────────
-
-if [ ! -f "$SCRIPT_DIR/config.json" ]; then
-    python3 - "$SCRIPT_DIR" "${SYSTEM_SF:-}" <<'PYTHON'
-import json
-import os
-from pathlib import Path
-import runpy
-import secrets
-import sys
-
-root = Path(sys.argv[1])
-with (root / "example_config.json").open() as template:
-    config = json.load(template)
-# The folder ships with a README, so look for executables.
-if sys.argv[2] and not any(p.is_file() and os.access(p, os.X_OK)
-                           for p in (root / "engines").glob("*")):
-    config["engines"] = {"Stockfish": {"path": sys.argv[2], "port": 9998}}
-if not config.get("auth_token"):
-    config["auth_token"] = secrets.token_hex(16)
-    config["auth_method"] = "token"
-write = runpy.run_path(str(root / "chess.py"))["write_private_json"]
-write(config, root / "config.json")
-PYTHON
-
-    echo "  [4/5] Config generated .............. OK"
-else
-    echo "  [4/5] Config exists ................. OK (kept existing)"
-fi
-
-# ── Step 5: Connectivity ─────────────────────────────────────────
-
-# Read base_port from config (default 9998)
-BASE_PORT=$(python3 -c "
-import json
-try:
-    with open('$SCRIPT_DIR/config.json') as f:
-        print(json.load(f).get('base_port', 9998))
-except: print(9998)
-" 2>/dev/null)
-
-echo ""
-echo "  [5/5] Connectivity"
-echo "  How will clients connect?"
-echo "    1) LAN only     - mDNS auto-discovery, private addresses only (default)"
-echo "    2) Internet     - Opens port $BASE_PORT here and on the router; uses TLS and a token"
-echo "    3) Relay mode    - No port forwarding needed"
-read -p "  Select [1]: " conn_choice
-conn_choice=${conn_choice:-1}
-
-if [ "$conn_choice" = "2" ] && ! python3 - "$SCRIPT_DIR" <<'PYTHON'
-import json
-from pathlib import Path
-import runpy
-import sys
-
-root = Path(sys.argv[1])
-path = root / "config.json"
-server = runpy.run_path(str(root / "chess.py"))
-config = json.loads(path.read_text())
-try:
-    server["allow_internet_clients"](config, str(root / "certs"))
-except Exception as error:
-    raise SystemExit(f"  ERROR: could not create a TLS certificate: {error}")
-server["write_private_json"](config, path)
-PYTHON
-then
-    echo "  Using LAN-only access. Install openssl and run install.sh again."
-    conn_choice=1
-fi
-
-if [ "$conn_choice" != "2" ]; then
-    # A kept config.json may come from an older version or an earlier choice of
-    # Internet access, so make it match the choice.
-    python3 - "$SCRIPT_DIR" <<'PYTHON'
-import json
-from pathlib import Path
-import runpy
-import sys
-
-root = Path(sys.argv[1])
-path = root / "config.json"
-server = runpy.run_path(str(root / "chess.py"))
-config = json.loads(path.read_text())
-removed = server["restrict_to_lan"](config)
-server["write_private_json"](config, path)
-if removed:
-    print("  Removed public addresses from the trusted list: " + ", ".join(removed))
-PYTHON
-fi
-
-if [ "$conn_choice" = "2" ]; then
-    # Open firewall port
-    if command -v ufw &> /dev/null; then
-        echo "  Opening port $BASE_PORT in UFW..."
-        sudo ufw allow "$BASE_PORT/tcp" comment "Chess UCI Server" 2>/dev/null && \
-            echo "  UFW rule added for port $BASE_PORT" || \
-            echo "  WARNING: Failed to add UFW rule (may need sudo)"
-    else
-        echo "  Opening port $BASE_PORT in iptables..."
-        sudo iptables -A INPUT -p tcp --dport "$BASE_PORT" -j ACCEPT 2>/dev/null && \
-            echo "  iptables rule added for port $BASE_PORT" || \
-            echo "  WARNING: Failed to add iptables rule (may need sudo)"
-    fi
-    echo "  [5/5] Firewall ...................... OK"
-
-elif [ "$conn_choice" = "3" ]; then
-    # Relay mode — update config.json with relay settings
-    read -p "  Relay server URL [spacetosurf.com]: " relay_url
-    relay_url=${relay_url:-spacetosurf.com}
-    read -p "  Relay port [19000]: " relay_port
-    relay_port=${relay_port:-19000}
-
-    python3 - "$SCRIPT_DIR" "$relay_url" "$relay_port" <<'PYTHON'
-import json
-from pathlib import Path
-import runpy
-import secrets
-import sys
-
-root = Path(sys.argv[1])
-path = root / "config.json"
-with path.open() as source:
-    config = json.load(source)
-port = int(sys.argv[3])
-if not 1 <= port <= 65535:
-    raise SystemExit("Relay port must be in 1..65535")
-config.update(relay_server_url=sys.argv[2], relay_server_port=port,
-              enable_upnp=False, enable_single_port=True)
-if len(config.get("server_secret", "")) < 32:
-    config["server_secret"] = secrets.token_hex(32)
-write = runpy.run_path(str(root / "chess.py"))["write_private_json"]
-write(config, path)
-print(f"  Relay configured: {sys.argv[2]}:{port}")
-PYTHON
-    echo "  [5/5] Relay mode .................... OK"
-
-else
-    echo "  [5/5] LAN mode ...................... OK"
-fi
-
-# ── Done ──────────────────────────────────────────────────────────
-
-echo ""
-echo "  ==========================================="
-echo "  Installation complete!"
-echo "  ==========================================="
-echo ""
-
-read -p "  Start server now with QR pairing? [Y/n] " start_now
-if [[ ! "$start_now" =~ ^[Nn]$ ]]; then
-    echo ""
-    echo "  Starting server with QR pairing..."
-    echo ""
-    cd "$SCRIPT_DIR"
-    exec python3 chess.py --pair
-fi
-
-echo ""
-echo "  To start later, run:"
-echo "    cd $SCRIPT_DIR"
-echo "    python3 chess.py --pair"
-echo ""
-echo "  Or use the interactive setup wizard:"
-echo "    python3 chess.py --setup"
-echo ""
-
-# ── Optional: advanced setup ──────────────────────────────────────
-
-read -p "  Install as systemd service? (for auto-start on boot) [y/N] " install_service
-if [[ "$install_service" =~ ^[Yy]$ ]]; then
-    SERVICE_FILE="/etc/systemd/system/chess-uci-server.service"
-
-    sudo tee "$SERVICE_FILE" > /dev/null <<EOF
+    # Without a terminal, sudo must not wait for a password
+    SUDO="sudo"
+    [ "$INTERACTIVE" -eq 1 ] || SUDO="sudo -n"
+    [ "$(id -u)" -ne 0 ] || SUDO=""
+    SERVICE_PY=$(command -v "$PY")
+    $SUDO tee "$SERVICE_FILE" > /dev/null <<UNIT
 [Unit]
 Description=Chess UCI Server
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
-User=$USER
+User=$(id -un)
 WorkingDirectory=$SCRIPT_DIR
-ExecStart=$(which python3) $SCRIPT_DIR/chess.py
-ExecStop=$(which python3) $SCRIPT_DIR/chess.py --stop
+ExecStart=$SERVICE_PY $SCRIPT_DIR/chess.py
+ExecStop=$SERVICE_PY $SCRIPT_DIR/chess.py --stop
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
@@ -296,13 +142,15 @@ PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
-EOF
-
-    sudo systemctl daemon-reload
-    sudo systemctl enable chess-uci-server
-    echo ""
-    echo "  Service installed. Commands:"
-    echo "    sudo systemctl start chess-uci-server"
-    echo "    sudo systemctl status chess-uci-server"
-    echo "    journalctl -u chess-uci-server -f"
+UNIT
+    "$PY" chess.py down > /dev/null
+    $SUDO systemctl daemon-reload
+    $SUDO systemctl enable chess-uci-server
+    if [ "$START" -eq 1 ]; then
+        $SUDO systemctl restart chess-uci-server
+        echo "  The server now starts with this computer. Its log: journalctl -u chess-uci-server"
+        sleep 3
+        "$PY" "$SCRIPT_DIR/chess.py" doctor || STATUS=$?
+    fi
 fi
+exit "$STATUS"

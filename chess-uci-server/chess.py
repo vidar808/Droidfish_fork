@@ -75,6 +75,8 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "base_port": 9998,
     "enable_upnp": False,
     "upnp_lease_duration": 3600,
+    "advertise_wan_ip": True,
+    "advertise_host": "",
     "relay_server_url": "",
     "relay_server_port": 19000,
     "server_secret": "",
@@ -83,9 +85,28 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "default_engine": "",
 }
 
-# Default relay server for NAT traversal (used by setup wizard and installers)
-DEFAULT_RELAY_URL = "spacetosurf.com"
 DEFAULT_RELAY_PORT = 19000
+
+# mDNS service type, and the instance name prefix used in single-port mode
+MDNS_SERVICE_TYPE = "_chess-uci._tcp.local."
+MDNS_SINGLE_PORT_PREFIX = "Chess-UCI-Server"
+
+
+def script_home():
+    """Directory for logs when base_log_dir is empty: where the user runs the
+    server from. The deploy/windows launcher sets CHESS_UCI_HOME, because
+    there the code itself lives two directories up."""
+    return (os.environ.get("CHESS_UCI_HOME")
+            or os.path.dirname(os.path.abspath(__file__)))
+
+
+def mdns_single_port_name():
+    """mDNS instance name of a single-port server. It includes the host name
+    so that two servers on one network do not collide. Pairing data must
+    carry exactly this name, since the app looks the service up by it."""
+    host = socket.gethostname().split(".")[0]
+    name = f"{MDNS_SINGLE_PORT_PREFIX}-{host}" if host else MDNS_SINGLE_PORT_PREFIX
+    return name.encode("utf-8")[:63].decode("utf-8", "ignore")   # DNS label limit
 
 
 def derive_session_id(server_secret, engine_name):
@@ -276,32 +297,78 @@ def validate_config(config):
     return errors
 
 
-def load_config(path="config.json"):
-    """Load and validate configuration from JSON file."""
+class ConfigError(Exception):
+    """config.json is missing or invalid. The message says what to do."""
+
+
+def read_config(path="config.json"):
+    """Load and validate the configuration. Raises ConfigError."""
     try:
         with open(path) as f:
             config = json.load(f)
     except FileNotFoundError:
-        print(f"ERROR: Config file not found: {path}")
-        print("Create a config.json file (see example_config.json for reference)")
-        sys.exit(1)
+        raise ConfigError(f"Config file not found: {os.path.abspath(path)}\n"
+                          f"  To set up the server, run: {command_line('up')}") from None
     except json.JSONDecodeError as e:
-        print(f"ERROR: Invalid JSON in {path}: {e}")
-        sys.exit(1)
-
+        raise ConfigError(f"Invalid JSON in {path}: {e}") from None
     errors = validate_config(config)
     if errors:
-        print(f"ERROR: Invalid configuration in {path}:")
-        for err in errors:
-            print(f"  - {err}")
+        raise ConfigError(f"Invalid configuration in {path}:"
+                          + "".join(f"\n  - {error}" for error in errors))
+    protect_secrets(path, config)
+    return config
+
+
+def load_config(path="config.json"):
+    """Like read_config(), but explains an error and exits."""
+    try:
+        return read_config(path)
+    except ConfigError as e:
+        print(f"ERROR: {e}")
         sys.exit(1)
 
-    return config
+
+def program_path():
+    """The chess.py the user started, which may be a launcher or a link."""
+    if os.environ.get("CHESS_UCI_HOME"):
+        return os.path.join(os.environ["CHESS_UCI_HOME"], "chess.py")
+    return sys.argv[0] if os.path.basename(sys.argv[0]) == "chess.py" else "chess.py"
+
+
+def command_line(arguments=""):
+    """How to run this program, for messages: the way the user just did."""
+    if sys.prefix != sys.base_prefix:      # The installer's .venv has the packages
+        python = sys.executable
+    else:
+        python = "python" if platform.system() == "Windows" else "python3"
+    words = [f'"{word}"' if " " in word else word for word in (python, program_path())]
+    return " ".join(words + [arguments]).rstrip()
+
+
+SECRET_KEYS = ("auth_token", "psk_key", "server_secret")
+
+
+def protect_secrets(path, config):
+    """Remove other users' access to an existing config that holds secrets."""
+    if os.name != "posix" or not any(config.get(k) for k in SECRET_KEYS):
+        return
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        if not mode & 0o007:
+            return
+        os.chmod(path, mode & ~0o007)
+        if not stat.S_IMODE(os.stat(path).st_mode) & 0o007:
+            print(f"  Removed other users' access to {path} (it contains credentials)")
+            return
+    except OSError:
+        pass
+    print(f"  WARNING: {path} contains credentials and other users of this "
+          f"machine can access it")
 
 
 # ---------------------------------------------------------------------------
 # Deferred config loading - initialized by _init_from_config() before server
-# starts, so CLI commands like --setup don't need a pre-existing config.json.
+# starts, so CLI commands like "up" don't need a pre-existing config.json.
 # ---------------------------------------------------------------------------
 
 config = None
@@ -342,13 +409,13 @@ def setup_logging(config):
     base_dir = config.get("base_log_dir", "")
     if config["enable_server_log"]:
         if not base_dir:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
+            base_dir = script_home()
         else:
             try:
                 os.makedirs(base_dir, exist_ok=True)
             except (FileNotFoundError, PermissionError) as e:
                 print(f"Warning: Cannot create log dir '{base_dir}': {e}. Using script dir.")
-                base_dir = os.path.dirname(os.path.abspath(__file__))
+                base_dir = script_home()
 
         try:
             handlers.append(logging.FileHandler(os.path.join(base_dir, "server.log")))
@@ -760,13 +827,45 @@ def stop_server_with_psutil(pid, expected):
 
 ALL_ENGINES = {}
 
+# Where packages install Stockfish. /usr/games is not on the PATH of systemd
+# services, so PATH alone is not enough.
+SYSTEM_STOCKFISH_PATHS = (
+    "/usr/games/stockfish", "/usr/local/bin/stockfish", "/usr/bin/stockfish",
+    "/opt/homebrew/bin/stockfish",
+)
+
+
+def find_system_engine():
+    """Return the path of a system-wide Stockfish, or None."""
+    import shutil
+    candidates = [shutil.which("stockfish")]
+    if platform.system() != "Windows":
+        candidates.extend(SYSTEM_STOCKFISH_PATHS)
+    for path in candidates:
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return os.path.abspath(path)
+    return None
+
+
+def report_no_engines(cfg):
+    """Explain how to add an engine. A server without one cannot play."""
+    directory = os.path.abspath(cfg.get("engine_directory") or "engines")
+    print("ERROR: No chess engine found, so there is nothing to serve.")
+    print(f"  {command_line('up')} can download Stockfish. Or do one of these:")
+    if platform.system() == "Windows":
+        print(f"    - put a UCI engine .exe (e.g. Stockfish) in {directory}")
+    else:
+        print("    - install Stockfish, e.g.: sudo apt install stockfish")
+        print(f"    - put an executable UCI engine in {directory}")
+    print(f"    - register one: {command_line('--add-engine /path/to/engine')}")
+
 
 def build_engine_registry(cfg):
     """Build merged engine registry from explicit config + auto-discovered.
 
     Explicit engines from config take precedence. Auto-discovered engines
     from engine_directory are added with ports starting after the highest
-    explicit port.
+    explicit port. If that yields nothing, a system-wide Stockfish is used.
     """
     global ALL_ENGINES
     ALL_ENGINES = dict(cfg.get("engines", {}))
@@ -786,6 +885,13 @@ def build_engine_registry(cfg):
                     ALL_ENGINES[name] = {"path": path, "port": next_port}
                     logging.info(f"Auto-discovered engine: {name} -> port {next_port}")
                     next_port += 1
+
+    if not ALL_ENGINES:
+        system_engine = find_system_engine()
+        if system_engine:
+            ALL_ENGINES["Stockfish"] = {"path": system_engine,
+                                        "port": cfg.get("base_port", 9998)}
+            logging.info(f"Using the system Stockfish: {system_engine}")
 
     # Resolve default engine
     default_name = cfg.get("default_engine", "")
@@ -1279,7 +1385,7 @@ async def check_connection_attempts(client_ip, config, firewall):
         log_msg = f"Untrusted connection attempt from {client_ip}. Count: {attempt_count}"
         logging.warning(log_msg)
         try:
-            log_dir = config.get("base_log_dir") or os.path.dirname(os.path.abspath(__file__))
+            log_dir = config.get("base_log_dir") or script_home()
             log_path = os.path.join(log_dir, "untrusted_connection_attempts.log")
             with open(log_path, "a") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {log_msg}\n")
@@ -2009,6 +2115,44 @@ async def resync_engine(engine_process, searching=False, timeout=10):
         return False
 
 
+MAX_CLIENT_EVENTS = 20
+client_events = []      # Newest last
+_client_events_saved = 0.0
+
+
+def client_events_path(config):
+    """File with the last clients, next to the PID file."""
+    return os.path.splitext(config.get("pid_file", "chess-uci-server.pid"))[0] + "-clients.json"
+
+
+def record_client(writer, config, result, engine=""):
+    """Remember who connected ("connected") or was turned away (the reason).
+
+    The up and doctor commands run in another process and read this from a
+    file, so they can tell the user whether the app got through.
+    """
+    global _client_events_saved
+    peer = writer.get_extra_info("peername")
+    own = writer.get_extra_info("sockname")
+    ip = "relay" if config.get("_via_relay") else (peer[0] if peer else "unknown")
+    if ip != "relay" and own and ip == own[0]:
+        return  # This machine itself, e.g. the checks of the doctor command
+    event = {"ip": ip, "result": result, "engine": engine, "time": time.time()}
+    repeated = bool(client_events) and all(
+        client_events[-1][key] == event[key] for key in ("ip", "result", "engine"))
+    if repeated:
+        client_events.pop()
+    client_events.append(event)
+    del client_events[:-MAX_CLIENT_EVENTS]
+    if repeated and event["time"] - _client_events_saved < 1:
+        return  # Someone hammering on the port must not keep the disk busy
+    _client_events_saved = event["time"]
+    try:
+        write_private_json(client_events, client_events_path(config))
+    except OSError as e:
+        logging.debug(f"Could not save the list of clients: {e}")
+
+
 async def client_handler(reader, writer, engine_path, log_file, engine_name,
                          config, firewall):
     """Handle a single client connection."""
@@ -2025,6 +2169,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                 await handle_auto_trust(client_ip, config)
             else:
                 logging.warning(f"Rejected untrusted connection from {client_ip}")
+                record_client(writer, config, "address not allowed")
                 await check_connection_attempts(client_ip, config, firewall)
                 writer.close()
                 return
@@ -2033,6 +2178,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
     if auth_credentials(config):
         if not await authenticate_client_multi(reader, writer, config):
             logging.warning(f"Auth failed for {client_ip}")
+            record_client(writer, config, "wrong or missing token")
             writer.close()
             return
         logging.info(f"Auth succeeded for {client_ip}")
@@ -2042,6 +2188,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
     if active_engine_clients >= MAX_CONNECTIONS:
         logging.warning(f"Rejected {client_ip}: max_connections "
                         f"({MAX_CONNECTIONS}) reached")
+        record_client(writer, config, "too many clients (max_connections)")
         writer.close()
         return
     active_engine_clients += 1
@@ -2160,6 +2307,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                           f"(exit code: {rc}, path: {engine_path})")
             writer.close()
             return
+
+        record_client(writer, config, "connected", engine_name)
 
         # Apply the server's custom variables: global ones where the engine
         # has the option, then per-engine ones.
@@ -2438,6 +2587,7 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
                 await handle_auto_trust(client_ip, config)
             else:
                 logging.warning(f"Multiplex: Rejected untrusted connection from {client_ip}")
+                record_client(writer, config, "address not allowed")
                 await check_connection_attempts(client_ip, config, firewall)
                 writer.close()
                 return
@@ -2446,6 +2596,7 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
     if auth_credentials(config):
         if not await authenticate_client_multi(reader, writer, config):
             logging.warning(f"Multiplex: Auth failed for {client_ip}")
+            record_client(writer, config, "wrong or missing token")
             writer.close()
             return
 
@@ -2519,7 +2670,7 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
         return
 
     details = ALL_ENGINES[engine_name]
-    base_log_dir = config.get("base_log_dir", "") or os.path.dirname(os.path.abspath(__file__))
+    base_log_dir = config.get("base_log_dir", "") or script_home()
     log_file = os.path.join(base_log_dir, f"communication_log_{engine_name}.txt")
 
     # Delegate to client_handler (trust/auth already done, so we skip those in client_handler
@@ -2698,6 +2849,7 @@ async def relay_listener(engine_name, engine_path, log_file, config, firewall,
                 # the actual client.  Session-ID already authenticates the link.
                 relay_config = dict(config)
                 relay_config["enable_trusted_sources"] = False
+                relay_config["_via_relay"] = True
                 if is_multiplex:
                     await multiplex_handler(reader, writer, relay_config, firewall, ssl_ctx)
                 else:
@@ -2741,7 +2893,7 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
     if zc and mdns_services:
         mdns_str = f"ACTIVE ({len(mdns_services)} service{'s' if len(mdns_services) != 1 else ''} advertised)"
     elif config.get("enable_mdns", False):
-        mdns_str = "FAILED (zeroconf unavailable)"
+        mdns_str = "FAILED (see the mDNS message above)"
     else:
         mdns_str = "disabled"
 
@@ -2796,8 +2948,10 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
     sec_str = ", ".join(sec_parts)
 
     # WAN IP (informational, non-blocking)
-    wan_ip = get_wan_ip()
-    wan_str = wan_ip if wan_ip else "unavailable"
+    if config.get("advertise_wan_ip", True):
+        wan_str = get_wan_ip() or "unavailable"
+    else:
+        wan_str = "not advertised"
 
     lines = [
         "=======================================================",
@@ -2816,6 +2970,22 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
     summary = "\n".join(lines)
     logging.info("\n" + summary)
     print(summary)
+
+
+def access_problems(config):
+    """Describe settings that let strangers use this server or read its
+    traffic. Configurations written by older installers had all of them."""
+    everyone = (not config.get("enable_trusted_sources", False)
+                or config.get("enable_auto_trust", False))
+    internet = config.get("enable_upnp", False) or config.get("relay_server_url", "")
+    problems = []
+    if not auth_credentials(config) and (everyone or internet):
+        problems.append("There is no access token, so anyone who can reach this "
+                        "server can use it.")
+    if internet and not config.get("enable_tls", False):
+        problems.append("It can be reached from the internet without encryption "
+                        "(TLS), so tokens and games can be read on the way.")
+    return problems
 
 
 async def main():
@@ -2856,12 +3026,20 @@ async def main():
 
     # Build engine registry (explicit + auto-discovered)
     build_engine_registry(config)
+    if not ALL_ENGINES:
+        report_no_engines(config)
+        logging.error("Refusing to start: no chess engine found")
+        remove_pid_file(pid_path)
+        return 1
 
     firewall = get_firewall_backend(config)
     await firewall.unblock_trusted(config["trusted_sources"], config["trusted_subnets"])
 
     if config.get("enable_firewall_rules", False):
         await firewall.configure(config)
+
+    for problem in access_problems(config):
+        logging.warning(f"SECURITY: {problem} To fix it, run: {command_line('up')}")
 
     # Log auto-trust status
     if config.get("enable_auto_trust", False):
@@ -2969,7 +3147,7 @@ async def main():
             # Start single relay listener for multiplexed port
             if relay_url and "_server_multiplex" in relay_sessions:
                 relay_port = config.get("relay_server_port", 19000)
-                base_log = base_log_dir or os.path.dirname(os.path.abspath(__file__))
+                base_log = base_log_dir or script_home()
                 relay_task = asyncio.create_task(
                     relay_listener(
                         "_multiplex", "", os.path.join(base_log, "communication_log_multiplex.txt"),
@@ -2982,7 +3160,7 @@ async def main():
             # Per-engine servers (legacy mode)
             for engine_name, details in ALL_ENGINES.items():
                 log_file = os.path.join(
-                    base_log_dir or os.path.dirname(os.path.abspath(__file__)),
+                    base_log_dir or script_home(),
                     f"communication_log_{engine_name}.txt",
                 )
                 task = asyncio.create_task(
@@ -3004,7 +3182,7 @@ async def main():
                 for engine_name, details in ALL_ENGINES.items():
                     if engine_name in relay_sessions:
                         log_file = os.path.join(
-                            base_log_dir or os.path.dirname(os.path.abspath(__file__)),
+                            base_log_dir or script_home(),
                             f"communication_log_{engine_name}.txt",
                         )
                         relay_task = asyncio.create_task(
@@ -3110,6 +3288,34 @@ def get_local_ip():
         return "127.0.0.1"
 
 
+def private_network_kind():
+    """"WSL" or "container" if this machine's own address is on a virtual
+    network inside the computer, where phones cannot reach it, else ""."""
+    if not sys.platform.startswith("linux"):
+        return ""
+    if os.path.exists("/.dockerenv") or os.path.exists("/run/.containerenv"):
+        return "container"
+    if "microsoft" in platform.release().lower():
+        try:
+            mode = subprocess.run(["wslinfo", "--networking-mode"], timeout=5,
+                                  capture_output=True, text=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            mode = "nat"
+        if mode not in ("mirrored", "bridged"):
+            return "WSL"
+    return ""
+
+
+def pairing_host(config, tailscale_host=None):
+    """The address the app should try first."""
+    if config.get("advertise_host"):
+        return config["advertise_host"]
+    if tailscale_host and (current_connect_mode(config) == "tailscale"
+                           or private_network_kind()):
+        return tailscale_host
+    return get_local_ip()
+
+
 def get_wan_ip():
     """Get the machine's public/WAN IP via external service.
 
@@ -3130,6 +3336,16 @@ def get_wan_ip():
         except Exception:
             continue
     return None
+
+
+def can_print_qr():
+    """False if the output cannot show the block characters of a QR code, e.g.
+    a pipe or log file on Windows, where the encoding is a legacy code page."""
+    try:
+        "\u2588\u2580\u2584\u00a0".encode(getattr(sys.stdout, "encoding", None) or "ascii")
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
 
 
 def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
@@ -3162,12 +3378,15 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         except Exception:
             has_qrcode = False
 
-    host_ip = get_local_ip()
+    ts_host = tailscale_advertised_host(config)
+    host_ip = pairing_host(config, ts_host)
 
     # Use ALL_ENGINES (resolved ports) if available, fall back to config
     engines_source = ALL_ENGINES if ALL_ENGINES else config.get("engines", {})
+    single_port = config.get("enable_single_port", False)
     engines_list = [
-        {"name": name, "port": details["port"], "mdns_name": name}
+        {"name": name, "port": details["port"],
+         "mdns_name": mdns_single_port_name() if single_port else name}
         for name, details in engines_source.items()
         if isinstance(details, dict) and "port" in details
     ]
@@ -3193,7 +3412,6 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
     }
 
     # Include single-port info when enabled
-    single_port = config.get("enable_single_port", False)
     if single_port:
         payload["single_port"] = True
         payload["port"] = config.get("base_port", 9998)
@@ -3217,15 +3435,14 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
             if ext_ip and ext_ip == payload.setdefault("external_host", ext_ip):
                 eng["external_port"] = ext_port
 
-    # Fallback: use WAN IP if no UPnP external IP
-    if "external_host" not in payload:
+    # Fallback: use WAN IP if no UPnP external IP (manual port forwarding)
+    if "external_host" not in payload and config.get("advertise_wan_ip", True):
         wan_ip = get_wan_ip()
         if wan_ip:
             payload["external_host"] = wan_ip
 
     # Tailscale address (reachable from anywhere when the client runs Tailscale)
-    ts_host = tailscale_advertised_host(config)
-    if ts_host:
+    if ts_host and ts_host != host_ip:
         payload["tailscale_host"] = ts_host
 
     # Add relay info if configured
@@ -3249,32 +3466,35 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
     payload_json = json.dumps(payload, separators=(",", ":"))
 
     print("\n" + "=" * 60)
-    print("  Chess UCI Server - Pairing")
+    print("  Connect the app to this server")
     print("=" * 60)
-    print(f"\n  Server: {host_ip}")
-    if single_port:
-        print(f"  Port:   {payload['port']} (single-port mode)")
-    if "external_host" in payload:
-        print(f"  External: {payload['external_host']}")
+    addresses = [("Address", host_ip)]
     if "tailscale_host" in payload:
-        print(f"  Tailscale: {payload['tailscale_host']}")
-    for eng in engines_list:
-        tls_tag = " (TLS)" if payload["tls"] else ""
-        auth_tag = " (AUTH)" if credentials else ""
-        if not single_port:
-            print(f"  Engine: {eng['name']} on port {eng['port']}{tls_tag}{auth_tag}")
-        else:
-            print(f"  Engine: {eng['name']}{tls_tag}{auth_tag}")
-    print(f"  Auth: method={payload.get('auth_method', 'N/A')}"
-          f" token={'yes(' + str(len(payload.get('token', ''))) + 'ch)' if payload.get('token') else 'none'}"
-          f" psk={'yes' if payload.get('psk') else 'none'}")
+        addresses.append(("Tailscale", payload["tailscale_host"]))
+    if "external_host" in payload:
+        addresses.append(("Internet", payload["external_host"]))
     if "relay" in payload:
-        print(f"  Relay: {payload['relay']['host']}:{payload['relay']['port']}")
+        addresses.append(("Relay", f"{payload['relay']['host']}:{payload['relay']['port']}"))
+    for label, address in addresses:
+        print(f"  {label + ':':<11} {address}")
+    if single_port:
+        print(f"  {'Port:':<11} {payload['port']}")
+        print(f"  {'Engines:':<11} {', '.join(eng['name'] for eng in engines_list)}")
+    else:
+        for eng in engines_list:
+            print(f"  {'Engine:':<11} {eng['name']} on port {eng['port']}")
+    print(f"  {'Security:':<11} {'TLS encryption' if tls_active else 'no encryption'}, "
+          f"{'access ' + ' or '.join(credentials) if credentials else 'no access token'}")
 
-    if has_qrcode:
-        print(f"\n  Scan this QR code in DroidFish > Network Engines > Scan QR")
+    if has_qrcode and not can_print_qr():
+        print("\n  The QR code cannot be shown here. Run this in a terminal window,")
+        print("  or open the connection file on the phone.")
+    elif has_qrcode:
+        print("\n  Scan this in the app: Manage Chess Engines > Configure Network Server")
+        print("  > New Server > Scan QR Code. It contains the access token.")
         print()
-        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M)
+        # As small as possible: a wrapped code in an 80-column window is useless
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=2)
         qr.add_data(payload_json)
         qr.make(fit=True)
         qr.print_ascii(invert=True)
@@ -3282,8 +3502,8 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print(f"\n  NOTE: QR code display unavailable (auto-install of qrcode failed)")
         print(f"        Install manually with: pip install qrcode")
         print(f"        A .chessuci connection file will be generated instead.")
-        print(f"\n  Manual setup in DroidFish:")
-        print(f"    Network Engines > Add > enter host '{host_ip}' and port"
+        print(f"\n  Manual setup in the app:")
+        print(f"    Configure Network Server > New Server > enter host '{host_ip}' and port"
               f" {payload.get('port', engines_list[0]['port']) if engines_list else '?'}")
 
     print("=" * 60 + "\n")
@@ -3301,16 +3521,15 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
     """
     from datetime import datetime, timezone
 
-    host_ip = get_local_ip()
+    ts_host = tailscale_advertised_host(config)
+    host_ip = pairing_host(config, ts_host)
     single_port = config.get("enable_single_port", False)
     base_port = config.get("base_port", 9998)
 
     # Resolve WAN IP for external endpoint (fallback when no UPnP)
     wan_ip = None
-    if not upnp_results:
+    if not upnp_results and config.get("advertise_wan_ip", True):
         wan_ip = get_wan_ip()
-
-    ts_host = tailscale_advertised_host(config)
 
     engines_source = ALL_ENGINES if ALL_ENGINES else config.get("engines", {})
     engines = []
@@ -3319,12 +3538,12 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
         engine_entry = {
             "name": name,
             "port": port,
-            "mdns_name": name,
+            "mdns_name": mdns_single_port_name() if single_port else name,
             "endpoints": {
                 "lan": {"host": host_ip, "port": port},
             },
         }
-        if ts_host:
+        if ts_host and ts_host != host_ip:
             engine_entry["endpoints"]["tailscale"] = {"host": ts_host, "port": port}
 
         if single_port:
@@ -3493,7 +3712,7 @@ def start_mdns_advertisement(config):
     for engine_name, details in ALL_ENGINES.items():
         port = details["port"]
         # DNS-SD service name: <instance>._chess-uci._tcp.local.
-        svc_type = "_chess-uci._tcp.local."
+        svc_type = MDNS_SERVICE_TYPE
         svc_name = f"{engine_name}.{svc_type}"
 
         properties = {
@@ -3544,8 +3763,8 @@ def start_mdns_advertisement_single(config, port):
         return None, []
 
     zc = Zeroconf()
-    svc_type = "_chess-uci._tcp.local."
-    svc_name = f"Chess-UCI-Server.{svc_type}"
+    svc_type = MDNS_SERVICE_TYPE
+    svc_name = f"{mdns_single_port_name()}.{svc_type}"
 
     engine_names = ",".join(sorted(ALL_ENGINES.keys()))
     properties = {
@@ -3701,27 +3920,81 @@ def generate_auth_token(length=32):
     return secrets.token_hex(length)
 
 
-def generate_tls_certs(cert_dir="./certs"):
-    """Generate self-signed TLS certificate and key using openssl.
+CERT_VALID_DAYS = 3650   # the app pins this certificate, so renewing means pairing again
 
+
+def find_openssl():
+    """Return the openssl program, or None. Windows has none by default, but
+    Git for Windows brings one."""
+    import shutil
+    path = shutil.which("openssl")
+    if path:
+        return path
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"),
+                 os.environ.get("LocalAppData")):
+        for sub in (("Git",), ("Programs", "Git")):
+            candidate = os.path.join(base or "", *sub, "usr", "bin", "openssl.exe")
+            if base and os.path.isfile(candidate):
+                return candidate
+    return None
+
+
+def _generate_cert_with_cryptography(cert_path, key_path):
+    """Self-signed certificate using the optional 'cryptography' package."""
+    from datetime import datetime, timedelta, timezone
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "chess-uci-server")])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder()
+            .subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=CERT_VALID_DAYS))
+            .sign(key, hashes.SHA256()))
+    fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
+    with open(cert_path, "w") as f:
+        f.write(cert.public_bytes(serialization.Encoding.PEM).decode())
+
+
+def generate_tls_certs(cert_dir="./certs"):
+    """Generate a self-signed TLS certificate and key.
+
+    Uses openssl, or the 'cryptography' package where openssl is missing.
     Returns (cert_path, key_path, fingerprint) or raises on failure.
     """
     os.makedirs(cert_dir, exist_ok=True)
     cert_path = os.path.join(cert_dir, "server.crt")
     key_path = os.path.join(cert_dir, "server.key")
 
-    result = subprocess.run(
-        [
-            "openssl", "req", "-x509", "-newkey", "rsa:2048",
-            "-keyout", key_path, "-out", cert_path,
-            "-days", "365", "-nodes",
-            "-subj", "/CN=chess-uci-server",
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"openssl failed: {result.stderr}")
+    openssl = find_openssl()
+    if openssl:
+        result = subprocess.run(
+            [
+                openssl, "req", "-x509", "-newkey", "rsa:2048",
+                "-keyout", key_path, "-out", cert_path,
+                "-days", str(CERT_VALID_DAYS), "-nodes",
+                "-subj", "/CN=chess-uci-server",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"openssl failed: {result.stderr}")
+    else:
+        try:
+            _generate_cert_with_cryptography(cert_path, key_path)
+        except ImportError:
+            raise RuntimeError(
+                "neither openssl nor the Python package 'cryptography' is "
+                "installed (try: python -m pip install cryptography)") from None
 
     fingerprint = get_cert_fingerprint(cert_path)
     return os.path.abspath(cert_path), os.path.abspath(key_path), fingerprint
@@ -3799,223 +4072,98 @@ def write_config(cfg, path="config.json"):
 
 
 # ---------------------------------------------------------------------------
-# Setup wizard (--setup)
+# Who can connect
 # ---------------------------------------------------------------------------
 
+CONNECT_MODES = {
+    "lan": "Devices on this network and your Tailscale devices",
+    "tailscale": "Only your Tailscale devices, at home and away",
+    "open": "The internet, through a port opened on your router",
+    "relay": "The internet, through your own relay server",
+}
 
-def run_setup_wizard():
-    """Interactive setup wizard for first-time configuration."""
-    print()
-    print("=" * 50)
-    print("  Chess UCI Server Setup Wizard")
-    print("=" * 50)
 
-    # Step 1: Network
-    print("\nStep 1/5: Network")
-    host = input("  Listen address [0.0.0.0]: ").strip() or "0.0.0.0"
-    base_port_str = input("  Base port [9998]: ").strip() or "9998"
-    try:
-        base_port = int(base_port_str)
-    except ValueError:
-        print(f"  Invalid port '{base_port_str}', using 9998")
-        base_port = 9998
+def current_connect_mode(cfg):
+    """The key of CONNECT_MODES that describes a configuration best."""
+    if cfg.get("relay_server_url"):
+        return "relay"
+    if cfg.get("enable_upnp") or not cfg.get("enable_trusted_sources"):
+        return "open"
+    if not cfg.get("trusted_subnets") and cfg.get("enable_tailscale", True):
+        return "tailscale"
+    return "lan"
 
-    # Step 2: Engines
-    print("\nStep 2/5: Engines")
-    engine_dir = input("  Engine directory [./engines]: ").strip() or "./engines"
-    engines_list = discover_engines(engine_dir)
-    engines_config = {}
 
-    if engines_list:
-        names = [e[0] for e in engines_list]
-        print(f"  Found: {', '.join(names)}")
-        selection = input("  Select engines to enable [all]: ").strip() or "all"
-        if selection.lower() == "all":
-            engines_config = assign_ports(engines_list, base_port)
-        else:
-            selected = [s.strip().casefold() for s in selection.split(",")]
-            filtered = [(n, p) for n, p in engines_list if n.casefold() in selected]
-            if filtered:
-                engines_config = assign_ports(filtered, base_port)
-                # Auto-discovery would add the engines that were left out.
-                engine_dir = ""
-            else:
-                print("  No matching engines found.")
-    else:
-        print(f"  No engines found in '{engine_dir}'.")
+def set_connect_mode(cfg, connect, relay_host="", relay_port=DEFAULT_RELAY_PORT,
+                     cert_dir="./certs"):
+    """Change who can connect. Existing credentials and certificates are kept,
+    missing ones are created, so every mode has a token and encryption.
 
-    if not engines_config:
-        manual = input("  Enter engine path manually (or press Enter to skip): ").strip()
-        if manual:
-            name = os.path.splitext(os.path.basename(manual))[0]
-            engines_config = {name: {"path": manual, "port": base_port}}
-
-    if not engines_config:
-        print("\n  WARNING: No engines configured. Add them later with --add-engine")
-        engines_config = {}
-
-    # Step 3: Connectivity
-    print("\nStep 3/5: Connectivity")
-    print("  How will clients connect?")
-    print("    1) LAN only     - mDNS auto-discovery, private addresses only (default)")
-    print("    2) Internet     - Opens the port here and on the router; needs TLS and a token")
-    print("    3) Relay mode    - No port forwarding needed")
-    conn_choice = input("  Select [1]: ").strip() or "1"
-
-    relay_server_url = ""
-    relay_server_port = DEFAULT_RELAY_PORT
-    server_secret = ""
-    enable_single_port = False
-
-    if conn_choice == "2":
-        # Open firewall port
-        port_to_open = base_port
-        if platform.system() == "Windows":
-            print(f"  Opening port {port_to_open} in Windows Firewall...")
-            result = subprocess.run(
-                ["netsh", "advfirewall", "firewall", "add", "rule",
-                 "name=Chess UCI Server", "dir=in", "action=allow",
-                 "protocol=TCP", f"localport={port_to_open}"],
-                capture_output=True, text=True
-            )
-            if result.returncode == 0:
-                print(f"  Firewall rule added for port {port_to_open}")
-            else:
-                print(f"  WARNING: Failed to add firewall rule: {result.stderr}")
-                print(f"  You may need to run as administrator")
-        else:
-            # Linux: try ufw first, then iptables
-            if subprocess.run(["which", "ufw"], capture_output=True).returncode == 0:
-                print(f"  Opening port {port_to_open} in UFW...")
-                result = subprocess.run(
-                    ["sudo", "ufw", "allow", f"{port_to_open}/tcp"],
-                    capture_output=True, text=True
-                )
-                if result.returncode == 0:
-                    print(f"  UFW rule added for port {port_to_open}")
-                else:
-                    print(f"  WARNING: Failed to add UFW rule (may need sudo)")
-            else:
-                print(f"  Opening port {port_to_open} in iptables...")
-                result = subprocess.run(
-                    ["sudo", "iptables", "-A", "INPUT", "-p", "tcp",
-                     "--dport", str(port_to_open), "-j", "ACCEPT"],
-                    capture_output=True, text=True
-                )
-                if result.returncode == 0:
-                    print(f"  iptables rule added for port {port_to_open}")
-                else:
-                    print(f"  WARNING: Failed to add iptables rule (may need sudo)")
-    elif conn_choice == "3":
-        # Relay mode
-        enable_single_port = True
-        default_url = DEFAULT_RELAY_URL
-        custom = input(f"  Relay server URL [{default_url}]: ").strip()
-        relay_server_url = custom if custom else default_url
-        relay_port_str = input(f"  Relay port [{DEFAULT_RELAY_PORT}]: ").strip()
-        if relay_port_str:
-            try:
-                relay_server_port = int(relay_port_str)
-            except ValueError:
-                print(f"  Invalid port, using {DEFAULT_RELAY_PORT}")
-                relay_server_port = DEFAULT_RELAY_PORT
-        server_secret = secrets.token_hex(32)
-        print(f"  Relay: {relay_server_url}:{relay_server_port}")
-        print(f"  Server secret generated (for deterministic relay sessions)")
-    else:
-        # LAN only (default)
-        print("  LAN mode: mDNS auto-discovery enabled")
-
-    # Step 4: Security
-    print("\nStep 4/5: Security")
-    enable_tls = input("  Enable TLS? [Y/n]: ").strip().lower()
-    enable_tls = enable_tls != "n"
-
-    cert_path = ""
-    key_path = ""
-    fingerprint = ""
-    if enable_tls:
+    Returns warnings to show. Raises RuntimeError or OSError, leaving cfg
+    unchanged, if a mode that is open to the internet cannot be encrypted.
+    """
+    if connect not in CONNECT_MODES:
+        raise ValueError(f"unknown connect mode: {connect}")
+    warnings = []
+    new = dict(cfg)
+    if not (new.get("enable_tls") and new.get("tls_cert_path") and new.get("tls_key_path")):
         try:
-            cert_path, key_path, fingerprint = generate_tls_certs()
-            print(f"  Cert: {cert_path}")
-            print(f"  Key:  {key_path}")
-            print(f"  Fingerprint: {fingerprint}")
-        except Exception as e:
-            print(f"  TLS cert generation failed: {e}")
-            print("  Continuing without TLS.")
-            enable_tls = False
+            cert_path, key_path, _ = generate_tls_certs(cert_dir)
+            new.update(enable_tls=True, tls_cert_path=cert_path, tls_key_path=key_path)
+        except (RuntimeError, OSError) as e:
+            if connect in ("open", "relay"):
+                raise
+            new["enable_tls"] = False
+            warnings.append(f"Continuing without TLS encryption: {e}")
+    if connect == "relay" and sys.version_info < (3, 11):
+        raise RuntimeError("encryption over a relay needs Python 3.11 or newer")
+    if not auth_credentials(new):
+        new.update(auth_method="token", auth_token=generate_auth_token(16))
 
-    print("  Auth method: 1=Token 2=PSK 3=None")
-    auth_choice = input("  Select [1]: ").strip() or "1"
-    auth_method = "none"
-    auth_token = ""
-    psk_key = ""
-    if auth_choice == "1":
-        auth_method = "token"
-        auth_token = generate_auth_token()
-        print("  Generated a new authentication token.")
-    elif auth_choice == "2":
-        auth_method = "psk"
-        psk_key = generate_auth_token(16)
-        print("  Generated a new pre-shared key.")
+    new.update(relay_server_url="", advertise_wan_ip=connect == "open",
+               enable_mdns=connect != "tailscale")
+    if connect == "open":
+        allow_internet_clients(new, cert_dir)
     else:
-        auth_method = "none"
-        print("  No authentication configured.")
+        removed = restrict_to_lan(new)
+        if removed:
+            warnings.append("Removed public addresses from the trusted list: "
+                            + ", ".join(removed))
+    if connect == "tailscale":
+        new.update(enable_tailscale=True, trusted_subnets=[],
+                   trusted_sources=["127.0.0.1", "::1"])
+    elif connect == "relay":
+        if not relay_host:
+            raise ValueError("relay mode needs the host name of your relay server")
+        new.update(relay_server_url=relay_host, relay_server_port=relay_port,
+                   enable_single_port=True)
+        if len(new.get("server_secret") or "") < 32:
+            new["server_secret"] = secrets.token_hex(32)
+    cfg.clear()
+    cfg.update(new)
+    return warnings
 
-    # Step 5: Review & Save
-    cfg = {
-        "host": host,
-        "engines": engines_config,
-        "max_connections": 5,
-        "trusted_sources": ["127.0.0.1"],
-        "trusted_subnets": ["192.168.0.0/16", "10.0.0.0/8"],
+
+def new_config():
+    """Defaults of a new installation, before set_connect_mode()."""
+    return {
+        "host": "0.0.0.0",
+        "base_port": 9998,
+        "max_connections": 10,
+        "enable_single_port": True,
+        "enable_tailscale": True,
+        "engine_directory": "engines",
+        "engines": {},
+        "auth_method": "token",
+        "auth_token": "",
+        "trusted_sources": [],
+        "trusted_subnets": [],
+        "server_secret": secrets.token_hex(32),
         "base_log_dir": "",
-        "enable_trusted_sources": True,
-        "enable_tls": enable_tls,
-        "tls_cert_path": cert_path,
-        "tls_key_path": key_path,
-        "auth_method": auth_method,
-        "auth_token": auth_token,
-        "psk_key": psk_key,
-        "engine_directory": engine_dir,
-        "base_port": base_port,
-        "enable_mdns": True,
-        "enable_upnp": False,
-        "enable_single_port": enable_single_port,
         "enable_server_log": True,
-        "relay_server_url": relay_server_url,
-        "relay_server_port": relay_server_port,
-        "server_secret": server_secret,
+        "pid_file": "chess-uci-server.pid",
+        "connection_file_path": "connection.chessuci",
     }
-
-    conn_mode = "Relay mode" if conn_choice == "3" else "LAN only"
-    if conn_choice == "2":
-        try:
-            allow_internet_clients(cfg)
-            conn_mode = "Internet (TLS and authentication required)"
-        except Exception as e:
-            print(f"  WARNING: Internet access needs a TLS certificate: {e}")
-            print("  Keeping LAN-only access. Install OpenSSL and run --setup again.")
-
-    print("\nStep 5/5: Review")
-    print(f"  Host: {host}")
-    print(f"  Engines: {len(engines_config)}")
-    for name, details in engines_config.items():
-        print(f"    {name}: port {details['port']}")
-    print(f"  Connectivity: {conn_mode}")
-    if relay_server_url:
-        print(f"  Relay: {relay_server_url}:{relay_server_port}")
-    print(f"  TLS: {cfg['enable_tls']}")
-    print(f"  Auth: {cfg['auth_method']}")
-    print()
-
-    write_config(cfg)
-    print("\nSetup complete! Run 'python chess.py' to start the server.")
-
-
-# ---------------------------------------------------------------------------
-# Add engine CLI (--add-engine)
-# ---------------------------------------------------------------------------
 
 
 def run_add_engine(args):
@@ -4069,7 +4217,7 @@ def run_add_engine(args):
         with open("config.json") as f:
             cfg = json.load(f)
     except FileNotFoundError:
-        print("ERROR: config.json not found. Run --setup first.")
+        print(f"ERROR: config.json not found. Run {command_line('up')} first.")
         sys.exit(1)
     except json.JSONDecodeError as e:
         print(f"ERROR: Invalid config.json: {e}")
@@ -4168,35 +4316,100 @@ async def authenticate_client_multi(reader, writer, config):
 # ---------------------------------------------------------------------------
 
 
+def add_setup_arguments(p):
+    p.add_argument("--yes", "-y", action="store_true",
+                   help="ask nothing and use the recommended answers")
+    p.add_argument("--connect", choices=list(CONNECT_MODES),
+                   help="who can connect: " + "; ".join(
+                       f"{mode} = {text}" for mode, text in CONNECT_MODES.items())
+                   + ". New servers use lan, existing ones keep their setting")
+    p.add_argument("--relay-host", default="",
+                   help="with --connect relay: your server running relay_server.py")
+    p.add_argument("--relay-port", type=int, default=DEFAULT_RELAY_PORT,
+                   help="with --connect relay (default: %(default)s)")
+    p.add_argument("--no-start", action="store_true",
+                   help="write the configuration without starting the server")
+
+
+def build_arg_parser():
+    import argparse
+    # allow_abbrev=False: a mistyped flag must be an error, not a guess
+    p = argparse.ArgumentParser(
+        prog="chess.py", allow_abbrev=False,
+        description="Serves UCI chess engines to the app over the network.",
+        epilog="Without a command it runs the server in this window, using "
+               "the config.json in the current directory.")
+    commands = p.add_subparsers(dest="command", metavar="COMMAND", title="commands")
+    json_help = "print the result as JSON (progress goes to stderr)"
+
+    up = commands.add_parser(
+        "up", allow_abbrev=False,
+        help="set up the server if needed, start it, test it and show the pairing QR code")
+    add_setup_arguments(up)
+    up.add_argument("--json", action="store_true", help=json_help)
+    doctor = commands.add_parser(
+        "doctor", allow_abbrev=False,
+        help="test the engines, the server and every way to connect, and say how to fix problems")
+    doctor.add_argument("--json", action="store_true", help=json_help)
+    commands.add_parser("pair", allow_abbrev=False,
+                        help="show the pairing QR code of the running server")
+    commands.add_parser("down", allow_abbrev=False, help="stop the server")
+
+    run = p.add_argument_group("running in this window")
+    run.add_argument("--pair", action="store_true",
+                     help="show a pairing QR code, then run the server")
+    run.add_argument("--pair-only", action="store_true",
+                     help="show the QR code, write the connection file and exit")
+    run.add_argument("--connection-file", action="store_true",
+                     help="write the .chessuci connection file and exit")
+    run.add_argument("--stop", action="store_true",
+                     help="stop a running server (via PID file)")
+    run.add_argument("--stop-if-running", action="store_true",
+                     help="like --stop, but succeed if no server runs")
+    eng = p.add_argument_group("engines")
+    eng.add_argument("--add-engine", metavar="PATH", help="add an engine to config.json")
+    eng.add_argument("--name", help="engine name (with --add-engine)")
+    eng.add_argument("--port", type=int, help="engine port (with --add-engine)")
+    return p
+
+
+def show_pairing():
+    """Print the QR code and write the connection file for the loaded config."""
+    async def pair():
+        upnp_res, relay_res = await _resolve_endpoints(config)
+        generate_pairing_qr(config, upnp_res, relay_res)
+        return generate_connection_file(config, upnp_res, relay_res)
+    path = os.path.abspath(asyncio.run(pair()))
+    print(f"  Or send this file to the phone and open it there: {path}")
+    print("  It contains the access token, so treat it like a password.\n")
+    return path
+
+
 if __name__ == "__main__":
+    # Engine names and paths may not fit a legacy output encoding (Windows)
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(errors="replace")
+
     # CLI dispatch: check argv before loading config
-    if "--help" in sys.argv or "-h" in sys.argv:
-        print("Chess UCI Server - Network bridge for UCI chess engines")
-        print()
-        print("Usage: python chess.py [OPTIONS]")
-        print()
-        print("Options:")
-        print("  --setup             Interactive setup wizard")
-        print("  --stop              Stop a running server (via PID file)")
-        print("  --stop-if-running   Stop a verified server, or succeed if absent")
-        print("  --add-engine PATH   Add an engine to config.json")
-        print("    --name NAME       Custom engine name (with --add-engine)")
-        print("    --port PORT       Custom port number (with --add-engine)")
-        print("  --pair              Generate QR code + .chessuci connection file")
-        print("  --pair-only         Generate QR + connection file and exit")
-        print("  --connection-file   Generate .chessuci connection file and exit")
-        print("  --help, -h          Show this help message")
-        sys.exit(0)
+    args = build_arg_parser().parse_args()
 
-    if "--setup" in sys.argv:
-        run_setup_wizard()
-        sys.exit(0)
+    if args.command:
+        # server_setup imports this module under its normal name
+        sys.modules["chess"] = sys.modules[__name__]
+        try:
+            import server_setup
+        except ImportError as e:
+            if e.name != "server_setup":
+                raise
+            sys.exit("ERROR: server_setup.py is missing. It belongs next to chess.py.")
+        sys.exit(server_setup.run(args))
 
-    if "--add-engine" in sys.argv:
+    if args.add_engine is not None:
         run_add_engine(sys.argv)
         sys.exit(0)
 
-    if "--stop" in sys.argv or "--stop-if-running" in sys.argv:
+    if args.stop or args.stop_if_running:
         # Load config just to get pid_file path
         try:
             with open("config.json") as f:
@@ -4204,13 +4417,12 @@ if __name__ == "__main__":
         except (FileNotFoundError, json.JSONDecodeError):
             _cfg = {}
         pid_path = _cfg.get("pid_file", "chess-uci-server.pid")
-        success = stop_server(pid_path, missing_ok="--stop-if-running" in sys.argv)
-        sys.exit(0 if success else 1)
+        sys.exit(0 if stop_server(pid_path, missing_ok=args.stop_if_running) else 1)
 
     # Normal server startup: load config
     _init_from_config(load_config())
 
-    if "--connection-file" in sys.argv:
+    if args.connection_file:
         _prepare_engine_registry()
 
         async def _generate_connection():
@@ -4220,8 +4432,8 @@ if __name__ == "__main__":
         asyncio.run(_generate_connection())
         sys.exit(0)
 
-    if "--pair" in sys.argv or "--pair-only" in sys.argv:
-        if "--pair-only" not in sys.argv:
+    if args.pair or args.pair_only:
+        if not args.pair_only:
             # The server started after pairing would refuse to run, so do
             # not print a QR code for it.
             try:
@@ -4233,17 +4445,10 @@ if __name__ == "__main__":
                               "not be initialized. No QR code was generated.")
                 sys.exit(1)
         _prepare_engine_registry()
-
-        async def _pair():
-            upnp_res, relay_res = await _resolve_endpoints(config)
-            generate_pairing_qr(config, upnp_res, relay_res)
-            path = generate_connection_file(config, upnp_res, relay_res)
-            print(f"  Connection file: {path}")
-            print(f"  Transfer to device:")
-            print(f"    adb push {path} /sdcard/Download/")
-            print(f"    or share via file manager / USB")
-            print()
-        asyncio.run(_pair())
-        if "--pair-only" in sys.argv:
+        if not ALL_ENGINES:
+            report_no_engines(config)
+            sys.exit(1)
+        show_pairing()
+        if args.pair_only:
             sys.exit(0)
     sys.exit(asyncio.run(main()))
