@@ -717,6 +717,30 @@ public class LocalExplorerTest {
         }
     }
 
+    @Test public void goingBackAfterScrollingShowsTheMostCommonMove() throws Exception {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            awaitRows(scenario);
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                list.setSelection(list.getCount() - 2);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnBack).performClick());
+            awaitRows(scenario);
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                assertEquals(0, list.getFirstVisiblePosition());
+                assertEquals("e4", ((android.widget.TextView)list.getChildAt(0)
+                        .findViewById(R.id.moveSan)).getText().toString());
+            });
+        }
+    }
+
     @Test public void copiedLineReplaysEnPassantAndCastling() {
         Intent intent = new Intent(context, OpeningExplorerActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

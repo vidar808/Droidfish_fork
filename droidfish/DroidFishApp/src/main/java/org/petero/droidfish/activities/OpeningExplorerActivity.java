@@ -84,6 +84,7 @@ public class OpeningExplorerActivity extends Activity {
     public static final String EXTRA_LINE = "explorerLine";
     private boolean importing;
     private ExplorerMoveAdapter adapter;
+    private ExplorerResult displayedResult;
 
     private ArrayList<Position> posHistory;
     private ArrayList<Move> moveHistory;
@@ -189,7 +190,6 @@ public class OpeningExplorerActivity extends Activity {
         // Move list adapter
         ArrayList<ExplorerMove> moveData = new ArrayList<>();
         adapter = new ExplorerMoveAdapter(this, moveData);
-        moveListView.setAdapter(adapter);
         moveListView.setOnItemClickListener((parent, view, position, id) ->
             onMoveRowClick(position));
 
@@ -334,7 +334,6 @@ public class OpeningExplorerActivity extends Activity {
         selectedDbIndex = index;
         updateTabAppearance();
         setupExplorerOptions(DB_VALUES[index]);
-        moveListView.setSelection(0);
         refreshExplorer();
     }
 
@@ -474,7 +473,13 @@ public class OpeningExplorerActivity extends Activity {
             statusText.setVisibility(View.GONE);
             moveListView.setVisibility(View.VISIBLE);
             findViewById(R.id.explorerColumns).setVisibility(View.VISIBLE);
-            adapter.updateMoves(result);
+            if (displayedResult != result) {
+                // ListView otherwise restores the previous position's scroll offset.
+                // Repeated ready callbacks for the same result must not interrupt browsing.
+                displayedResult = result;
+                adapter.updateMoves(result);
+                moveListView.setAdapter(adapter);
+            }
             updateMoveArrows(result);
         }
         openingNameView.setText(result.opening != null && !result.opening.isEmpty() ?
@@ -487,6 +492,7 @@ public class OpeningExplorerActivity extends Activity {
         statusText.setVisibility(View.VISIBLE);
         findViewById(R.id.explorerColumns).setVisibility(View.GONE);
         moveListView.setVisibility(View.GONE);
+        displayedResult = null;
         adapter.updateMoves(null);
         board.setMoveHints(null);
     }
@@ -558,7 +564,6 @@ public class OpeningExplorerActivity extends Activity {
 
     private void updateBoard() {
         board.setPosition(currentPos());
-        moveListView.setSelection(0);
         if (currentIndex > 0 && currentIndex - 1 < moveHistory.size()) {
             board.setSelection(moveHistory.get(currentIndex - 1).to);
             board.userSelectedSquare = false;
