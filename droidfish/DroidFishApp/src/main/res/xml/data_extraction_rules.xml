@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and later. See res/xml/backup_rules.xml for the choice of files. -->
+<!-- Android 12 and later, where encryption can only be required for all files
+     together. See res/xml/backup_rules.xml for the choice of files. -->
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="sharedpref" path="." />
-        <include domain="file" path="opening-explorer-imported.db" />
         <include domain="external" path="DroidFish/pgn/" />
         <include domain="external" path="DroidFish/epd/" />
     </cloud-backup>

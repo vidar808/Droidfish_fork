@@ -53,19 +53,25 @@ bool ReadLine(char *str, int n) {
     return true;
 }
 
+// DroidFish: `token` must have room for TOKEN_LEN characters. The rest of a
+// longer token is skipped. (It used to overflow the caller's buffer.)
 const char *ParseToken(const char *string, char *token) {
 
+    int len = 0;
     while (*string == ' ')
         string++;
-    while (*string != ' ' && *string != '\0')
-        *token++ = *string++;
-    *token = '\0';
+    while (*string != ' ' && *string != '\0') {
+        if (len < TOKEN_LEN - 1)
+            token[len++] = *string;
+        string++;
+    }
+    token[len] = '\0';
     return string;
 }
 
 void UciLoop() {
 
-    char command[4096], token[80]; const char *ptr;
+    char command[4096], token[TOKEN_LEN]; const char *ptr;
     POS p[1];
 
     setbuf(stdin, NULL);
@@ -138,7 +144,7 @@ void UciLoop() {
 
 void POS::ParseMoves(const char *ptr) {
 
-    char token[180];
+    char token[TOKEN_LEN];
 
     for (;;) {
 
@@ -160,12 +166,20 @@ void POS::ParseMoves(const char *ptr) {
         // We won't be taking back moves beyond this point:
 
         if (mRevMoves == 0) mHead = 0;
+
+        // DroidFish: IsDraw() looks back 100 moves at most. Drop older ones to
+        // keep room for the search; a long game used to overflow mRepList.
+
+        if (mHead > 150) {
+            memmove(mRepList, mRepList + mHead - 100, 100 * sizeof(mRepList[0]));
+            mHead = 100;
+        }
     }
 }
 
 void POS::ParsePosition(const char *ptr) {
 
-    char token[80], fen[80];
+    char token[TOKEN_LEN], fen[256];
 
     ptr = ParseToken(ptr, token);
     if (strcmp(token, "fen") == 0) {
@@ -174,6 +188,8 @@ void POS::ParsePosition(const char *ptr) {
             ptr = ParseToken(ptr, token);
             if (*token == '\0' || strcmp(token, "moves") == 0)
                 break;
+            if (strlen(fen) + strlen(token) + 2 > sizeof(fen))
+                continue; // Not a valid position
             strcat(fen, token);
             strcat(fen, " ");
         }
@@ -262,7 +278,7 @@ void ParseGo(POS *p, const char *ptr) {
         }
     }
 
-    char token[80];
+    char token[TOKEN_LEN];
 
     int wtime = -1, btime = -1;
     int winc  =  0, binc  =  0;

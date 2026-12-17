@@ -1026,6 +1026,7 @@ std::string MoveToStr(int move);
 void MoveToStr(int move, char *move_str);
 void ParseGo(POS *p, const char *ptr);
 void ParseSetoption(const char *);
+constexpr int TOKEN_LEN = 180; // Size of the buffers for ParseToken()
 const char *ParseToken(const char *, char *);
 void PrintMove(int move);
 void PrintSingleOption(int ind);

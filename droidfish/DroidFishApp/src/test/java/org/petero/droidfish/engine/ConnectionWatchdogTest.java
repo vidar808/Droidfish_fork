@@ -96,9 +96,11 @@ public class ConnectionWatchdogTest {
     public void unansweredStopMeansConnectionLostForEveryEngine() {
         send("go infinite");
         assertEquals(Action.NONE, after(3600));
-        receive("info depth 20");
-        send("stop");
-        assertEquals(Action.NONE, after(59));
+        send("stop"); // The silence so far must not count
+        assertEquals(Action.NONE, after(0));
+        assertEquals(Action.NONE, after(30));
+        send("stop"); // Repeating it must not extend the wait
+        assertEquals(Action.NONE, after(29));
         assertEquals(Action.CONNECTION_LOST, after(1));
     }
 

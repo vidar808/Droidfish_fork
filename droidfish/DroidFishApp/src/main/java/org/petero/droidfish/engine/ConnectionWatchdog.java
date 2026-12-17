@@ -68,7 +68,10 @@ final class ConnectionWatchdog {
             awaitReady.add(false);
             break;
         case "stop":
-            awaitStop = searching;
+            if (searching && !awaitStop) {
+                awaitStop = true;
+                lastActivity = now; // Silence before this was allowed
+            }
             break;
         case "go":
             searching = true;
