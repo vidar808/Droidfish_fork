@@ -18,41 +18,28 @@
 
 package org.petero.droidfish.activities;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.ConnectException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
-import java.net.UnknownHostException;
-import java.security.MessageDigest;
-import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLHandshakeException;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 
 import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.FileUtil;
 import org.petero.droidfish.R;
+import org.petero.droidfish.engine.ConnectionAdvice;
 import org.petero.droidfish.engine.EngineUtil;
+import org.petero.droidfish.engine.MdnsFinder;
+import org.petero.droidfish.engine.NetworkDiscovery;
 import org.petero.droidfish.engine.NetworkEngineFiles;
 import org.petero.droidfish.engine.NetworkEngineImport;
-import org.petero.droidfish.engine.NetworkDiscovery;
+import org.petero.droidfish.engine.NetworkProfile;
+import org.petero.droidfish.engine.ServerLink;
 
 import android.Manifest;
 import android.app.AlertDialog;
-import android.os.Build;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -85,13 +72,16 @@ public class NetworkEngineConfig extends AppCompatActivity {
     public static final String EXTRA_CONFIG_PATH = "configPath";
     public static final String EXTRA_ENGINE_NAME = "engineName";
     public static final String EXTRA_ACTIVATE_ENGINE = "activateEngine";
+    /** True to open the QR code scanner at once. */
+    public static final String EXTRA_SCAN_QR = "scanQr";
     public static final int RESULT_DELETED = 100;
     public static final int RESULT_IMPORT_FILE = 101;
 
     private static final int PERMISSION_REQUEST_CAMERA = 1001;
     private static final int RESULT_SCAN_QR = 2001;
     private static final int REQUEST_IMPORT_FILE = 2002;
-    private static final int CONNECT_TIMEOUT_MS = 5000;
+    private static final int REQUEST_TEST = 2003;
+    private static final int REPLY_TIMEOUT_MS = 8000;
 
     // UI references
     private EditText hostView;
@@ -121,6 +111,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
     private final Handler discoveryHandler = new Handler(Looper.getMainLooper());
     private NetworkDiscovery discovery;
     private Runnable discoveryTimeout;
+    /** Connection in progress, closed in onDestroy() */
+    private ServerLink serverLink;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -154,6 +146,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
         setupSecuritySpinner();
         loadConfig();
         setupButtons();
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_SCAN_QR, false))
+            scanQr();
     }
 
     private void setupSecuritySpinner() {
@@ -273,15 +267,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
 
     private void setupButtons() {
         // Scan QR
-        findViewById(R.id.net_config_scan_qr).setOnClickListener(v -> {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CAMERA);
-            } else {
-                launchQrScanner();
-            }
-        });
+        findViewById(R.id.net_config_scan_qr).setOnClickListener(v -> scanQr());
 
         // Import File
         findViewById(R.id.net_config_import_file).setOnClickListener(v -> {
@@ -295,9 +281,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
         discoverButton.setOnClickListener(v -> startDiscovery());
 
         // Fetch engine list from server
-        if (fetchEnginesButton != null) {
-            fetchEnginesButton.setOnClickListener(v -> fetchEngineList());
-        }
+        fetchEnginesButton.setOnClickListener(v -> fetchEngineList());
 
         // Test connection
         testButton.setOnClickListener(v -> testConnection());
@@ -325,57 +309,58 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
     }
 
-    private boolean saveConfig() {
-        if (configPath == null || configPath.isEmpty())
-            return false;
-
-        String host = hostView.getText().toString().trim();
-        String port = portView.getText().toString().trim();
-        boolean tls = tlsView.isChecked();
-        String token = authTokenView.getText().toString().trim();
-        String fingerprint = fingerprintValue.getText().toString().trim();
-        String psk = pskView.getText().toString().trim();
-
-        int secIdx = securitySpinner.getSelectedItemPosition();
+    /** The settings on screen as the lines of a network engine file. Settings that
+     *  are not on screen are kept from the saved file. */
+    private String[] formLines() throws IOException {
+        String[] saved = new String[0];
+        if (configPath != null && new File(configPath).isFile())
+            saved = FileUtil.readFile(configPath);
         String authMethod;
-        switch (secIdx) {
+        switch (securitySpinner.getSelectedItemPosition()) {
             case 2: authMethod = "psk"; break;
             case 0: authMethod = "none"; break;
             default: authMethod = "token"; break;
         }
+        List<String> lines = new ArrayList<>(Arrays.asList(
+                "NETE",
+                text(hostView),
+                text(portView),
+                tlsView.isChecked() ? "tls" : "notls",
+                text(authTokenView),
+                text(fingerprintValue),
+                authMethod,
+                text(pskView)));
+        for (int index = 8; index <= 12; index++)
+            lines.add(saved.length > index ? saved[index] : "");
+        lines.add(selectedEngineName);
+        lines.add(text(tailscaleHostView));
+        if (saved.length > 15)
+            lines.add(saved[15]);
+        return lines.toArray(new String[0]);
+    }
 
-        // Preserve endpoints when changing the editable connection settings.
-        String[] existingLines = new String[0];
-        File file = new File(configPath);
-        if (file.isFile()) {
-            try {
-                existingLines = FileUtil.readFile(configPath);
-            } catch (IOException exception) {
-                DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
-                return false;
-            }
+    private static String text(TextView view) {
+        return view.getText().toString().trim();
+    }
+
+    private boolean saveConfig() {
+        if (configPath == null || configPath.isEmpty())
+            return false;
+        String[] lines;
+        try {
+            lines = formLines();
+        } catch (IOException exception) {
+            DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
+            return false;
         }
-        File folder = file.getParentFile();
+        File folder = new File(configPath).getParentFile();
         if (folder == null || (!folder.isDirectory() && !folder.mkdirs())) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
             return false;
         }
-
         try (FileWriter fw = new FileWriter(new File(configPath), false)) {
-            fw.write("NETE\n");
-            fw.write(host + "\n");
-            fw.write(port + "\n");
-            fw.write((tls ? "tls" : "notls") + "\n");
-            fw.write(token + "\n");
-            fw.write(fingerprint + "\n");
-            fw.write(authMethod + "\n");
-            fw.write(psk + "\n");
-            for (int index = 8; index <= 12; index++)
-                fw.write((existingLines.length > index ? existingLines[index] : "") + "\n");
-            fw.write(selectedEngineName + "\n");
-            fw.write(tailscaleHostView.getText().toString().trim() + "\n");
-            if (existingLines.length > 15)
-                fw.write(existingLines[15] + "\n");
+            for (String line : lines)
+                fw.write(line + "\n");
         } catch (IOException e) {
             DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
             return false;
@@ -455,6 +440,16 @@ public class NetworkEngineConfig extends AppCompatActivity {
     // QR Scanner
     // ---------------------------------------------------------------
 
+    private void scanQr() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CAMERA);
+        } else {
+            launchQrScanner();
+        }
+    }
+
     private void launchQrScanner() {
         try {
             Intent intent = new Intent("com.google.zxing.client.android.SCAN");
@@ -500,6 +495,13 @@ public class NetworkEngineConfig extends AppCompatActivity {
             } else {
                 DroidFishApp.toast(getString(R.string.net_config_not_chessuci), Toast.LENGTH_SHORT);
             }
+        } else if (requestCode == REQUEST_TEST) {
+            if (resultCode == ConnectionTest.RESULT_PAIR_AGAIN)
+                scanQr();
+            else if (resultCode == ConnectionTest.RESULT_REVIEW_CERTIFICATE && data != null)
+                askTrustCertificate(text(fingerprintValue),
+                        data.getStringExtra(ConnectionTest.EXTRA_FINGERPRINT),
+                        this::openConnectionTest);
         }
     }
 
@@ -574,6 +576,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
             discovery.stopDiscovery();
             discovery = null;
         }
+        if (serverLink != null)
+            serverLink.close();
         super.onDestroy();
     }
 
@@ -634,389 +638,134 @@ public class NetworkEngineConfig extends AppCompatActivity {
     }
 
     // ---------------------------------------------------------------
-    // Fetch engine list from server (single-port mode)
+    // Engine list and connection test
     // ---------------------------------------------------------------
 
-    private void fetchEngineList() {
-        String host = hostView.getText().toString().trim();
-        String portStr = portView.getText().toString().trim();
-        boolean useTLS = tlsView.isChecked();
-        String token = authTokenView.getText().toString().trim();
-        String psk = pskView.getText().toString().trim();
-        int secIdx = securitySpinner.getSelectedItemPosition();
-
-        if (host.isEmpty() || portStr.isEmpty()) {
-            DroidFishApp.toast(getString(R.string.network_engine_config_error), Toast.LENGTH_SHORT);
-            return;
-        }
-
-        int port;
+    /** The settings on screen, or null after telling the user what is missing. */
+    private NetworkProfile formProfile() {
+        int port = -1;
         try {
-            port = Integer.parseInt(portStr);
-        } catch (NumberFormatException e) {
-            DroidFishApp.toast(getString(R.string.invalid_network_port), Toast.LENGTH_SHORT);
-            return;
+            port = Integer.parseInt(text(portView));
+        } catch (NumberFormatException ignore) {
         }
-
-        final String pinnedFp = fingerprintValue.getText().toString().trim();
-        if (useTLS && pinnedFp.isEmpty()) {
-            // This request sends credentials: require a trusted certificate first.
-            DroidFishApp.toast(getString(R.string.net_config_test_first), Toast.LENGTH_LONG);
-            return;
+        if (port < 1 || port > 65535) {
+            showTestResult(getString(R.string.invalid_network_port), false);
+            return null;
         }
-
-        fetchEnginesButton.setEnabled(false);
-
-        new Thread(() -> {
-            try {
-                Socket socket;
-                if (useTLS) {
-                    socket = createTestTLSSocket(host, port, pinnedFp, new CertCapture());
-                } else {
-                    socket = new Socket();
-                    socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
-                }
-                socket.setSoTimeout(CONNECT_TIMEOUT_MS);
-
-                BufferedReader in = new BufferedReader(
-                        new InputStreamReader(socket.getInputStream()));
-                OutputStream out = socket.getOutputStream();
-
-                // Auth handshake (reuse test connection logic)
-                if (secIdx == 1 && !token.isEmpty()) {
-                    String line = in.readLine();
-                    if (line != null && line.startsWith("AUTH_REQUIRED")) {
-                        out.write(("AUTH " + token + "\n").getBytes());
-                        out.flush();
-                        String resp = in.readLine();
-                        if (resp == null || !"AUTH_OK".equals(resp.trim())) {
-                            socket.close();
-                            runOnUiThread(() -> {
-                                fetchEnginesButton.setEnabled(true);
-                                DroidFishApp.toast(getString(R.string.net_config_test_auth_failed),
-                                        Toast.LENGTH_SHORT);
-                            });
-                            return;
-                        }
-                    }
-                } else if (secIdx == 2 && !psk.isEmpty()) {
-                    String line = in.readLine();
-                    if (line != null && line.startsWith("AUTH_REQUIRED")) {
-                        out.write(("PSK_AUTH " + psk + "\n").getBytes());
-                        out.flush();
-                        String resp = in.readLine();
-                        if (resp == null || !"AUTH_OK".equals(resp.trim())) {
-                            socket.close();
-                            runOnUiThread(() -> {
-                                fetchEnginesButton.setEnabled(true);
-                                DroidFishApp.toast(getString(R.string.net_config_test_auth_failed),
-                                        Toast.LENGTH_SHORT);
-                            });
-                            return;
-                        }
-                    }
-                }
-
-                // Send ENGINE_LIST
-                out.write("ENGINE_LIST\n".getBytes());
-                out.flush();
-
-                List<String> engines = new ArrayList<>();
-                String line;
-                long startTime = System.currentTimeMillis();
-                while ((line = in.readLine()) != null) {
-                    String trimmed = line.trim();
-                    if ("ENGINES_END".equals(trimmed)) {
-                        break;
-                    }
-                    if (trimmed.startsWith("ENGINE ")) {
-                        engines.add(trimmed.substring(7));
-                    }
-                    // Timeout safety
-                    if (System.currentTimeMillis() - startTime > CONNECT_TIMEOUT_MS) {
-                        break;
-                    }
-                }
-
-                // Send quit
-                out.write("quit\n".getBytes());
-                out.flush();
-                socket.close();
-
-                if (engines.isEmpty()) {
-                    runOnUiThread(() -> {
-                        fetchEnginesButton.setEnabled(true);
-                        DroidFishApp.toast(getString(R.string.no_engine_selection),
-                                Toast.LENGTH_SHORT);
-                    });
-                    return;
-                }
-
-                final String[] engineArray = engines.toArray(new String[0]);
-                runOnUiThread(() -> {
-                    fetchEnginesButton.setEnabled(true);
-                    new AlertDialog.Builder(NetworkEngineConfig.this)
-                        .setTitle(R.string.select_server_engine)
-                        .setItems(engineArray, (dialog, which) -> {
-                            selectedEngineName = engineArray[which];
-                            selectedEngineLabel.setText(String.format(
-                                    getString(R.string.server_engine_selected),
-                                    selectedEngineName));
-                            selectedEngineLabel.setVisibility(View.VISIBLE);
-                        })
-                        .setNegativeButton(R.string.cancel, null)
-                        .show();
-                });
-
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to fetch engine list", e);
-                runOnUiThread(() -> {
-                    fetchEnginesButton.setEnabled(true);
-                    DroidFishApp.toast(getString(R.string.no_engine_selection),
-                            Toast.LENGTH_SHORT);
-                });
-            }
-        }).start();
+        try {
+            NetworkProfile profile = NetworkProfile.parse(formLines());
+            if (!profile.routes().isEmpty())
+                return profile;
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot read " + configPath, e);
+        }
+        showTestResult(getString(R.string.network_engine_config_error), false);
+        return null;
     }
 
-    // ---------------------------------------------------------------
-    // Connection test (C3)
-    // ---------------------------------------------------------------
+    private interface LinkTask {
+        /** Runs on a background thread. */
+        void run(ServerLink link) throws ServerLink.Failure;
+    }
 
-    private void testConnection() {
-        String host = hostView.getText().toString().trim();
-        String portStr = portView.getText().toString().trim();
-        boolean useTLS = tlsView.isChecked();
-        String token = authTokenView.getText().toString().trim();
-        String psk = pskView.getText().toString().trim();
-        int secIdx = securitySpinner.getSelectedItemPosition();
-
-        if (host.isEmpty() || portStr.isEmpty()) {
-            showTestResult(getString(R.string.network_engine_config_error), false);
-            return;
-        }
-
-        int port;
-        try {
-            port = Integer.parseInt(portStr);
-        } catch (NumberFormatException e) {
-            showTestResult(getString(R.string.invalid_network_port), false);
-            return;
-        }
-
+    /** Connect as a game would, by the first route that works, and run "task".
+     *  If no certificate is trusted yet, ask the user first, then run "retry". */
+    private void withServer(NetworkProfile profile, LinkTask task, Runnable retry) {
         testButton.setEnabled(false);
+        fetchEnginesButton.setEnabled(false);
         testProgress.setVisibility(View.VISIBLE);
         testResult.setVisibility(View.GONE);
-        final String pinnedFp = fingerprintValue.getText().toString().trim();
-
+        final ServerLink link = new ServerLink(profile, new MdnsFinder(getApplicationContext()),
+                                               REPLY_TIMEOUT_MS);
+        serverLink = link;
         new Thread(() -> {
-            long startTime = System.currentTimeMillis();
-            String resultMsg;
-            boolean success = false;
-
-            if (useTLS && pinnedFp.isEmpty()) {
-                // No trusted certificate yet: handshake only (no credentials are
-                // sent), then let the user decide whether to trust it.
-                CertCapture cap = new CertCapture();
-                try {
-                    createTestTLSSocket(host, port, "", cap).close();
-                } catch (Exception e) {
-                    if (cap.fingerprint.isEmpty()) {
-                        showTestResultOnUi(getString(R.string.net_config_test_tls_failed)
-                                + ": " + e.getMessage(), false);
-                        return;
-                    }
-                }
-                final String presented = cap.fingerprint;
-                runOnUiThread(() -> askTrustCertificate("", presented, this::testConnection,
-                        () -> showTestResult(getString(R.string.net_config_cert_not_trusted), false)));
-                return;
-            }
-
+            ServerLink.Failure failure = null;
             try {
-                Socket socket;
-                if (useTLS) {
-                    socket = createTestTLSSocket(host, port, pinnedFp, new CertCapture());
-                } else {
-                    socket = new Socket();
-                    socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
-                }
-                socket.setSoTimeout(CONNECT_TIMEOUT_MS);
-
-                BufferedReader in = new BufferedReader(
-                        new InputStreamReader(socket.getInputStream()));
-                OutputStream out = socket.getOutputStream();
-
-                // Auth handshake
-                if (secIdx == 1 && !token.isEmpty()) {
-                    // Token auth
-                    String line = in.readLine();
-                    if (line != null && line.startsWith("AUTH_REQUIRED")) {
-                        out.write(("AUTH " + token + "\n").getBytes());
-                        out.flush();
-                        String resp = in.readLine();
-                        if (resp == null || !"AUTH_OK".equals(resp.trim())) {
-                            socket.close();
-                            resultMsg = getString(R.string.net_config_test_auth_failed);
-                            showTestResultOnUi(resultMsg, false);
-                            return;
-                        }
-                    }
-                } else if (secIdx == 2 && !psk.isEmpty()) {
-                    // PSK auth
-                    String line = in.readLine();
-                    if (line != null && line.startsWith("AUTH_REQUIRED")) {
-                        out.write(("PSK_AUTH " + psk + "\n").getBytes());
-                        out.flush();
-                        String resp = in.readLine();
-                        if (resp == null || !"AUTH_OK".equals(resp.trim())) {
-                            socket.close();
-                            resultMsg = getString(R.string.net_config_test_auth_failed);
-                            showTestResultOnUi(resultMsg, false);
-                            return;
-                        }
-                    }
-                }
-
-                // Send UCI and wait for response
-                out.write("uci\n".getBytes());
-                out.flush();
-
-                String engineName = null;
-                String line;
-                while ((line = in.readLine()) != null) {
-                    if (line.startsWith("id name ")) {
-                        engineName = line.substring(8).trim();
-                    }
-                    if ("uciok".equals(line.trim())) {
-                        break;
-                    }
-                }
-
-                // Send quit
-                out.write("quit\n".getBytes());
-                out.flush();
-                socket.close();
-
-                long elapsed = System.currentTimeMillis() - startTime;
-
-                if (engineName != null) {
-                    resultMsg = String.format(getString(R.string.net_config_test_success),
-                            engineName, elapsed);
-                    success = true;
-
-                    // Extract TLS fingerprint if applicable
-                    if (useTLS) {
-                        // fingerprint was extracted during createTestTLSSocket
-                    }
-                } else {
-                    resultMsg = getString(R.string.net_config_test_no_uci);
-                }
-
-            } catch (UnknownHostException e) {
-                resultMsg = String.format(getString(R.string.net_config_test_unknown_host), host);
-            } catch (ConnectException e) {
-                resultMsg = getString(R.string.net_config_test_refused);
-            } catch (SocketTimeoutException e) {
-                resultMsg = getString(R.string.net_config_test_timeout) + "\n"
-                    + String.format(getString(R.string.net_config_test_timeout_hint), portStr);
-            } catch (CertChangedException e) {
-                final String presented = e.presented;
-                runOnUiThread(() -> askTrustCertificate(pinnedFp, presented, this::testConnection,
-                        () -> showTestResult(getString(R.string.net_config_fingerprint_mismatch), false)));
-                return;
-            } catch (SSLHandshakeException e) {
-                resultMsg = getString(R.string.net_config_test_tls_failed);
-            } catch (Exception e) {
-                resultMsg = String.format(getString(R.string.net_config_test_error),
-                        e.getMessage());
+                link.openAny();
+                task.run(link);
+            } catch (ServerLink.Failure e) {
+                failure = e;
+            } finally {
+                link.close();
             }
-
-            final String msg = resultMsg;
-            final boolean ok = success;
-            showTestResultOnUi(msg, ok);
+            final ServerLink.Failure result = failure;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed())
+                    return;
+                testButton.setEnabled(true);
+                fetchEnginesButton.setEnabled(true);
+                testProgress.setVisibility(View.GONE);
+                if (result == null)
+                    return;
+                if (result.problem == ServerLink.Problem.CERTIFICATE_UNKNOWN ||
+                        result.problem == ServerLink.Problem.CERTIFICATE_CHANGED)
+                    askTrustCertificate(profile.fingerprint, result.fingerprint, retry);
+                else
+                    showTestResult(ConnectionAdvice.failure(this, result), false);
+            });
         }).start();
     }
 
-    /** Receives the fingerprint of the certificate presented by the server. */
-    private static final class CertCapture {
-        volatile String fingerprint = "";
+    private void fetchEngineList() {
+        NetworkProfile profile = formProfile();
+        if (profile == null)
+            return;
+        withServer(profile, link -> {
+            link.login();
+            List<String> engines = link.engines();
+            runOnUiThread(() -> showEngineList(engines));
+        }, this::fetchEngineList);
     }
 
-    /** Thrown when the presented certificate does not match the pinned one. */
-    private static final class CertChangedException extends Exception {
-        final String presented;
-        CertChangedException(String presented) {
-            super("Certificate fingerprint mismatch");
-            this.presented = presented;
+    private void showEngineList(List<String> engines) {
+        if (isFinishing() || isDestroyed())
+            return;
+        if (engines.isEmpty()) {
+            showTestResult(getString(R.string.no_engine_selection), false);
+            return;
         }
+        final String[] items = engines.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.select_server_engine)
+            .setItems(items, (dialog, which) -> {
+                selectedEngineName = items[which];
+                selectedEngineLabel.setText(String.format(
+                        getString(R.string.server_engine_selected), selectedEngineName));
+                selectedEngineLabel.setVisibility(View.VISIBLE);
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .show();
     }
 
-    private static String sha256Fingerprint(X509Certificate cert) throws Exception {
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
-        StringBuilder fp = new StringBuilder();
-        for (int i = 0; i < digest.length; i++) {
-            if (i > 0) fp.append(":");
-            fp.append(String.format("%02x", digest[i]));
-        }
-        return fp.toString();
+    private void testConnection() {
+        NetworkProfile profile = formProfile();
+        if (profile == null)
+            return;
+        if (profile.tls && profile.fingerprint.isEmpty())
+            // Nothing is trusted yet: only look at the certificate. Login data is
+            // never sent to a server that has not been confirmed.
+            withServer(profile, link -> {}, this::openConnectionTest);
+        else
+            openConnectionTest();
     }
 
-    /** Open a TLS connection. If expectedFp is non-empty the server certificate
-     *  must match it (else CertChangedException). If it is empty, the handshake
-     *  is accepted ONLY so the fingerprint can be shown to the user: callers
-     *  must not send credentials over such a socket. */
-    private Socket createTestTLSSocket(String host, int port, String expectedFp,
-                                       CertCapture capture) throws Exception {
-        SSLContext sslCtx = SSLContext.getInstance("TLS");
-        TrustManager[] tm = new TrustManager[]{
-            new X509TrustManager() {
-                public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-                public void checkClientTrusted(X509Certificate[] c, String t) {}
-                public void checkServerTrusted(X509Certificate[] c, String t)
-                        throws java.security.cert.CertificateException {
-                    if (c == null || c.length == 0)
-                        throw new java.security.cert.CertificateException("no certificate");
-                    try {
-                        capture.fingerprint = sha256Fingerprint(c[0]);
-                    } catch (Exception e) {
-                        throw new java.security.cert.CertificateException(e);
-                    }
-                    if (!expectedFp.isEmpty() && !expectedFp.equalsIgnoreCase(capture.fingerprint))
-                        throw new java.security.cert.CertificateException("Certificate fingerprint mismatch");
-                }
-            }
-        };
-        sslCtx.init(null, tm, new java.security.SecureRandom());
-        SSLSocketFactory factory = sslCtx.getSocketFactory();
-
-        Socket plain = new Socket();
-        plain.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
-        plain.setSoTimeout(CONNECT_TIMEOUT_MS);
+    private void openConnectionTest() {
         try {
-            SSLSocket ssl = (SSLSocket) factory.createSocket(plain, host, port, true);
-            ssl.startHandshake();
-            ssl.setSoTimeout(0);
-            return ssl;
-        } catch (SSLHandshakeException e) {
-            try { plain.close(); } catch (IOException ignore) {}
-            if (!expectedFp.isEmpty() && !capture.fingerprint.isEmpty() &&
-                !expectedFp.equalsIgnoreCase(capture.fingerprint))
-                throw new CertChangedException(capture.fingerprint);
-            throw e;
-        } catch (IOException | RuntimeException e) {
-            try { plain.close(); } catch (IOException ignore) {}
-            throw e;
+            testResult.setVisibility(View.GONE);
+            startActivityForResult(new Intent(this, ConnectionTest.class)
+                    .putExtra(ConnectionTest.EXTRA_PROFILE, formLines()), REQUEST_TEST);
+        } catch (IOException e) {
+            showTestResult(getString(R.string.network_engine_config_error), false);
         }
     }
 
     /** Ask the user whether to trust a certificate fingerprint. On "Trust" the
      *  fingerprint is pinned in the form (saved with the config) and onTrusted runs. */
-    private void askTrustCertificate(String pinned, String presented, Runnable onTrusted,
-                                     Runnable onRejected) {
-        if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed()))
-            return;
+    private void askTrustCertificate(String pinned, String presented, Runnable onTrusted) {
         boolean changed = !pinned.isEmpty();
+        Runnable onRejected = () -> showTestResult(getString(
+                changed ? R.string.net_config_fingerprint_mismatch
+                        : R.string.net_config_cert_not_trusted), false);
         String msg = changed
                 ? getString(R.string.net_config_cert_changed_msg, pinned, presented)
                 : getString(R.string.net_config_trust_cert_msg, presented);
@@ -1034,13 +783,7 @@ public class NetworkEngineConfig extends AppCompatActivity {
             .show();
     }
 
-    private void showTestResultOnUi(String msg, boolean success) {
-        runOnUiThread(() -> showTestResult(msg, success));
-    }
-
     private void showTestResult(String msg, boolean success) {
-        testButton.setEnabled(true);
-        testProgress.setVisibility(View.GONE);
         testResult.setVisibility(View.VISIBLE);
         testResult.setText(msg);
         testResult.setTextColor(success ? Color.parseColor("#2E7D32") : Color.parseColor("#D32F2F"));

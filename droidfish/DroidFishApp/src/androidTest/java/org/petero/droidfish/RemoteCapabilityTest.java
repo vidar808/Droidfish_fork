@@ -164,12 +164,15 @@ public class RemoteCapabilityTest {
                             "\n" + config.getInt("silentPort") + "\n");
         try (FileWriter writer = new FileWriter(file)) { writer.write(text); }
         NetworkEngine engine = engine(file, errors);
-        java.lang.reflect.Field socketField = NetworkEngine.class.getDeclaredField("rawSocket");
+        java.lang.reflect.Field linkField = NetworkEngine.class.getDeclaredField("link");
+        linkField.setAccessible(true);
+        Object link = linkField.get(engine);
+        java.lang.reflect.Field socketField = link.getClass().getDeclaredField("tcpSocket");
         socketField.setAccessible(true);
         long deadline = SystemClock.elapsedRealtime() + 8000;
         Socket pending = null;
         while (SystemClock.elapsedRealtime() < deadline) {
-            pending = (Socket)socketField.get(engine);
+            pending = (Socket)socketField.get(link);
             if (pending != null && pending.isConnected()) break;
             SystemClock.sleep(25);
         }

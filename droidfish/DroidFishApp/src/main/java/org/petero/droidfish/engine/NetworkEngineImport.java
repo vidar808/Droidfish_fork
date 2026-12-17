@@ -138,22 +138,47 @@ public final class NetworkEngineImport {
                 throw new JSONException("Control character in connection profile");
     }
 
-    /** Store imported profiles in the app's no-backup directory. */
+    /** True if "file" is an earlier pairing with the same engine on the same server.
+     *  The address may have changed since, or the certificate and token, not both. */
+    private static boolean sameServer(File file, Profile profile) {
+        if (!NetworkEngineFiles.isNetworkEngine(file.getPath()))
+            return false;
+        NetworkProfile old, now = NetworkProfile.parse(profile.lines);
+        try {
+            old = NetworkProfile.read(file.getPath());
+        } catch (IOException e) {
+            return false;
+        }
+        boolean sameAddress = !now.host.isEmpty() && now.host.equals(old.host) ||
+                !now.tailscaleHost.isEmpty() && now.tailscaleHost.equals(old.tailscaleHost);
+        boolean sameCertificate = !now.fingerprint.isEmpty() &&
+                now.fingerprint.equalsIgnoreCase(old.fingerprint);
+        return now.engine.equals(old.engine) && now.port == old.port &&
+                (sameAddress || sameCertificate);
+    }
+
+    /** Store imported profiles in the app's no-backup directory. A profile from an
+     *  earlier pairing with the same server is replaced. */
     public static synchronized List<String> install(File directory, List<Profile> profiles)
             throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs())
             throw new IOException("Could not create network profile directory");
+        // Links are resolved only to compare: the app knows the engine by the path
+        // within "directory", which can itself be a link (/data/user/0 on Android).
         File parent = directory.getCanonicalFile();
         List<String> installed = new ArrayList<>();
+        List<File> created = new ArrayList<>();
         try {
             for (Profile profile : profiles) {
                 String base = profile.name;
                 if (NetworkEngineFiles.reservedName(base.toLowerCase(Locale.ROOT)))
                     base += " (network)";
-                File target = new File(parent, base);
-                for (int number = 2; target.exists() ||
-                        !target.getCanonicalFile().equals(target); number++) {
-                    target = new File(parent, base + " (" + number + ")");
+                File target = new File(directory, base);
+                for (int number = 2; installed.contains(target.getPath()) ||
+                        target.exists() && !sameServer(target, profile) ||
+                        !target.getCanonicalFile().equals(new File(parent, target.getName()));
+                     number++) {
+                    target = new File(directory, base + " (" + number + ")");
                 }
                 File pending = File.createTempFile("nete-", ".tmp", parent);
                 try {
@@ -164,16 +189,19 @@ public final class NetworkEngineImport {
                             writer.write('\n');
                         }
                     }
+                    boolean isNew = !target.exists();
                     if (!pending.renameTo(target))
                         throw new IOException("Could not save network profile");
+                    if (isNew)
+                        created.add(target);
                     installed.add(target.getPath());
                 } finally {
                     pending.delete();
                 }
             }
         } catch (IOException exception) {
-            for (String path : installed)
-                new File(path).delete();
+            for (File file : created)
+                file.delete();
             throw exception;
         }
         return installed;

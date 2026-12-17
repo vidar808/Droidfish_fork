@@ -119,7 +119,7 @@ public class NetworkEngineLostConnectionTest {
 
         silent = true;
         assertNull("the player restarts the search when it reads null", read(15000));
-        assertEquals("string " + R.string.net_config_test_timeout, errors.poll(5, TimeUnit.SECONDS));
+        assertEquals("string " + R.string.conn_lost, errors.poll(5, TimeUnit.SECONDS));
         assertNull("only one message", errors.poll(1, TimeUnit.SECONDS));
     }
 

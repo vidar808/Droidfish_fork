@@ -78,6 +78,11 @@ android {
     testOptions {
         unitTests.returnDefaultValues = true
     }
+    sourceSets {
+        // Helpers used by both the JVM tests and the device tests
+        test { java.srcDir 'src/sharedTest/java'; resources.srcDir 'src/sharedTest/resources' }
+        androidTest { java.srcDir 'src/sharedTest/java'; resources.srcDir 'src/sharedTest/resources' }
+    }
 
     lint {
         abortOnError false

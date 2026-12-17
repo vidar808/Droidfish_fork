@@ -38,6 +38,7 @@ import java.util.TreeMap;
 
 
 import org.petero.droidfish.BuildConfig;
+import org.petero.droidfish.activities.ConnectionTest;
 import org.petero.droidfish.activities.NetworkEngineConfig;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.QuickPlayDialog;
@@ -73,6 +74,7 @@ import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
 import com.caverock.androidsvg.SVG;
 import com.caverock.androidsvg.SVGParseException;
+import com.google.android.material.snackbar.Snackbar;
 import com.kalab.chess.enginesupport.ChessEngine;
 import com.kalab.chess.enginesupport.ChessEngineResolver;
 
@@ -850,12 +852,7 @@ public class DroidFish extends AppCompatActivity
             List<String> installed = NetworkEngineImport.install(privateNetworkFolder(), profiles);
             DroidFishApp.toast(String.format(getString(R.string.engines_imported), installed.size()),
                     Toast.LENGTH_SHORT);
-            if (installed.size() == 1) {
-                String engine = installed.get(0);
-                settings.edit().putString("engine", engine).apply();
-                setEngineOptions(false);
-                setEngine(engine);
-            }
+            testConnection(installed.get(0), true);
         } catch (IOException | org.json.JSONException e) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);
         }
@@ -1482,9 +1479,10 @@ public class DroidFish extends AppCompatActivity
         try {
             String engine = settings.getString("engine", "stockfish");
             if (EngineUtil.isNetEngine(engine)) {
+                // Any change of the connection settings restarts the engine
                 String[] lines = FileUtil.readFile(engine);
                 if (lines.length >= 3)
-                    id = lines[1] + ":" + lines[2];
+                    id = lines[1] + ":" + lines[2] + "#" + Arrays.hashCode(lines);
             }
         } catch (IOException ignore) {
         }
@@ -1683,6 +1681,7 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_NETWORK_CONFIG = 12;
     static private final int RESULT_IMPORT_FILES = 13;
     static private final int RESULT_EXPORT_PGN = 14;
+    static private final int RESULT_CONNECTION_TEST = 15;
     private static final int PERMISSION_REQUEST_CAMERA = 101;
     private static final int PERMISSION_REQUEST_NOTIFICATIONS = 102;
 
@@ -1828,22 +1827,44 @@ public class DroidFish extends AppCompatActivity
                 // Check if an engine should be auto-activated (e.g., after QR import)
                 String activateEngine = data != null
                         ? data.getStringExtra(NetworkEngineConfig.EXTRA_ACTIVATE_ENGINE) : null;
-                if (activateEngine != null && new File(activateEngine).exists()) {
-                    Editor ed = settings.edit();
-                    ed.putString("engine", activateEngine);
-                    ed.apply();
-                    setEngineOptions(false);
-                    setEngine(activateEngine);
-                } else {
+                if (activateEngine != null && new File(activateEngine).exists())
+                    testConnection(activateEngine, true);
+                else
                     setEngineOptions(true);
-                }
             } else if (resultCode == NetworkEngineConfig.RESULT_IMPORT_FILE) {
                 if (data != null && data.getData() != null) {
                     handleChessUciImport(data.getData());
                 }
             }
             break;
+        case RESULT_CONNECTION_TEST:
+            String testedEngine = data != null
+                    ? data.getStringExtra(ConnectionTest.EXTRA_ENGINE) : null;
+            if (testedEngine == null || !new File(testedEngine).exists())
+                break;
+            if (resultCode == ConnectionTest.RESULT_PAIR_AGAIN) {
+                launchNetworkEngineConfig(testedEngine, true);
+            } else if (resultCode == RESULT_OK) {
+                if (testedEngine.equals(ctrl.getEngine())) {
+                    // It had failed or was paired again: pick up the game
+                    setEngineOptions(false);
+                    ctrl.resumeSearch();
+                } else if (data.getBooleanExtra(ConnectionTest.EXTRA_USE, false)) {
+                    settings.edit().putString("engine", testedEngine).apply();
+                    setEngineOptions(false);
+                    setEngine(testedEngine);
+                }
+            }
+            break;
         }
+    }
+
+    /** Test all routes to the server of a network engine. If it was just paired and
+     *  works, the user can choose to play with it. */
+    private void testConnection(String engine, boolean paired) {
+        startActivityForResult(new Intent(this, ConnectionTest.class)
+                .putExtra(ConnectionTest.EXTRA_ENGINE, engine)
+                .putExtra(ConnectionTest.EXTRA_PAIRED, paired), RESULT_CONNECTION_TEST);
     }
 
     /** Set new game mode. */
@@ -3747,8 +3768,13 @@ public class DroidFish extends AppCompatActivity
     }
 
     private boolean isPrivateNetworkEngine(String path) {
-        return privateNetworkFolder().equals(new File(path).getParentFile()) &&
-                NetworkEngineFiles.isNetworkEngine(path);
+        try { // Canonical: older versions stored the path with links resolved
+            return privateNetworkFolder().getCanonicalFile().equals(
+                    new File(path).getCanonicalFile().getParentFile()) &&
+                    NetworkEngineFiles.isNetworkEngine(path);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private List<String> networkEngines(boolean selectedOnly) {
@@ -3942,8 +3968,13 @@ public class DroidFish extends AppCompatActivity
 
     /** Launch the NetworkEngineConfig Activity for the given config path. */
     private void launchNetworkEngineConfig(String configPath) {
+        launchNetworkEngineConfig(configPath, false);
+    }
+
+    private void launchNetworkEngineConfig(String configPath, boolean scanQr) {
         Intent intent = new Intent(this, NetworkEngineConfig.class);
         intent.putExtra(NetworkEngineConfig.EXTRA_CONFIG_PATH, configPath);
+        intent.putExtra(NetworkEngineConfig.EXTRA_SCAN_QR, scanQr);
         startActivityForResult(intent, RESULT_NETWORK_CONFIG);
     }
 
@@ -4201,8 +4232,18 @@ public class DroidFish extends AppCompatActivity
         DroidFishApp.toast(msg, Toast.LENGTH_SHORT);
     }
 
+    private static final int NETWORK_ERROR_TIME_MS = 10000;
+
     @Override
     public void reportEngineError(String errMsg) {
+        String engine = ctrl == null ? "" : ctrl.getEngine();
+        if (EngineUtil.isNetEngine(engine)) {
+            Snackbar bar = Snackbar.make(findViewById(R.id.main), errMsg, NETWORK_ERROR_TIME_MS);
+            ((TextView)bar.getView().findViewById(com.google.android.material.R.id.snackbar_text))
+                    .setMaxLines(6);
+            bar.setAction(R.string.conn_test_short, v -> testConnection(engine, false)).show();
+            return;
+        }
         String msg = String.format(Locale.US, "%s: %s",
                                    getString(R.string.engine_error), errMsg);
         DroidFishApp.toast(msg, Toast.LENGTH_LONG);

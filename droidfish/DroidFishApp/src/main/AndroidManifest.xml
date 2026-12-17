@@ -22,6 +22,8 @@
         <intent>
             <action android:name="intent.chess.provider.ENGINE" />
         </intent>
+        <!-- Opened from the connection test when Tailscale is off -->
+        <package android:name="com.tailscale.ipn" />
     </queries>
 
     <application android:name="org.petero.droidfish.DroidFishApp"
@@ -162,6 +164,12 @@
         </activity>
         <activity android:name=".activities.NetworkEngineConfig"
                   android:label="@string/net_config_title"
+                  android:windowSoftInputMode="stateHidden"
+                  android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
+        </activity>
+        <activity android:name=".activities.ConnectionTest"
+                  android:label="@string/conn_title"
+                  android:exported="false"
                   android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
         </activity>
         <activity android:name=".RepertoireTrainerActivity"

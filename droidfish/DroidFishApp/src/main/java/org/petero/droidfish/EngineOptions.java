@@ -30,7 +30,7 @@ public final class EngineOptions {
     String gtbPathNet;          // GTB directory path for network engines
     String rtbPath;             // Syzygy directory path
     String rtbPathNet;          // Syzygy directory path for network engines
-    public String networkID;    // host+port network settings
+    public String networkID;    // Identifies the network settings in use
     public String workDir;      // Working directory for engine process
 
     public EngineOptions() {

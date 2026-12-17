@@ -51,21 +51,72 @@ public class NetworkEngineImportTest {
     }
 
     @Test
-    public void qrKeepsLanAndSelectedEngineAndPreservesExistingProfiles() throws Exception {
+    public void qrKeepsLanAndSelectedEngine() throws Exception {
         String json = payload(engine("stockfish").put("external_port", 9001))
                 .put("single_port", true).put("port", 8002).put("external_host", "wan.example")
                 .toString();
         List<NetworkEngineImport.Profile> profiles = NetworkEngineImport.fromQr(json);
         File directory = temporary.newFolder();
         File first = new File(NetworkEngineImport.install(directory, profiles).get(0));
-        File second = new File(NetworkEngineImport.install(directory, profiles).get(0));
         assertEquals("stockfish (network)", first.getName());
-        assertEquals("stockfish (network) (2)", second.getName());
         List<String> lines = Files.readAllLines(first.toPath());
         assertEquals("lan.example", lines.get(1));
         assertEquals("8002", lines.get(2));
         assertEquals("wan.example", lines.get(11));
         assertEquals("stockfish", lines.get(13));
         assertEquals("9001", lines.get(15));
+    }
+
+    private String install(File directory, String host, String tailscale, String fingerprint,
+                           String token, String engine) throws Exception {
+        String json = payload(engine(engine)).put("single_port", true).put("port", 8002)
+                .put("host", host).put("tailscale_host", tailscale).put("tls", true)
+                .put("fingerprint", fingerprint).put("token", token).toString();
+        return new File(NetworkEngineImport.install(directory, NetworkEngineImport.fromQr(json))
+                .get(0)).getName();
+    }
+
+    @Test
+    public void pairingAgainReplacesTheEarlierPairing() throws Exception {
+        File dir = temporary.newFolder();
+        assertEquals("Dragon", install(dir, "192.168.1.2", "", "aa:bb", "token1", "Dragon"));
+        // Set up again: new certificate and token at the same address
+        assertEquals("Dragon", install(dir, "192.168.1.2", "", "cc:dd", "token2", "Dragon"));
+        // Same server at a new address
+        assertEquals("Dragon", install(dir, "192.168.1.7", "pc.net.ts.net", "CC:DD", "token2", "Dragon"));
+        // Set up again, known by its Tailscale name
+        assertEquals("Dragon", install(dir, "192.168.1.8", "pc.net.ts.net", "ee:ff", "token3", "Dragon"));
+        assertEquals(1, dir.list().length);
+        NetworkProfile profile = NetworkProfile.read(new File(dir, "Dragon").getPath());
+        assertEquals("192.168.1.8", profile.host);
+        assertEquals("token3", profile.token);
+    }
+
+    @Test
+    public void anotherServerKeepsItsOwnEntry() throws Exception {
+        File dir = temporary.newFolder();
+        assertEquals("Dragon", install(dir, "192.168.1.2", "", "aa:bb", "token1", "Dragon"));
+        assertEquals("Dragon (2)", install(dir, "192.168.1.3", "", "cc:dd", "token2", "Dragon"));
+        assertEquals("Dragon (2)", install(dir, "192.168.1.3", "", "ee:ff", "token3", "Dragon"));
+        assertEquals("token1", NetworkProfile.read(new File(dir, "Dragon").getPath()).token);
+        // Not a connection: never overwritten
+        Files.write(new File(dir, "Komodo").toPath(), "engine".getBytes());
+        assertEquals("Komodo (2)", install(dir, "192.168.1.2", "", "aa:bb", "token1", "Komodo"));
+    }
+
+    @Test
+    public void pathStaysWithinTheGivenFolder() throws Exception {
+        File real = temporary.newFolder();
+        File link = new File(temporary.getRoot(), "link");
+        Files.createSymbolicLink(link.toPath(), real.toPath());
+        String json = payload(engine("Dragon")).toString();
+        assertEquals(java.util.Collections.singletonList(new File(link, "Dragon").getPath()),
+                NetworkEngineImport.install(link, NetworkEngineImport.fromQr(json)));
+        // A link in the folder is never followed
+        File outside = temporary.newFile("outside");
+        Files.createSymbolicLink(new File(real, "Komodo").toPath(), outside.toPath());
+        json = payload(engine("Komodo")).toString();
+        assertEquals("Komodo (2)", new File(NetworkEngineImport.install(link,
+                NetworkEngineImport.fromQr(json)).get(0)).getName());
     }
 }

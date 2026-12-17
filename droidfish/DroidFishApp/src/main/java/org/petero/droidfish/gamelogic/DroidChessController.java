@@ -237,6 +237,11 @@ public class DroidChessController {
         restartSearch();
     }
 
+    /** Start the current search again, e.g. when a failed engine can be used again. */
+    public final synchronized void resumeSearch() {
+        restartSearch();
+    }
+
     private void restartSearch() {
         if (game != null) {
             abortSearch();
