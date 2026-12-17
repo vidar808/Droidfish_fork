@@ -952,6 +952,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="explorer_local_book">Bundled Opening Book (offline)</string>
     <string name="explorer_imported_book">My Imported Book</string>
     <string name="explorer_online_book">Online Lichess Book</string>
+    <string name="explorer_info">Info</string>
     <string name="explorer_use_for_play">Use for play</string>
     <string name="explorer_book_active">Used for play</string>
     <string name="explorer_play_selected">Opening book selected for computer play</string>
@@ -978,7 +979,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="explorer_db_player">Player</string>
     <string name="explorer_hdr_move">Move</string>
     <string name="explorer_hdr_games">Games</string>
-    <string name="explorer_hdr_wdb">White / Draw / Black</string>
+    <string name="explorer_hdr_wdb">White / Draw / Black</string>
     <string name="invalid_connection_file">Invalid connection file</string>
     <string name="engines_imported">%d engine(s) imported</string>
     <string name="import_failed">Failed to import connection file</string>

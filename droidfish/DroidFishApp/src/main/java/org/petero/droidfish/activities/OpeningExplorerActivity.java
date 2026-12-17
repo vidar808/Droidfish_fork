@@ -63,7 +63,8 @@ import java.util.concurrent.Executors;
 /** Offline opening study with explicitly selected optional online sources. */
 public class OpeningExplorerActivity extends Activity {
     private ChessBoardExplorer board;
-    private TextView tabLocal, tabImported, tabMasters, tabLichess, tabPlayer, sourceText;
+    private TextView tabLocal, tabImported, tabMasters, tabLichess, tabPlayer;
+    private String sourceInfo;
     private TextView openingNameView;
     private TextView movePathView;
     private ListView moveListView;
@@ -98,7 +99,7 @@ public class OpeningExplorerActivity extends Activity {
 
     private static final String[] DB_VALUES = {"local", "imported", "masters", "lichess", "player"};
     private static final int COLOR_TAB_ACTIVE   = 0xFFE8E6E3;
-    private static final int COLOR_TAB_INACTIVE = 0xFF7B7769;
+    private static final int COLOR_TAB_INACTIVE = 0xFFBAB6AD;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,8 +110,7 @@ public class OpeningExplorerActivity extends Activity {
         board = findViewById(R.id.explorerBoard);
         tabLocal = findViewById(R.id.tabLocal);
         tabImported = findViewById(R.id.tabImported);
-        sourceText = findViewById(R.id.explorerSource);
-        sourceText.setOnClickListener(v -> showSourceInfo());
+        findViewById(R.id.explorerSource).setOnClickListener(v -> showSourceInfo());
         importButton = findViewById(R.id.btnImportBook);
         useBookButton = findViewById(R.id.btnUseBook);
         useBookButton.setOnClickListener(v -> useSelectedBookForPlay());
@@ -119,6 +119,11 @@ public class OpeningExplorerActivity extends Activity {
         tabPlayer = findViewById(R.id.tabPlayer);
         openingNameView = findViewById(R.id.openingName);
         movePathView = findViewById(R.id.movePath);
+        findViewById(R.id.explorerLine).setOnClickListener(v ->
+                new AlertDialog.Builder(this).setTitle(openingNameView.getText())
+                        .setMessage(movePathView.getVisibility() == View.VISIBLE
+                                ? movePathView.getText() : sourceInfo)
+                        .setPositiveButton(android.R.string.ok, null).show());
         moveListView = findViewById(R.id.moveList);
         statusText = findViewById(R.id.statusText);
         btnBack = findViewById(R.id.btnBack);
@@ -332,6 +337,7 @@ public class OpeningExplorerActivity extends Activity {
     private void updateTabAppearance() {
         TextView[] tabs = {tabLocal, tabImported, tabMasters, tabLichess, tabPlayer};
         for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setSelected(i == selectedDbIndex);
             if (i == selectedDbIndex) {
                 tabs[i].setTextColor(COLOR_TAB_ACTIVE);
                 tabs[i].setTypeface(null, Typeface.BOLD);
@@ -401,7 +407,7 @@ public class OpeningExplorerActivity extends Activity {
             moveListView.setVisibility(View.GONE);
             board.setMoveHints(null);
             adapter.updateMoves(null);
-            sourceText.setText(R.string.explorer_online_description);
+            sourceInfo = getString(R.string.explorer_online_description);
             updateNavButtons();
             return;
         }
@@ -411,7 +417,7 @@ public class OpeningExplorerActivity extends Activity {
             moveListView.setVisibility(View.GONE);
             board.setMoveHints(null);
             adapter.updateMoves(null);
-            sourceText.setText(R.string.explorer_import_help);
+            sourceInfo = getString(R.string.explorer_import_help);
             updateNavButtons();
             return;
         }
@@ -427,7 +433,7 @@ public class OpeningExplorerActivity extends Activity {
             LocalExplorerBook selected = selectedDbIndex == 0 ? localBook : importedBook;
             String detail = getString(selectedDbIndex == 0 ? R.string.explorer_local_description
                     : R.string.explorer_imported_description);
-            sourceText.setText(selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail);
+            sourceInfo = selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail;
             if (!selected.getError().isEmpty()) {
                 statusText.setText(getString(R.string.explorer_book_error, selected.getError()));
                 statusText.setVisibility(View.VISIBLE);
@@ -437,7 +443,7 @@ public class OpeningExplorerActivity extends Activity {
                 updateNavButtons();
                 return;
             }
-        } else sourceText.setText(R.string.explorer_online_description);
+        } else sourceInfo = getString(R.string.explorer_online_description);
 
         if (result != null) {
             showResult(result);
@@ -617,14 +623,14 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void showSourceInfo() {
-        String message = sourceText.getText().toString();
+        String message = sourceInfo;
         if (selectedDbIndex == 0) {
             try (java.io.InputStream in = getAssets().open("opening-explorer-NOTICE.txt")) {
                 java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
                 byte[] bytes = new byte[1024];
                 int count;
                 while ((count = in.read(bytes)) != -1) text.write(bytes, 0, count);
-                message = new String(text.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                message += "\n\n" + new String(text.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
             } catch (java.io.IOException ignored) { }
         }
         new AlertDialog.Builder(this).setTitle(R.string.opening_explorer_title)

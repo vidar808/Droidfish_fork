@@ -82,8 +82,8 @@ public class ChessBoardExplorer extends ChessBoard {
     @Override protected int getHeight(int sqSize) { return sqSize * 8; }
     @Override protected int getSqSizeW(int width) { return width / 8; }
     @Override protected int getSqSizeH(int height) { return height / 8; }
-    @Override protected int getMaxHeightPercentage() { return 100; }
-    @Override protected int getMaxWidthPercentage() { return 100; }
+    @Override protected int getMaxHeightPercentage() { return 50; }
+    @Override protected int getMaxWidthPercentage() { return 48; }
 
     @Override
     protected void computeOrigin(int width, int height) {
