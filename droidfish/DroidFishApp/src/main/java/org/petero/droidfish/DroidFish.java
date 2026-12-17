@@ -51,6 +51,7 @@ import org.petero.droidfish.activities.util.PGNFile;
 import org.petero.droidfish.activities.util.PGNFile.GameInfo;
 import org.petero.droidfish.activities.Preferences;
 import org.petero.droidfish.book.BookOptions;
+import org.petero.droidfish.book.UserBookFiles;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import org.petero.droidfish.view.ExplorerSummary;
@@ -234,7 +235,7 @@ public class DroidFish extends AppCompatActivity
     /** State of WRITE_EXTERNAL_STORAGE permission. */
     private PermissionState storagePermission = PermissionState.UNKNOWN;
 
-    private static String bookDir = "DroidFish/book";
+    private static final String bookDir = UserBookFiles.BOOK_DIR;
     private static String pgnDir = "DroidFish/pgn";
     private static String fenDir = "DroidFish/epd";
     private static String engineDir = "DroidFish/uci";
@@ -1065,12 +1066,10 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onResume() {
         if (ctrl != null) {
-            // The explorer can change the gameplay source without opening Settings.
-            String selectedBook = BookOptions.normalizeFilename(settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
-            if (!selectedBook.equals(bookOptions.filename)) {
-                bookOptions.filename = selectedBook;
-                setBookOptions();
-            }
+            // The explorer can replace a book without changing its saved name.
+            bookOptions.filename = BookOptions.normalizeFilename(
+                    settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
+            setBookOptions();
             ctrl.setGuiPaused(false);
         }
         cpuUsageWarning.onVisible();
@@ -1401,14 +1400,8 @@ public class DroidFish extends AppCompatActivity
 
     private void setBookOptions() {
         BookOptions options = new BookOptions(bookOptions);
-        options.filename = BookOptions.normalizeFilename(options.filename);
-        if (!options.filename.endsWith(":")) {
-            String sep = File.separator;
-            if (!options.filename.startsWith(sep)) {
-                File extDir = FileUtil.storageRoot();
-                options.filename = extDir.getAbsolutePath() + sep + bookDir + sep + options.filename;
-            }
-        }
+        options.filename = UserBookFiles.resolve(options.filename);
+        options.fileVersion = UserBookFiles.version(this, options.filename);
         ctrl.setBookOptions(options);
     }
 

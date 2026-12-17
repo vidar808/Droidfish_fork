@@ -20,6 +20,11 @@ package org.petero.droidfish.book;
 
 import android.content.Context;
 import android.net.Uri;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.StructStat;
+
+import org.petero.droidfish.FileUtil;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,7 +40,46 @@ public final class UserBookFiles {
     /** Arena books keep their move table at entry 900 (28 bytes per entry). */
     private static final long ABK_MIN_BYTES = 900L * 28 + 28;
 
+    public static final String BOOK_DIR = "DroidFish/book";
+
     private UserBookFiles() { }
+
+    /** Older installations store filenames relative to the shared book directory. */
+    public static String resolve(String selection) {
+        String name = BookOptions.normalizeFilename(selection);
+        if (name.endsWith(":") || new File(name).isAbsolute()) return name;
+        return new File(new File(FileUtil.storageRoot(), BOOK_DIR), name).getAbsolutePath();
+    }
+
+    /** Cheap identity check on resume. A rename changes the inode even for two
+     *  same-size books installed within the same second. Empty means unavailable. */
+    public static String version(Context context, String resolved) {
+        if ("imported:".equals(resolved))
+            return version(LocalBookDatabase.importedFile(context));
+        if (resolved.endsWith(":")) return "";
+        BookOptions options = new BookOptions();
+        options.filename = resolved;
+        if (CtgBook.canHandle(options)) {
+            String base = resolved.substring(0, resolved.length() - 1);
+            String ctg = version(new File(base + "g"));
+            String ctb = version(new File(base + "b"));
+            String cto = version(new File(base + "o"));
+            if (ctg.isEmpty() || ctb.isEmpty() || cto.isEmpty()) return "";
+            return ctg + "/" + ctb + "/" + cto;
+        }
+        if (!PolyglotBook.canHandle(options) && !AbkBook.canHandle(options)) return "";
+        return version(new File(resolved));
+    }
+
+    private static String version(File file) {
+        if (!file.isFile() || !file.canRead()) return "";
+        try {
+            StructStat stat = Os.stat(file.getPath());
+            return stat.st_dev + ":" + stat.st_ino + ":" + stat.st_size + ":" + stat.st_mtime;
+        } catch (ErrnoException e) {
+            return "";
+        }
+    }
 
     public static File directory(Context context) {
         return new File(context.getFilesDir(), "user-books");

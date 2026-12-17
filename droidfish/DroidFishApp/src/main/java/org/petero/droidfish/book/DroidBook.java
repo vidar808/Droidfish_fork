@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
+import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.Util;
 import org.petero.droidfish.book.IOpeningBook.BookPosInput;
 import org.petero.droidfish.gamelogic.Move;
@@ -130,11 +131,16 @@ public final class DroidBook {
                 && options.lichessExplorerEnabled;
         lichessBook.setOptions(explorerOptions);
         if (noBook.enabled()) primaryBook = noBook;
-        else if (importedExplorerBook.enabled()) primaryBook = importedExplorerBook;
+        else if (importedExplorerBook.enabled() &&
+                LocalBookDatabase.importedFile(DroidFishApp.getContext()).isFile())
+            primaryBook = importedExplorerBook;
         else if (externalBook.enabled()) primaryBook = externalBook;
         else if (ecoBook.enabled()) primaryBook = ecoBook;
         else if (lichessBook.enabled()) primaryBook = lichessBook;
-        else primaryBook = localExplorerBook;
+        // A missing file is still a user selection. Do not promote the bundled
+        // fallback to primary and thereby bypass the selected-only rule.
+        else if (localExplorerBook.enabled() || !options.userBookOnly) primaryBook = localExplorerBook;
+        else primaryBook = noBook;
     }
 
     /** Return true if getBookMove() would need a network (Lichess explorer)

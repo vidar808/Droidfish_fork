@@ -395,6 +395,54 @@ public class LocalExplorerTest {
         } finally { first.delete(); second.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
     }
 
+    @Test public void unavailableFileRespectsSelectedOnlyForHintsAndPlay() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        File path = File.createTempFile("unavailable-", ".bin", context.getCacheDir());
+        try {
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            BookOptions options = new BookOptions();
+            options.filename = path.getAbsolutePath();
+            assertTrue(path.delete());
+            assertTrue(UserBookFiles.version(context, options.filename).isEmpty());
+            // Warm the bundled cache first. A stale result must not leak into strict play.
+            book.setOptions(options);
+            book.fetchBook(input, 5000);
+            assertNotNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.size() > 3);
+            options.userBookOnly = true;
+            book.setOptions(options);
+            assertFalse(book.needsBookLookup(input));
+            book.fetchBook(input, 5000);
+            assertNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            assertNull(book.getExplorerResult(root));
+
+            try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(path))) {
+                out.writeLong(0x463b96181691fc9cL);
+                out.writeShort((11 << 6) | 27); // d2-d4
+                out.writeShort(1);
+                out.writeInt(0);
+            }
+            assertFalse(UserBookFiles.version(context, options.filename).isEmpty());
+            book.setOptions(options);
+            assertEquals(TextIO.UCIstringToMove("d2d4"), book.getBookMove(input));
+            assertEquals(1, book.getAllBookMoves(input, false).second.size());
+            root.makeMove(TextIO.UCIstringToMove("e2e4"), new UndoInfo());
+            assertFalse(book.needsBookLookup(input));
+            assertNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            options.filename = BookOptions.DEFAULT_FILENAME;
+            book.setOptions(options);
+            book.fetchBook(input, 5000);
+            assertNotNull(book.getBookMove(input));
+        } finally {
+            path.delete();
+            book.setOptions(new BookOptions());
+            book.shutdownExplorer();
+        }
+    }
+
     @Test public void polyglotBookOverridesAndZeroWeightFallsBack() throws Exception {
         File file = File.createTempFile("user-opening-", ".bin", context.getCacheDir());
         DroidBook book = DroidBook.getInstance();
@@ -536,6 +584,11 @@ public class LocalExplorerTest {
             installed = UserBookFiles.install(context, Uri.fromFile(source), "../My Book?.BIN");
             assertEquals(UserBookFiles.directory(context), installed.getParentFile());
             assertEquals("My Book_.bin", installed.getName());
+            String version = UserBookFiles.version(context, installed.getPath());
+            assertFalse(version.isEmpty());
+            assertEquals(version, UserBookFiles.version(context, installed.getPath()));
+            UserBookFiles.install(context, Uri.fromFile(source), "My Book_.bin");
+            assertNotEquals(version, UserBookFiles.version(context, installed.getPath()));
             assertTrue(java.util.Arrays.asList(UserBookFiles.list(context)).contains(installed));
             BookOptions options = new BookOptions(); options.filename = installed.getAbsolutePath();
             book.setOptions(options);
@@ -603,6 +656,18 @@ public class LocalExplorerTest {
         }
     }
 
+    private void awaitBoardHint(ActivityScenario<org.petero.droidfish.DroidFish> scenario, String san)
+            throws InterruptedException {
+        String[] displayed = {""};
+        for (int i = 0; i < 100; i++) {
+            scenario.onActivity(activity -> displayed[0] =
+                    ((android.widget.TextView) activity.findViewById(R.id.thinking)).getText().toString());
+            if (displayed[0].contains(san + " ")) return;
+            Thread.sleep(50);
+        }
+        fail("Missing " + san + " from board hints: " + displayed[0]);
+    }
+
     @Test public void mainActivityMigratesLegacyDefaultAndAppliesBookOnResume() throws Exception {
         File source = pgn("[Result \"1-0\"]\n1. a3 a6 1-0");
         android.content.SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
@@ -641,6 +706,14 @@ public class LocalExplorerTest {
                 IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
                 book.fetchBook(input, 5000);
                 assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+                awaitBoardHint(scenario, "a3");
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+                File next = pgn("[Result \"1-0\"]\n1. h4 a6 1-0");
+                try {
+                    LocalBookImporter.importBook(context, Uri.fromFile(next), "Replacement");
+                } finally { next.delete(); }
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+                awaitBoardHint(scenario, "h4");
             }
         } finally {
             source.delete();
