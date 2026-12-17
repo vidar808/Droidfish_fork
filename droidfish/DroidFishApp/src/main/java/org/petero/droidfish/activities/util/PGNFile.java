@@ -19,22 +19,26 @@
 package org.petero.droidfish.activities.util;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.security.DigestInputStream;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import org.petero.droidfish.DroidFishApp;
+import org.petero.droidfish.FileReplacement;
 import org.petero.droidfish.R;
 
 import android.app.Activity;
@@ -45,6 +49,7 @@ import android.widget.Toast;
 
 public class PGNFile {
     private final File fileName;
+    private byte[] indexedContent;
     private Uri contentUri;
     private ContentResolver resolver;
 
@@ -52,7 +57,7 @@ public class PGNFile {
         this.fileName = new File(fileName);
     }
 
-    /** SAF-compatible constructor for content:// URIs. */
+    /** Read-only document. Edit an imported local copy, then export to a new document. */
     public PGNFile(Uri uri, ContentResolver resolver) {
         this.fileName = null;
         this.contentUri = uri;
@@ -217,7 +222,7 @@ public class PGNFile {
     /** Return info about all PGN games in a file. */
     public ArrayList<GameInfo> getGameInfo(Activity activity,
                                            ProgressDialog progress) throws IOException {
-        if (activity == null || progress == null)
+        if (activity == null || progress == null || isContentUri())
             return getGameInfoFromFile(null, -1);
         ProgressHandler handler = new ProgressHandler(fileName, activity, progress);
         return getGameInfoFromFile(handler, -1);
@@ -239,7 +244,23 @@ public class PGNFile {
     private ArrayList<GameInfo> getGameInfoFromFile(ProgressHandler progress,
                                                     int maxGames) throws IOException {
         try (InputStream is = openInputStream()) {
-            return getGameInfo(is, progress, maxGames);
+            if (maxGames > 0 || isContentUri())
+                return getGameInfo(is, progress, maxGames);
+            // A game selection contains byte offsets. Bind them to these exact bytes.
+            MessageDigest digest = sha256();
+            ArrayList<GameInfo> games = getGameInfo(new DigestInputStream(is, digest), progress, maxGames);
+            indexedContent = digest.digest();
+            return games;
+        } catch (RuntimeException e) {
+            throw new IOException("Cannot read PGN", e);
+        }
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
         }
     }
 
@@ -439,132 +460,41 @@ public class PGNFile {
         return gamesInFile;
     }
 
-    private void mkDirs() {
-        File dirFile = fileName.getParentFile();
-        dirFile.mkdirs();
-    }
-
-    /** Read one game defined by gi. Return null on failure. */
+    /** Read exactly one indexed game. Never parse a partial read as a game. */
     public String readOneGame(GameInfo gi) {
-        if (contentUri != null && resolver != null) {
-            return readOneGameFromUri(gi);
-        }
-        try (RandomAccessFile f = new RandomAccessFile(fileName, "r")) {
-            byte[] pgnData = new byte[(int) (gi.endPos - gi.startPos)];
-            f.seek(gi.startPos);
-            f.readFully(pgnData);
-            return new String(pgnData);
-        } catch (IOException ignore) {
-        }
-        return null;
-    }
-
-    /** Read one game from a content:// URI (no random access). */
-    private String readOneGameFromUri(GameInfo gi) {
-        try (InputStream is = resolver.openInputStream(contentUri)) {
-            if (is == null) return null;
-            long skipped = 0;
-            while (skipped < gi.startPos) {
-                long n = is.skip(gi.startPos - skipped);
-                if (n <= 0) break;
-                skipped += n;
-            }
-            int len = (int) (gi.endPos - gi.startPos);
-            byte[] pgnData = new byte[len];
-            int read = 0;
-            while (read < len) {
-                int n = is.read(pgnData, read, len - read);
-                if (n <= 0) break;
-                read += n;
-            }
-            return new String(pgnData, 0, read);
-        } catch (IOException ignore) {
-        }
-        return null;
-    }
-
-    /** Append PGN to the end of this PGN file.
-     *  @return True if the game was completely written. */
-    public boolean appendPGN(String pgn, boolean silent) {
-        boolean ok;
-        if (contentUri != null && resolver != null) {
-            ok = appendPGNToUri(pgn);
-        } else {
-            mkDirs();
-            long oldLength = fileName.length();
-            try {
-                try (FileWriter fw = new FileWriter(fileName, true)) {
-                    fw.write(pgn);
+        long size = gi.endPos - gi.startPos;
+        if (gi.startPos < 0 || size < 0 || size > Integer.MAX_VALUE)
+            return null;
+        try (InputStream in = openInputStream()) {
+            long left = gi.startPos;
+            while (left > 0) {
+                long n = in.skip(left);
+                if (n == 0) {
+                    if (in.read() < 0) return null;
+                    n = 1;
                 }
-                ok = true;
-            } catch (IOException e) {
-                removePartialAppend(oldLength);
-                ok = false;
+                left -= n;
             }
+            byte[] data = new byte[(int)size];
+            new java.io.DataInputStream(in).readFully(data);
+            return new String(data, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
-        reportSave(ok, silent);
-        return ok;
     }
 
-    /** Drop what a failed append wrote, so half a game is not left in the file. */
-    private void removePartialAppend(long oldLength) {
-        if (fileName.length() <= oldLength)
-            return;
-        try (RandomAccessFile f = new RandomAccessFile(fileName, "rw")) {
-            f.setLength(oldLength);
-        } catch (IOException ignore) {
-        }
+    public boolean appendPGN(String pgn, boolean silent) {
+        if (isContentUri())
+            return false;
+        return replacePGN(pgn, new GameInfo().setNull(fileName.length()), silent);
     }
 
     private static void reportSave(boolean ok, boolean silent) {
-        if (!ok)
-            DroidFishApp.toast(R.string.failed_to_save_game, Toast.LENGTH_SHORT);
-        else if (!silent)
+        if (silent) return;
+        if (ok)
             DroidFishApp.toast(R.string.game_saved, Toast.LENGTH_SHORT);
-    }
-
-    /** Append PGN to a content:// URI. Returns true only after the data was
-     *  completely written and the stream closed. */
-    private boolean appendPGNToUri(String pgn) {
-        try {
-            return appendToUri(pgn.getBytes("UTF-8"));
-        } catch (IOException | RuntimeException e) {
-            return false;
-        }
-    }
-
-    private boolean appendToUri(byte[] data) throws IOException {
-        // Preferred: append mode never truncates, so the existing games are
-        // safe even if the write fails.
-        try (OutputStream os = resolver.openOutputStream(contentUri, "wa")) {
-            if (os != null) {
-                os.write(data);
-                return true; // close() in try-with-resources throws on failure
-            }
-        } catch (IllegalArgumentException | UnsupportedOperationException |
-                 java.io.FileNotFoundException e) {
-            // Provider does not support append mode; fall back below.
-        }
-
-        // Fallback: read the whole document first. If it cannot be read, do not
-        // truncate it (a null stream must not be mistaken for an empty file).
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try (InputStream is = resolver.openInputStream(contentUri)) {
-            if (is == null)
-                return false;
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = is.read(buf)) > 0)
-                baos.write(buf, 0, n);
-        }
-        baos.write(data);
-        byte[] all = baos.toByteArray();
-        try (OutputStream os = resolver.openOutputStream(contentUri, "wt")) {
-            if (os == null)
-                return false;
-            os.write(all);
-        }
-        return true;
+        else
+            DroidFishApp.toast(R.string.failed_to_save_game, Toast.LENGTH_LONG);
     }
 
     /** Save a PGN game first in the file and remove games at the end of the file
@@ -572,6 +502,7 @@ public class PGNFile {
      *  @return True if the game was completely written. */
     public boolean autoSave(String pgn) {
         final int maxAutoSaveGames = 20;
+        if (isContentUri()) return false;
         if (!fileName.exists())
             return appendPGN(pgn, true);
         boolean ok;
@@ -579,17 +510,21 @@ public class PGNFile {
             ArrayList<GameInfo> toRemove = new ArrayList<>();
             int nKept = 0;
             for (GameInfo gi : getGameInfo(null, null)) {
-                if (nKept < maxAutoSaveGames - 1 && !pgn.equals(readOneGame(gi)))
-                    nKept++;
-                else
-                    toRemove.add(gi);
+                if (nKept < maxAutoSaveGames - 1) {
+                    String previous = readOneGame(gi);
+                    if (previous == null) return false;
+                    if (!pgn.equals(previous)) {
+                        nKept++;
+                        continue;
+                    }
+                }
+                toRemove.add(gi);
             }
             rewrite(0, pgn, toRemove);
             ok = true;
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             ok = false;
         }
-        reportSave(ok, true);
         return ok;
     }
 
@@ -611,7 +546,7 @@ public class PGNFile {
                 }
             }
             return true;
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             DroidFishApp.toast(R.string.failed_to_delete_game, Toast.LENGTH_SHORT);
         }
         return false;
@@ -624,7 +559,7 @@ public class PGNFile {
         try {
             rewrite(gi.startPos, pgnToSave, Collections.singletonList(gi));
             ok = true;
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             ok = false;
         }
         reportSave(ok, silent);
@@ -637,44 +572,63 @@ public class PGNFile {
      *  @param toRemove Games to leave out, in file order, none before insertPos. */
     private void rewrite(long insertPos, String toInsert,
                          List<GameInfo> toRemove) throws IOException {
-        File tmpFile = new File(fileName + ".tmp_delete");
-        boolean replaced = false;
-        try {
-            try (RandomAccessFile fileReader = new RandomAccessFile(fileName, "r");
-                 RandomAccessFile fileWriter = new RandomAccessFile(tmpFile, "rw")) {
-                fileWriter.setLength(0); // An interrupted earlier attempt may have left data
-                copyData(fileReader, fileWriter, insertPos);
-                fileWriter.write(toInsert.getBytes());
-                for (GameInfo gi : toRemove) {
-                    copyData(fileReader, fileWriter, gi.startPos - fileReader.getFilePointer());
-                    fileReader.seek(gi.endPos);
+        if (isContentUri() || toInsert == null)
+            throw new IOException("PGN unavailable");
+        MessageDigest source = sha256();
+        MessageDigest result = sha256();
+        FileReplacement.write(fileName, output -> {
+            DigestOutputStream out = new DigestOutputStream(output, result);
+            long size = fileName.length();
+            try (InputStream in = new DigestInputStream(fileName.exists()
+                    ? new FileInputStream(fileName) : new ByteArrayInputStream(new byte[0]), source)) {
+                byte[] buffer = new byte[65536];
+                int last = copyData(in, out, insertPos, buffer);
+                if (!toInsert.isEmpty()) {
+                    if (last != -1 && last != '\n' && last != '\r')
+                        out.write('\n');
+                    out.write(toInsert.getBytes(StandardCharsets.UTF_8));
                 }
-                copyData(fileReader, fileWriter, fileReader.length() - fileReader.getFilePointer());
+                long offset = insertPos;
+                for (GameInfo gi : toRemove) {
+                    copyData(in, out, gi.startPos - offset, buffer);
+                    // Hash removed bytes too, even when replacing the entire file.
+                    copyData(in, null, gi.endPos - gi.startPos, buffer);
+                    offset = gi.endPos;
+                }
+                if (!toInsert.isEmpty() && !toInsert.endsWith("\n") && offset < size)
+                    out.write('\n');
+                copyData(in, out, size - offset, buffer);
+                if (in.read() != -1 || (indexedContent != null &&
+                        !Arrays.equals(indexedContent, source.digest())))
+                    throw new IOException("PGN changed after selection");
             }
-            replaced = tmpFile.renameTo(fileName);
-            if (!replaced)
-                throw new IOException("Failed to replace " + fileName);
-        } finally {
-            if (!replaced)
-                tmpFile.delete();
-        }
+        });
+        indexedContent = result.digest();
     }
 
-    private static void copyData(RandomAccessFile fileReader,
-                                 RandomAccessFile fileWriter,
-                                 long nBytes) throws IOException {
-        byte[] buffer = new byte[8192];
-        while (nBytes > 0) {
-            int nRead = fileReader.read(buffer, 0, (int)Math.min(buffer.length, nBytes));
-            if (nRead < 0)
-                throw new EOFException("File is shorter than expected");
-            fileWriter.write(buffer, 0, nRead);
-            nBytes -= nRead;
+    private static int copyData(InputStream in, OutputStream out, long count, byte[] buffer)
+            throws IOException {
+        if (count < 0)
+            throw new IOException("Invalid PGN range");
+        int last = -1;
+        while (count > 0) {
+            if (Thread.currentThread().isInterrupted())
+                throw new java.io.InterruptedIOException();
+            int n = in.read(buffer, 0, (int)Math.min(buffer.length, count));
+            if (n <= 0) throw new EOFException();
+            if (out != null) out.write(buffer, 0, n);
+            last = buffer[n - 1] & 255;
+            count -= n;
         }
+        return last;
     }
 
     /** Delete the file. */
     public boolean delete() {
-        return fileName.delete();
+        try {
+            return !isContentUri() && fileName.delete();
+        } catch (SecurityException e) {
+            return false;
+        }
     }
 }

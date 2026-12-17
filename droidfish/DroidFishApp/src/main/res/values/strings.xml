@@ -123,7 +123,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="reading_scid_file">Reading Scid file…</string>
     <string name="new_file">&lt;New File&gt;</string>
     <string name="new_engine">&lt;New Server&gt;</string>
-    <string name="no_pgn_files">No files found in directory DroidFish/pgn on the SD card</string>
+    <string name="no_pgn_files">No games found. Choose Import files from the File menu to add a PGN.</string>
     <string name="no_fen_files">No files found in directory DroidFish/epd on the SD card</string>
     <string name="select_color_theme">Select Color Theme</string>
     <string name="colortheme_original">Original</string>
@@ -221,7 +221,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="preferences">Preferences</string>
     <string name="load_game_title">Edit File / Load Game</string>
     <string name="save_game_title">Edit File / Save Game</string>
-    <string name="save_game_hint">Select an existing game to control where to save the game. Long press an existing game to delete it.</string>
+    <string name="save_game_hint">Tap a game to insert before it, insert after it, or replace it. Touch and hold to delete.</string>
     <string name="load_scid_game_title">Load Scid Game</string>
     <string name="load_fen_title">Load Position</string>
     <string name="cpu_warning_title">CPU Warning</string>
@@ -245,6 +245,14 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="delete_named_file">Delete file %s?</string>
     <string name="regexp_search">Regular Expression Search</string>
     <string name="game_saved">Game saved</string>
+    <string name="pgn_writing">Saving game…</string>
+    <string name="pgn_save_copy">Save a copy</string>
+    <string name="pgn_save_recovery">Your game is still on the board. The file may have changed, or storage may be full or unavailable. Check free space or save under a new name.</string>
+    <string name="pgn_open_failed">Could not open the game. Check file access and select it again.</string>
+    <string name="pgn_delete_failed">Could not delete the file. Check write access and try again.</string>
+    <string name="pgn_backup_failed">Could not back up the game. Check free space and folder access.</string>
+    <string name="pgn_invalid_name">Enter a file name without a folder path or a leading dot.</string>
+    <string name="pgn_name_in_use">That name is in use. Choose a different name.</string>
     <string name="failed_to_save_game">Failed to save game</string>
     <string name="failed_to_delete_game">Failed to delete game</string>
     <string name="file_too_large">File too large</string>

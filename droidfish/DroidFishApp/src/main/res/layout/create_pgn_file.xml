@@ -9,6 +9,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:paddingRight="10dp"
+        android:labelFor="@id/create_pgn_filename"
         android:text="@string/filename" />
 
     <EditText
@@ -16,5 +17,6 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:imeOptions="actionDone"
         android:inputType="text" />
 </LinearLayout>

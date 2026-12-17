@@ -44,6 +44,7 @@ import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.QuickPlayDialog;
 import org.petero.droidfish.activities.EditBoard;
 import org.petero.droidfish.activities.EditOptions;
+import org.petero.droidfish.activities.EditPGN;
 import org.petero.droidfish.activities.EditPGNLoad;
 import org.petero.droidfish.activities.EditPGNSave;
 import org.petero.droidfish.activities.LoadFEN;
@@ -1620,12 +1621,17 @@ public class DroidFish extends AppCompatActivity
         case RESULT_LOAD_PGN:
             if (resultCode == RESULT_OK) {
                 try {
-                    String pgnToken = data.getAction();
-                    String pgn = cache.retrieveString(pgnToken);
+                    String pgnToken = data == null ? null : data.getAction();
+                    String pgn = pgnToken == null ? null : cache.retrieveString(pgnToken);
+                    if (pgn == null || pgn.isEmpty()) {
+                        DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG);
+                        break;
+                    }
                     int modeNr = ctrl.getGameMode().getModeNr();
                     if ((modeNr != GameMode.ANALYSIS) && (modeNr != GameMode.EDIT_GAME))
                         newGameMode(GameMode.EDIT_GAME);
                     ctrl.setFENOrPGN(pgn, false);
+                    rememberPgnFile(data);
                     setBoardFlip(true);
                 } catch (ChessParseError e) {
                     DroidFishApp.toast(getParseErrString(e), Toast.LENGTH_SHORT);
@@ -1633,9 +1639,12 @@ public class DroidFish extends AppCompatActivity
             }
             break;
         case RESULT_SAVE_PGN:
-            if (resultCode == RESULT_OK) {
-                long hash = data.getLongExtra("org.petero.droidfish.treeHash", -1);
-                ctrl.setLastSaveHash(hash);
+            if (resultCode == RESULT_OK && data != null && data.hasExtra("org.petero.droidfish.treeHash")) {
+                ctrl.setLastSaveHash(data.getLongExtra("org.petero.droidfish.treeHash", -1));
+                rememberPgnFile(data);
+                DroidFishApp.toast(R.string.game_saved, Toast.LENGTH_SHORT);
+            } else if (resultCode == EditPGN.SAVE_FAILED) {
+                showPgnSaveError();
             }
             break;
         case RESULT_SELECT_SCID:
@@ -2855,6 +2864,11 @@ public class DroidFish extends AppCompatActivity
         void load(String pathName);
     }
 
+    private static boolean isPgnEntry(String path) {
+        String name = new File(path).getName();
+        return !name.endsWith(".tmp_delete") && !name.endsWith(".part");
+    }
+
     private Dialog selectPgnFileDialog() {
         return selectFileDialog(pgnDir, R.string.select_pgn_file, R.string.no_pgn_files,
                                 "currentPGNFile", this::loadPGNFromFile);
@@ -2868,7 +2882,8 @@ public class DroidFish extends AppCompatActivity
     private Dialog selectFileDialog(final String defaultDir, int selectFileMsg, int noFilesMsg,
                                           String settingsName, final Loader loader) {
         setAutoMode(AutoMode.OFF);
-        final String[] fileNames = FileUtil.findFilesInDirectory(defaultDir, null);
+        final String[] fileNames = FileUtil.findFilesInDirectory(defaultDir,
+                defaultDir.equals(pgnDir) ? DroidFish::isPgnEntry : null);
         final int numFiles = fileNames.length;
         if (numFiles == 0) {
             AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -2898,7 +2913,7 @@ public class DroidFish extends AppCompatActivity
 
     private Dialog selectPgnFileSaveDialog() {
         setAutoMode(AutoMode.OFF);
-        final String[] fileNames = FileUtil.findFilesInDirectory(pgnDir, null);
+        final String[] fileNames = FileUtil.findFilesInDirectory(pgnDir, DroidFish::isPgnEntry);
         final int numFiles = fileNames.length;
         int defaultItem = 0;
         String currentPGNFile = settings.getString("currentPGNFile", "");
@@ -2919,7 +2934,7 @@ public class DroidFish extends AppCompatActivity
             String pgnFile;
             if (item >= numFiles) {
                 dialog.dismiss();
-                showDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG);
+                reShowDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG);
             } else {
                 dialog.dismiss();
                 pgnFile = fileNames[item];
@@ -2938,26 +2953,32 @@ public class DroidFish extends AppCompatActivity
         builder.setView(content);
         builder.setTitle(R.string.select_pgn_file_save);
         final EditText fileNameView = content.findViewById(R.id.create_pgn_filename);
-        fileNameView.setText("");
-        final Runnable savePGN = () -> {
-            String pgnFile = fileNameView.getText().toString();
-            if ((pgnFile.length() > 0) && !pgnFile.contains("."))
-                pgnFile += ".pgn";
-            String sep = File.separator;
-            String pathName = FileUtil.storageRoot() + sep + pgnDir + sep + pgnFile;
-            savePGNToFile(pathName);
-        };
-        builder.setPositiveButton(android.R.string.ok, (dialog, which) -> savePGN.run());
+        builder.setPositiveButton(R.string.pgn_save, null);
         builder.setNegativeButton(R.string.cancel, null);
-
-        final Dialog dialog = builder.create();
-        fileNameView.setOnKeyListener((v, keyCode, event) -> {
-            if ((event.getAction() == KeyEvent.ACTION_DOWN) && (keyCode == KeyEvent.KEYCODE_ENTER)) {
-                savePGN.run();
-                dialog.cancel();
-                return true;
+        final AlertDialog dialog = builder.create();
+        final Runnable savePGN = () -> {
+            String name = fileNameView.getText().toString().trim();
+            if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\") ||
+                    name.contains("\n")) {
+                fileNameView.setError(getString(R.string.pgn_invalid_name));
+                return;
             }
-            return false;
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".pgn"))
+                name += ".pgn";
+            File file = new File(new File(FileUtil.storageRoot(), pgnDir), name);
+            if (file.exists()) {
+                fileNameView.setError(getString(R.string.pgn_name_in_use));
+                return;
+            }
+            dialog.dismiss();
+            savePGNToFile(file.getPath());
+        };
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> savePGN.run()));
+        fileNameView.setOnEditorActionListener((v, action, event) -> {
+            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN)
+                savePGN.run();
+            return true;
         });
         return dialog;
     }
@@ -3935,14 +3956,25 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
+    private void rememberPgnFile(Intent result) {
+        String path = result.getStringExtra("org.petero.droidfish.pathname");
+        if (path != null)
+            settings.edit().putString("currentPGNFile", path).putInt("currFT", FT_PGN).apply();
+    }
+
+    private void showPgnSaveError() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.failed_to_save_game)
+                .setMessage(R.string.pgn_save_recovery)
+                .setPositiveButton(R.string.pgn_save_copy,
+                        (dialog, which) -> reShowDialog(SELECT_PGN_SAVE_NEWFILE_DIALOG))
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
     /** Save current game to a PGN file. */
     private void savePGNToFile(String pathName) {
         String pgn = ctrl.getPGN();
         String pgnToken = cache.storeString(pgn);
-        Editor editor = settings.edit();
-        editor.putString("currentPGNFile", pathName);
-        editor.putInt("currFT", FT_PGN);
-        editor.apply();
         Intent i = new Intent(DroidFish.this, EditPGNSave.class);
         i.setAction("org.petero.droidfish.saveFile");
         i.putExtra("org.petero.droidfish.pathname", pathName);
@@ -3966,14 +3998,14 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void autoSaveGameIfAllowed(String pgn) {
-        if (storageAvailable())
-            autoSaveGame(pgn);
+        if (storageAvailable() && !autoSaveGame(pgn))
+            DroidFishApp.toast(R.string.pgn_backup_failed, Toast.LENGTH_LONG);
     }
 
     /** Save a copy of the pgn data in the .autosave.pgn file. */
-    public static void autoSaveGame(String pgn) {
+    public static boolean autoSaveGame(String pgn) {
         PGNFile pgnFile = new PGNFile(getAutoSaveFile());
-        pgnFile.autoSave(pgn);
+        return pgnFile.autoSave(pgn);
     }
 
     /** Load a PGN game from a file. */
@@ -3983,12 +4015,6 @@ public class DroidFish extends AppCompatActivity
 
     /** Load a PGN game from a file. */
     private void loadPGNFromFile(String pathName, boolean updateCurrFile) {
-        if (updateCurrFile) {
-            Editor editor = settings.edit();
-            editor.putString("currentPGNFile", pathName);
-            editor.putInt("currFT", FT_PGN);
-            editor.apply();
-        }
         Intent i = new Intent(DroidFish.this, EditPGNLoad.class);
         i.setAction("org.petero.droidfish.loadFile");
         i.putExtra("org.petero.droidfish.pathname", pathName);
