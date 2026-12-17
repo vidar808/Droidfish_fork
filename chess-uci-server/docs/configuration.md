@@ -194,7 +194,7 @@ stopping where Linux PID handles are unavailable.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `inactivity_timeout` | int | `900` | Disconnect idle clients after N seconds. |
+| `inactivity_timeout` | int | `900` | Disconnect idle clients after N seconds. A running search counts as activity. Clients that vanish without closing the connection are dropped after about 4 minutes, even during a search. |
 | `heartbeat_time` | int | `300` | Send heartbeat every N seconds. |
 | `watchdog_timer_interval` | int | `300` | Watchdog check interval (seconds). |
 | `session_keepalive_timeout` | int | `0` | Keep engine process alive after disconnect (seconds). 0 = disabled. |

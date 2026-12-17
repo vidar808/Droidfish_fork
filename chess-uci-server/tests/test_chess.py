@@ -3415,6 +3415,99 @@ class TestEngineLifetime:
             await server_env.shutdown_all()
 
     @pytest.mark.asyncio
+    async def test_heartbeat_does_not_keep_an_idle_client_connected(self, fake_engine,
+                                                                    server_env):
+        cfg = _integration_config(heartbeat_time=0.2, inactivity_timeout=1)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            assert await asyncio.wait_for(c.r.read(), 5) == b""  # closed
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_inactivity_does_not_interrupt_a_silent_search(self, fake_engine,
+                                                                 server_env):
+        cfg = _integration_config(heartbeat_time=0.2, inactivity_timeout=1)
+        server, port = await _start_test_server(fake_engine, cfg)
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            await c.send("go infinite")
+            await asyncio.sleep(2.5)
+            await c.send("stop")
+            assert "bestmove e2e4" in await c.read_until(lambda l: l.startswith("bestmove"))
+            await c.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    async def test_vanished_clients_are_detected_by_tcp(self, fake_engine, server_env,
+                                                        monkeypatch):
+        sockets = []
+        real = chess.detect_vanished_client
+
+        def spy(writer):
+            real(writer)
+            sockets.append(writer.get_extra_info("socket"))
+        monkeypatch.setattr(chess, "detect_vanished_client", spy)
+        server, port = await _start_test_server(fake_engine, _integration_config())
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            assert sockets[0].getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+            if hasattr(socket, "TCP_KEEPIDLE"):
+                assert sockets[0].getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) == 120
+            await c.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("searching", [False, True])
+    async def test_tcp_timeout_ends_the_connection(self, fake_engine, server_env,
+                                                   monkeypatch, searching):
+        """TCP gives up on a vanished client with a TimeoutError. Treating it
+        like a read timeout made the read loop spin and froze the server."""
+        readers = []
+        real = chess.client_handler
+
+        async def spy(reader, writer, *args, **kwargs):
+            readers.append(reader)
+            await real(reader, writer, *args, **kwargs)
+        monkeypatch.setattr(chess, "client_handler", spy)
+        server, port = await _start_test_server(fake_engine, _integration_config())
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            if searching:
+                await c.send("go infinite")
+                await c.read_until(lambda l: l.startswith("info"))
+
+            reads = 0
+            real_readline = readers[0].readline
+
+            async def readline():
+                nonlocal reads
+                reads += 1
+                assert reads < 50, "read loop is spinning"
+                return await real_readline()
+            monkeypatch.setattr(readers[0], "readline", readline)
+            readers[0].set_exception(TimeoutError(110, "Connection timed out"))
+            for _ in range(50):
+                if chess.active_engine_clients == 0:
+                    break
+                await asyncio.sleep(0.1)
+            assert chess.active_engine_clients == 0
+            assert reads <= 1
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
     async def test_heartbeat_reports_each_isready(self):
         engine_proc = MagicMock()
         engine_proc.stdin.drain = AsyncMock()

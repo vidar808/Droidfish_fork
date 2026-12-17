@@ -1004,6 +1004,37 @@ def generate_subnets_to_avoid(ip_addresses_to_avoid, subnets_to_avoid):
 # ---------------------------------------------------------------------------
 
 
+# A client that vanishes (phone out of range, power loss) sends nothing to say
+# so. TCP keepalive finds out after about 4 minutes, and the user timeout does
+# the same while there is unacknowledged output, e.g. during an analysis.
+TCP_KEEPALIVE_IDLE = 120
+TCP_KEEPALIVE_INTERVAL = 30
+TCP_KEEPALIVE_COUNT = 4
+
+
+def detect_vanished_client(writer):
+    """Make the connection fail when the client is gone without closing it."""
+    sock = writer.get_extra_info("socket")
+    if sock is None:
+        return
+    idle, interval, count = (TCP_KEEPALIVE_IDLE, TCP_KEEPALIVE_INTERVAL,
+                             TCP_KEEPALIVE_COUNT)
+    tcp_options = {  # Not every platform has all of these
+        "TCP_KEEPIDLE": idle,
+        "TCP_KEEPALIVE": idle,  # macOS name for the idle time
+        "TCP_KEEPINTVL": interval,
+        "TCP_KEEPCNT": count,
+        "TCP_USER_TIMEOUT": (idle + interval * count) * 1000,
+    }
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for name, value in tcp_options.items():
+            if hasattr(socket, name):
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+    except (OSError, AttributeError) as e:
+        logging.debug(f"Could not enable TCP keepalive: {e}")
+
+
 async def heartbeat(writer, engine_process, interval, on_send=None):
     """Send periodic isready keepalive to engine (valid UCI command).
 
@@ -1881,6 +1912,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
         writer.close()
         return
     active_engine_clients += 1
+    detect_vanished_client(writer)
 
     inactivity_timeout = config.get("inactivity_timeout", 900)
     heartbeat_interval = config.get("heartbeat_time", 300)
@@ -2055,6 +2087,11 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         await process_command(allowed)
 
                 except asyncio.TimeoutError:
+                    # TCP reports a vanished client as a TimeoutError too. Every
+                    # later read then fails at once, so do not keep waiting.
+                    if reader.exception() is not None:
+                        logging.warning(f"Lost connection to {client_ip}")
+                        break
                     continue  # Timeout is normal, keep waiting
                 except ConnectionResetError:
                     logging.warning(f"Connection reset from {client_ip}")
@@ -2089,11 +2126,12 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         logging.warning(f"Engine {engine_name} exited; "
                                         f"closing connection to {client_ip}")
                         break
-                    last_activity_time = time.time()
                     decoded = data.decode(errors="replace").strip()
                     if decoded == "readyok" and heartbeat_pending > 0:
-                        heartbeat_pending -= 1  # reply to our heartbeat
+                        # Reply to our own heartbeat, not a sign of a client
+                        heartbeat_pending -= 1
                         continue
+                    last_activity_time = time.time()
                     if decoded.startswith("bestmove"):
                         searching = False
                     # Deliver throttled info lines before bestmove etc.
@@ -2109,7 +2147,9 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                     if config["detailed_log_verbosity"]:
                         logging.debug(f"Engine -> Client: {decoded}")
                 except asyncio.TimeoutError:
-                    continue  # Timeout is normal for engine responses
+                    # Engine timeouts are handled above, so writing failed
+                    logging.warning(f"Lost connection to {client_ip}")
+                    break
                 except ConnectionResetError:
                     logging.warning(f"Connection reset while sending to {client_ip}")
                     break
