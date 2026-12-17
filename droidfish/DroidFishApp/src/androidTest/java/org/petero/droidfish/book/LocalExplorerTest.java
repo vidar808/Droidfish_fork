@@ -17,6 +17,7 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
 import org.petero.droidfish.activities.util.ChessBoardExplorer;
 import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
+import org.petero.droidfish.gamelogic.GameClock;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.Position;
@@ -298,7 +299,7 @@ public class LocalExplorerTest {
         try {
             assertTrue(book.needsBookLookup(input));
             DroidComputerPlayer.SearchRequest request = DroidComputerPlayer.SearchRequest.searchRequest(
-                    701, System.currentTimeMillis(), new Position(position), new java.util.ArrayList<>(),
+                    701, GameClock.now(), new Position(position), new java.util.ArrayList<>(),
                     new Position(position), false, 60000, 60000, 0, 0, 0, false, null, "stockfish", Integer.MAX_VALUE);
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> player.queueSearchRequest(request));
             assertFalse("Played the internal fallback before the selected database was ready", moveReady.await(150, TimeUnit.MILLISECONDS));

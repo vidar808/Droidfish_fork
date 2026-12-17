@@ -30,6 +30,7 @@ import org.petero.droidfish.EngineOptions;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.IOpeningBook.BookPosInput;
+import org.petero.droidfish.gamelogic.GameClock;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Position;
@@ -97,7 +98,7 @@ public class DroidComputerPlayer {
     /** Information about current/next engine search task. */
     public static final class SearchRequest {
         int searchId;           // Unique identifier for this search request
-        long startTime;         // System time (milliseconds) when search request was created
+        long startTime;         // GameClock timestamp for this search
 
         Position prevPos;       // Position at last null move
         ArrayList<Move> mList;  // Moves after prevPos, including ponderMove
@@ -143,7 +144,7 @@ public class DroidComputerPlayer {
         /**
          * Create a search request object.
          * @param id Search ID.
-         * @param now Current system time.
+         * @param now Monotonic time from GameClock.now().
          * @param mList List of moves to go from the earlier position to the current position.
          *              This list makes it possible for the computer to correctly handle draw
          *              by repetition/50 moves.
@@ -200,7 +201,7 @@ public class DroidComputerPlayer {
                                                    int numPV) {
             SearchRequest sr = new SearchRequest();
             sr.searchId = id;
-            sr.startTime = System.currentTimeMillis();
+            sr.startTime = GameClock.now();
             sr.prevPos = prevPos;
             sr.mList = mList;
             sr.currPos = currPos;
@@ -216,6 +217,15 @@ public class DroidComputerPlayer {
             sr.posHashList = null;
             sr.posHashListSize = 0;
             return sr;
+        }
+
+        // UCI needs a positive budget. Only the side to move spends time
+        // waiting for the engine, and pondering is on the opponent's turn.
+        int timeForSearch(boolean white, long now) {
+            long remaining = white ? wTime : bTime;
+            if (ponderMove == null && currPos.whiteMove == white)
+                remaining -= Math.max(0L, now - startTime);
+            return (int)Math.max(1L, remaining);
         }
 
         /** Update data for ponder hit. */
@@ -398,7 +408,7 @@ public class DroidComputerPlayer {
 
         searchRequest.ponderHit();
         if (engineState.state != MainState.PONDER)
-            searchRequest.startTime = System.currentTimeMillis();
+            searchRequest.startTime = GameClock.now();
 
         if (engineState.state == MainState.PONDER) {
             uciEngine.writeLineToEngine("ponderhit");
@@ -643,17 +653,6 @@ public class DroidComputerPlayer {
 
         engineState.searchId = searchRequest.searchId;
 
-        // Reduce remaining time if there was an engine delay
-        if (isSearch) {
-            long now = System.currentTimeMillis();
-            int delay = (int)(now - searchRequest.startTime);
-            boolean wtm = searchRequest.currPos.whiteMove ^ (searchRequest.ponderMove != null);
-            if (wtm)
-                searchRequest.wTime = Math.max(1, searchRequest.wTime - delay);
-            else
-                searchRequest.bTime = Math.max(1, searchRequest.bTime - delay);
-        }
-
         // Set strength and MultiPV parameters
         clearInfo();
         uciEngine.setEloStrength(searchRequest.elo);
@@ -677,10 +676,10 @@ public class DroidComputerPlayer {
             uciEngine.setOption("Ponder", sr.ponderEnabled);
             uciEngine.setOption("UCI_AnalyseMode", false);
             uciEngine.writeLineToEngine(posStr.toString());
-            if (sr.wTime < 1) sr.wTime = 1;
-            if (sr.bTime < 1) sr.bTime = 1;
+            long now = GameClock.now();
             StringBuilder goStr = new StringBuilder(96);
-            goStr.append(String.format(Locale.US, "go wtime %d btime %d", sr.wTime, sr.bTime));
+            goStr.append(String.format(Locale.US, "go wtime %d btime %d",
+                    sr.timeForSearch(true, now), sr.timeForSearch(false, now)));
             if (sr.wInc > 0)
                 goStr.append(String.format(Locale.US, " winc %d", sr.wInc));
             if (sr.bInc > 0)
