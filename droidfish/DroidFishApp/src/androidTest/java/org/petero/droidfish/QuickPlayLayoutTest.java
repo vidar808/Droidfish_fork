@@ -55,6 +55,7 @@ public class QuickPlayLayoutTest {
         Rect rect = new Rect();
         assertTrue(view.getGlobalVisibleRect(rect));
         assertEquals(view.getHeight(), rect.height());
+        assertEquals(view.getWidth(), rect.width());
     }
 
     private void resize(View view, int width, int height) {

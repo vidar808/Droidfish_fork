@@ -12,13 +12,14 @@
         android:orientation="vertical"
         android:paddingLeft="16dp"
         android:paddingRight="16dp"
-        android:paddingTop="8dp">
+        android:paddingTop="3dp">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/quick_play_title"
-            android:textSize="18sp"
+            android:includeFontPadding="false"
+            android:textSize="16sp"
             android:textStyle="bold"
             android:gravity="center" />
 
@@ -63,6 +64,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:labelFor="@id/quick_play_elo"
+                android:includeFontPadding="false"
                 android:textSize="14sp" />
 
             <SeekBar
