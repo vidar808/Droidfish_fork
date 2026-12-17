@@ -66,7 +66,7 @@ The `AUTH_REQUIRED` header lists available methods. Clients choose one.
 
 ### No Authentication
 
-If `auth_method` is `"none"` or no token/PSK is configured, the server skips authentication and proceeds directly to UCI or engine selection.
+The server uses the configured method for both the greeting and credential checks. In `"both"` mode the client can use either credential. With `"none"`, or the default token configuration with both credentials empty, the server proceeds directly to UCI or engine selection. Legacy configurations that omit `auth_method` retain the methods implied by their credentials.
 
 ## Engine Selection (Single-Port Mode)
 

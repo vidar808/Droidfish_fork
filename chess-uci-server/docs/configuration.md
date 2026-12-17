@@ -87,7 +87,7 @@ Each engine is a key-value pair in `engines`. Only needed if you want explicit c
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `auth_method` | string | `"token"` | Authentication method: `"token"`, `"psk"`, or `"none"`. |
+| `auth_method` | string | `"token"` | Select `"token"`, `"psk"`, `"both"` (either credential), or `"none"`. `"psk"` requires a PSK; `"both"` requires both credentials. |
 | `auth_token` | string | `""` | Token for token-based authentication. Empty = no auth. |
 | `psk_key` | string | `""` | Pre-shared key for PSK authentication. |
 | `enable_trusted_sources` | bool | `true` | Restrict connections to trusted IPs/subnets. |

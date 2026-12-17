@@ -112,6 +112,25 @@ def ensure_server_secret(config, config_path="config.json"):
     return secret
 
 
+def auth_method_for(config):
+    if "auth_method" in config:
+        return config["auth_method"]
+    # Preserve legacy configs that selected authentication by supplying keys.
+    if config.get("psk_key"):
+        return "both" if config.get("auth_token") else "psk"
+    return "token"
+
+
+def auth_credentials(config):
+    method = auth_method_for(config)
+    credentials = {}
+    if method in ("token", "both") and config.get("auth_token"):
+        credentials["token"] = config["auth_token"]
+    if method in ("psk", "both") and config.get("psk_key"):
+        credentials["psk"] = config["psk_key"]
+    return credentials
+
+
 def validate_config(config):
     """Validate config.json has required keys with correct types.
 
@@ -127,6 +146,8 @@ def validate_config(config):
                 f"Config key '{key}' must be {expected_type.__name__}, "
                 f"got {type(config[key]).__name__}"
             )
+
+    config.setdefault("auth_method", auth_method_for(config))
 
     # Apply defaults for optional keys
     for key, default in OPTIONAL_CONFIG_DEFAULTS.items():
@@ -183,6 +204,19 @@ def validate_config(config):
     inact_timeout = config.get("inactivity_timeout", 1)
     if isinstance(inact_timeout, (int, float)) and inact_timeout < 0:
         errors.append("inactivity_timeout must be >= 0")
+
+    method = config["auth_method"]
+    token, psk = config["auth_token"], config["psk_key"]
+    if method not in ("token", "psk", "both", "none"):
+        errors.append("auth_method must be token, psk, both, or none")
+    if not isinstance(token, str) or not isinstance(psk, str):
+        errors.append("auth_token and psk_key must be strings")
+    if method == "token" and psk and not token:
+        errors.append("auth_method token requires auth_token when psk_key is configured")
+    if method == "psk" and not psk:
+        errors.append("auth_method psk requires psk_key")
+    if method == "both" and (not token or not psk):
+        errors.append("auth_method both requires auth_token and psk_key")
 
     # Validate TLS config
     if config.get("enable_tls", False):
@@ -1678,10 +1712,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                 return
 
     # Authentication (after trust check, before engine spawn)
-    auth_method = config.get("auth_method", "token")
-    has_auth = (auth_method != "none" and
-                (config.get("auth_token", "") or config.get("psk_key", "")))
-    if has_auth:
+    if auth_credentials(config):
         if not await authenticate_client_multi(reader, writer, config):
             logging.warning(f"Auth failed for {client_ip}")
             writer.close()
@@ -2061,10 +2092,7 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
                 return
 
     # Authentication
-    auth_method = config.get("auth_method", "token")
-    has_auth = (auth_method != "none" and
-                (config.get("auth_token", "") or config.get("psk_key", "")))
-    if has_auth:
+    if auth_credentials(config):
         if not await authenticate_client_multi(reader, writer, config):
             logging.warning(f"Multiplex: Auth failed for {client_ip}")
             writer.close()
@@ -2401,8 +2429,8 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
         sec_parts.append("plaintext (TLS FAILED)")
     else:
         sec_parts.append("plaintext")
-    auth_method = config.get("auth_method", "token")
-    if auth_method != "none" and (config.get("auth_token", "") or config.get("psk_key", "")):
+    auth_method = auth_method_for(config)
+    if auth_credentials(config):
         sec_parts.append(f"{auth_method} auth")
     else:
         sec_parts.append("no auth")
@@ -2489,8 +2517,8 @@ async def main():
         )
 
     # Log auth status
-    auth_method = config.get("auth_method", "token")
-    if auth_method != "none" and (config.get("auth_token", "") or config.get("psk_key", "")):
+    auth_method = auth_method_for(config)
+    if auth_credentials(config):
         logging.info(f"Authentication enabled (method: {auth_method})")
 
     single_port = config.get("enable_single_port", False)
@@ -2760,10 +2788,8 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         if isinstance(details, dict) and "port" in details
     ]
 
-    auth_method = config.get("auth_method", "token")
-    # Infer "none" when no credentials are configured
-    if auth_method == "token" and not config.get("auth_token", "") and not config.get("enable_tls", False):
-        auth_method = "none"
+    credentials = auth_credentials(config)
+    auth_method = auth_method_for(config) if credentials else "none"
     # Advertise TLS only if it actually works (it applies to the direct
     # ports and, via TLS_READY + start_tls, to relay connections).
     tls_active = tls_is_usable(config)
@@ -2778,7 +2804,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         "host": host_ip,
         "engines": engines_list,
         "tls": tls_active,
-        "token": config.get("auth_token", ""),
+        "token": credentials.get("token", ""),
         "auth_method": auth_method,
     }
 
@@ -2791,22 +2817,21 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         for eng in engines_list:
             eng["port"] = payload["port"]
 
-    # Include PSK in payload when method is psk
-    if auth_method == "psk" and config.get("psk_key", ""):
-        payload["psk"] = config["psk_key"]
+    if "psk" in credentials:
+        payload["psk"] = credentials["psk"]
 
     if tls_active:
         fp = get_cert_fingerprint(config["tls_cert_path"])
         if fp:
             payload["fingerprint"] = fp
 
-    # Add UPnP external IP if available
+    # QR pairs one public host with an optional external port per engine.
     if upnp_results:
-        # All engines share the same external IP
-        for _, (ext_ip, _) in upnp_results.items():
-            if ext_ip:
-                payload["external_host"] = ext_ip
-                break
+        for eng in engines_list:
+            key = "_server" if single_port else eng["name"]
+            ext_ip, ext_port = upnp_results.get(key, ("", 0))
+            if ext_ip and ext_ip == payload.setdefault("external_host", ext_ip):
+                eng["external_port"] = ext_port
 
     # Fallback: use WAN IP if no UPnP external IP
     if "external_host" not in payload:
@@ -2851,7 +2876,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         print(f"  Tailscale: {payload['tailscale_host']}")
     for eng in engines_list:
         tls_tag = " (TLS)" if payload["tls"] else ""
-        auth_tag = " (AUTH)" if payload["token"] else ""
+        auth_tag = " (AUTH)" if credentials else ""
         if not single_port:
             print(f"  Engine: {eng['name']} on port {eng['port']}{tls_tag}{auth_tag}")
         else:
@@ -2975,10 +3000,8 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
     if tls_active:
         fingerprint = get_cert_fingerprint(config["tls_cert_path"])
 
-    auth_method = config.get("auth_method", "token")
-    # Infer "none" when no credentials are configured
-    if auth_method == "token" and not config.get("auth_token", "") and not config.get("enable_tls", False):
-        auth_method = "none"
+    credentials = auth_credentials(config)
+    auth_method = auth_method_for(config) if credentials else "none"
 
     connection = {
         "version": 1,
@@ -2989,8 +3012,8 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
         "security": {
             "tls": tls_active,
             "auth_method": auth_method,
-            "token": config.get("auth_token", ""),
-            "psk": config.get("psk_key", ""),
+            "token": credentials.get("token", ""),
+            "psk": credentials.get("psk", ""),
             "fingerprint": fingerprint,
         },
     }
@@ -3083,9 +3106,9 @@ def start_mdns_advertisement(config):
     services = []
 
     tls_enabled = tls_is_usable(config)
-    auth_enabled = bool(config.get("auth_token", ""))
+    auth_enabled = bool(auth_credentials(config))
 
-    for engine_name, details in config["engines"].items():
+    for engine_name, details in ALL_ENGINES.items():
         port = details["port"]
         # DNS-SD service name: <instance>._chess-uci._tcp.local.
         svc_type = "_chess-uci._tcp.local."
@@ -3146,7 +3169,7 @@ def start_mdns_advertisement_single(config, port):
     properties = {
         "engines": engine_names,
         "tls": str(tls_is_usable(config)).lower(),
-        "auth": str(bool(config.get("auth_token", ""))).lower(),
+        "auth": str(bool(auth_credentials(config))).lower(),
         "single_port": "true",
     }
 
@@ -3642,27 +3665,16 @@ async def authenticate_client_multi(reader, writer, config):
 
     Returns True if auth succeeds (or no auth configured).
     """
-    auth_method = config.get("auth_method", "token")
-    token = config.get("auth_token", "")
-    psk = config.get("psk_key", "")
-
-    # No auth configured
-    if auth_method == "none" or (not token and not psk):
+    credentials = auth_credentials(config)
+    if not credentials:
         return True
 
     try:
-        # Build methods list for the header
-        methods = []
-        if token:
-            methods.append("token")
-        if psk:
-            methods.append("psk")
-
-        if len(methods) == 1 and methods[0] == "token":
+        if list(credentials) == ["token"]:
             # Backward-compatible: bare AUTH_REQUIRED
             writer.write(b"AUTH_REQUIRED\n")
         else:
-            writer.write(f"AUTH_REQUIRED {','.join(methods)}\n".encode())
+            writer.write(f"AUTH_REQUIRED {','.join(credentials)}\n".encode())
         await writer.drain()
 
         data = await asyncio.wait_for(reader.readline(), timeout=10)
@@ -3675,13 +3687,13 @@ async def authenticate_client_multi(reader, writer, config):
         logging.info(f"Auth: received {describe_auth_message(client_msg)}")
 
         # Token auth
-        if client_msg.startswith("AUTH ") and secret_matches(client_msg[5:], token):
+        if client_msg.startswith("AUTH ") and secret_matches(client_msg[5:], credentials.get("token", "")):
             writer.write(b"AUTH_OK\n")
             await writer.drain()
             return True
 
         # PSK auth
-        if client_msg.startswith("PSK_AUTH ") and secret_matches(client_msg[9:], psk):
+        if client_msg.startswith("PSK_AUTH ") and secret_matches(client_msg[9:], credentials.get("psk", "")):
             writer.write(b"AUTH_OK\n")
             await writer.drain()
             return True
