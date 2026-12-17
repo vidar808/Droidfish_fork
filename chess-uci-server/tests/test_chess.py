@@ -3508,6 +3508,36 @@ class TestEngineLifetime:
             await server_env.shutdown_all()
 
     @pytest.mark.asyncio
+    async def test_heartbeat_leaves_a_searching_engine_alone(self, tmp_path, server_env):
+        """Rodent IV drops "isready" while searching. The server then waited for
+        that reply and swallowed the client's next readyok instead."""
+        engine = tmp_path / "rodent_like"
+        engine.write_text(f"#!{sys.executable}\n" + FAKE_ENGINE.replace(
+            'elif c == "isready":', 'elif c == "isready" and searching: pass\n'
+            '    elif c == "isready":').replace(
+            'for line in sys.stdin:', 'searching = False\nfor line in sys.stdin:').replace(
+            'c = line.strip()', 'c = line.strip()\n'
+            '    if c.startswith("go"): searching = True\n'
+            '    if c == "stop": searching = False'))
+        engine.chmod(0o755)
+        server, port = await _start_test_server(
+            str(engine), _integration_config(heartbeat_time=0.2))
+        try:
+            c = await _Client.connect(port)
+            await c.handshake()
+            await c.send("go infinite")
+            await asyncio.sleep(1)  # several heartbeats
+            await c.send("stop")
+            await c.read_until(lambda l: l.startswith("bestmove"))
+            await c.send("isready")
+            lines = await asyncio.wait_for(c.read_until(lambda l: l == "readyok"), 3)
+            assert lines[-1] == "readyok"
+            await c.close()
+        finally:
+            server.close()
+            await server_env.shutdown_all()
+
+    @pytest.mark.asyncio
     async def test_heartbeat_reports_each_isready(self):
         engine_proc = MagicMock()
         engine_proc.stdin.drain = AsyncMock()

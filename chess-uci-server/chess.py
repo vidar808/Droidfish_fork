@@ -1035,7 +1035,8 @@ def detect_vanished_client(writer):
         logging.debug(f"Could not enable TCP keepalive: {e}")
 
 
-async def heartbeat(writer, engine_process, interval, on_send=None):
+async def heartbeat(writer, engine_process, interval, on_send=None,
+                    is_searching=lambda: False):
     """Send periodic isready keepalive to engine (valid UCI command).
 
     Unlike the previous \\nping\\n approach, isready is a standard UCI
@@ -1043,10 +1044,14 @@ async def heartbeat(writer, engine_process, interval, on_send=None):
     The client never asked for that readyok, so on_send() is called for
     every heartbeat isready; the caller counts them and swallows the
     same number of readyok replies instead of forwarding them.
+    Some engines (Rodent IV) drop isready while searching, which would make
+    that count wrong, so a searching engine is left alone.
     """
     while True:
         try:
             await asyncio.sleep(interval)
+            if is_searching():
+                continue
             # Send isready to engine - a valid UCI keepalive
             if on_send is not None:
                 on_send()
@@ -2052,7 +2057,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
 
         if heartbeat_interval > 0:
             heartbeat_task = asyncio.create_task(
-                heartbeat(writer, engine_process, heartbeat_interval, on_heartbeat)
+                heartbeat(writer, engine_process, heartbeat_interval, on_heartbeat,
+                          lambda: searching)
             )
 
         async def process_client_commands():
