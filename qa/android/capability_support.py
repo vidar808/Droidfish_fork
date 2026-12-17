@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "org.petero.droidfish.custom"
+PACKAGE = "app.pawncraft"
 RUNNER = PACKAGE + ".test/org.petero.droidfish.DroidFishTestRunner"
 
 

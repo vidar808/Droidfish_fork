@@ -41,7 +41,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "org.petero.droidfish.custom"
+PACKAGE = "app.pawncraft"
 DEFAULT_APK = ROOT / "droidfish/DroidFishApp/build/outputs/apk/debug/DroidFishApp-debug.apk"
 NET = "assets/nn-1a298aa575a0.nnue"
 ENGINES = ("stockfish", "stockfish_nosimd", "rodent4", "patricia")

@@ -15,7 +15,7 @@
     <string name="board_promotion">promotion to %1$s</string>
     <string name="board_check">check</string>
     <string name="board_checkmate">checkmate</string>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -33,9 +33,9 @@
     <string name="cpu_warning">\
 <b>CPU Usage</b>\
 \
-If you leave DroidFish running in the background and <i>GameMode</i> is set to <i>Analysis</i> or <i>Computer vs Computer</i>, or if <i>Thinking Time</i> is set to a large value, or if <i>Pondering</i> is enabled, DroidFish can use a lot of CPU power.\
+If you leave Pawncraft running in the background and <i>GameMode</i> is set to <i>Analysis</i> or <i>Computer vs Computer</i>, or if <i>Thinking Time</i> is set to a large value, or if <i>Pondering</i> is enabled, Pawncraft can use a lot of CPU power.\
 \
-If you are running on battery power, it is recommended that you change settings to conserve battery power, or that you exit <i>DroidFish</i> using the back button when you are not actively using the program.
+If you are running on battery power, it is recommended that you change settings to conserve battery power, or that you exit <i>Pawncraft</i> using the back button when you are not actively using the program.
     </string>
     <string name="offer_draw">Offer Draw</string>
     <string name="queen">Queen</string>
@@ -235,7 +235,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="truncate_variations">Truncate variations</string>
     <string name="heavy_cpu_usage">Heavy CPU usage</string>
     <string name="background_processing">Background processing</string>
-    <string name="lot_cpu_power">DroidFish is using a lot of CPU power</string>
+    <string name="lot_cpu_power">Pawncraft is using a lot of CPU power</string>
     <string name="delete">Delete</string>
     <string name="delete_game">Delete game?</string>
     <string name="delete_file">Delete File</string>
@@ -280,7 +280,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="network_engine_config_error">Network engine configuration error</string>
     <string name="invalid_network_port">Invalid network port</string>
     <string name="net_engine_setup_guide">Setup Guide</string>
-    <string name="net_setup_guide_text">Network engines let DroidFish connect to a chess engine running on another computer (PC, Mac, or server) over your local network or the internet.\n\n\u25B6 What you need:\n\u2022 A computer running Chess-UCI-Server (Python)\n\u2022 A UCI chess engine installed on that computer (e.g. Stockfish)\n\u2022 Both devices on the same network, or a public IP / port forwarding\n\n\u25B6 Quick start:\n1. Download Chess-UCI-Server from:\n   github.com/vidar808/Chess-UCI-Server_Droidfish\n2. Configure config.json with your engine path and a port (e.g. 8001)\n3. Run: python chess.py\n4. In DroidFish, tap \u201CNew Server\u201D\n5. Enter the server\u2019s IP address and port\n6. Tap \u201CTest Connection\u201D to verify\n\n\u25B6 Firewall:\nYou must open the configured port in your computer\u2019s firewall. The server listens on one TCP port per engine.\n\u2022 Windows: netsh advfirewall firewall add rule name=\"Chess UCI\" dir=in action=allow protocol=TCP localport=8001\n\u2022 Linux: sudo ufw allow 8001/tcp\n\u2022 macOS: Add exception in System Settings \u2192 Network \u2192 Firewall\n\n\u25B6 Optional features:\n\u2022 TLS encryption \u2014 encrypts all traffic between app and server\n\u2022 Token authentication \u2014 prevents unauthorized connections\n\u2022 QR code pairing \u2014 scan a QR code to auto-fill connection settings\n\u2022 mDNS discovery \u2014 tap Discover to find servers on your local network\n\n\u25B6 Troubleshooting:\n\u2022 \"Connection refused\" \u2014 check the server is running and the port is correct\n\u2022 \"Unknown host\" \u2014 verify the IP address or hostname\n\u2022 \"Connection timed out\" \u2014 check firewall rules and that both devices are on the same network\n\u2022 \"Auth failed\" \u2014 verify the auth token matches the server configuration</string>
+    <string name="net_setup_guide_text">Network engines let Pawncraft connect to a chess engine running on another computer (PC, Mac, or server) over your local network or the internet.\n\n\u25B6 What you need:\n\u2022 A computer running Chess-UCI-Server (Python)\n\u2022 A UCI chess engine installed on that computer (e.g. Stockfish)\n\u2022 Both devices on the same network, or a public IP / port forwarding\n\n\u25B6 Quick start:\n1. Download Chess-UCI-Server from:\n   github.com/vidar808/Chess-UCI-Server_Droidfish\n2. Configure config.json with your engine path and a port (e.g. 8001)\n3. Run: python chess.py\n4. In Pawncraft, tap \u201CNew Server\u201D\n5. Enter the server\u2019s IP address and port\n6. Tap \u201CTest Connection\u201D to verify\n\n\u25B6 Firewall:\nYou must open the configured port in your computer\u2019s firewall. The server listens on one TCP port per engine.\n\u2022 Windows: netsh advfirewall firewall add rule name=\"Chess UCI\" dir=in action=allow protocol=TCP localport=8001\n\u2022 Linux: sudo ufw allow 8001/tcp\n\u2022 macOS: Add exception in System Settings \u2192 Network \u2192 Firewall\n\n\u25B6 Optional features:\n\u2022 TLS encryption \u2014 encrypts all traffic between app and server\n\u2022 Token authentication \u2014 prevents unauthorized connections\n\u2022 QR code pairing \u2014 scan a QR code to auto-fill connection settings\n\u2022 mDNS discovery \u2014 tap Discover to find servers on your local network\n\n\u25B6 Troubleshooting:\n\u2022 \"Connection refused\" \u2014 check the server is running and the port is correct\n\u2022 \"Unknown host\" \u2014 verify the IP address or hostname\n\u2022 \"Connection timed out\" \u2014 check firewall rules and that both devices are on the same network\n\u2022 \"Auth failed\" \u2014 verify the auth token matches the server configuration</string>
     <string name="net_config_port_hint">You may need to open this port in your firewall</string>
     <string name="net_config_host_hint">e.g. 192.168.1.100 or my-server.local</string>
     <string name="auth_failed">Authentication failed</string>
@@ -566,7 +566,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_rtbPathNet_summary">Directory for network engines where Syzygy tablebases are installed.</string>
     <string name="prefs_guideShowOnStart_title">Welcome Tip</string>
     <string name="prefs_guideShowOnStart_summary">Show a welcome tip the next time the program is started.</string>
-    <string name="welcome_title">Welcome to DroidFish</string>
+    <string name="welcome_title">Welcome to Pawncraft</string>
     <string name="welcome_message">For help getting started, open the left menu (swipe from the left edge or tap the left side of the title bar) and select \"About\" for tips and a link to the full manual.</string>
     <string name="welcome_dismiss">Got it</string>
     <string name="buttonDesc_custom1">@string/prefs_custom_button_1</string>
@@ -960,7 +960,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="explorer_curated_move">Line</string>
     <string name="explorer_import">Import</string>
     <string name="explorer_importing">Importing opening book…</string>
-    <string name="explorer_import_help">Import a PGN (games or a repertoire with variations), a prepared DroidFish explorer .db, or a Polyglot .bin / Arena .abk book from your device.</string>
+    <string name="explorer_import_help">Import a PGN (games or a repertoire with variations), a prepared Pawncraft explorer .db, or a Polyglot .bin / Arena .abk book from your device.</string>
     <string name="explorer_import_ctg">CTG books need their .ctg, .ctb and .cto files together; copy all three into the DroidFish/book folder.</string>
     <string name="explorer_book_file_installed">Installed %1$s and selected it for play</string>
     <string name="import_book_file">Import book file…</string>

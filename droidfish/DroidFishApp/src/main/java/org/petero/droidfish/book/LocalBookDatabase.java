@@ -138,7 +138,7 @@ public final class LocalBookDatabase implements AutoCloseable {
         if (db.getVersion() != SCHEMA_VERSION) throw new IOException("Unsupported book version");
         try (Cursor c = db.rawQuery("PRAGMA application_id", null)) {
             if (!c.moveToFirst() || c.getInt(0) != APPLICATION_ID)
-                throw new IOException("This file is not a DroidFish opening book");
+                throw new IOException("This file is not a Pawncraft opening book");
         }
         // Query every required column; fail before publication on incompatible packs.
         db.rawQuery("SELECT id,fen,opening,games,white,draws,black FROM positions LIMIT 0", null).close();

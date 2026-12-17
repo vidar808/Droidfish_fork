@@ -6,12 +6,15 @@
 
 <h2>About</h2>
 <p>
-  <i>DroidFish</i> is a feature-rich graphical chess user interface, combined with
-  the very strong <i>Stockfish</i> chess engine.
+  <i>Pawncraft</i> is a chess analysis and training app with the built-in
+  <i>Stockfish</i>, <i>Rodent IV</i> and <i>Patricia</i> engines, an offline
+  opening book and explorer, repertoire training, and play against engines
+  running on your own computer. It is based on <i>DroidFish</i> by Peter Österlund.
 </p>
 
 <p>
-  A full manual is available <a href="https://github.com/peterosterlund2/droidfish/blob/master/README.md">here (html)</a> and <a href="https://github.com/peterosterlund2/droidfish/raw/master/doc/droidfish_manual.pdf">here (pdf)</a>.
+  Pawncraft's home page, source code and issue tracker are on <a href="https://github.com/vidar808/Droidfish_fork">GitHub</a>.
+  Most of the <i>DroidFish</i> manual also applies: <a href="https://github.com/peterosterlund2/droidfish/blob/master/README.md">here (html)</a> and <a href="https://github.com/peterosterlund2/droidfish/raw/master/doc/droidfish_manual.pdf">here (pdf)</a>.
 </p>
 
 <h3>Features</h3>
@@ -43,8 +46,9 @@
 
 <h3>Opening books</h3>
 <p>
-  DroidFish contains a small internal opening book. If you want to use
-  a larger book, you can configure DroidFish to use external <i>Polyglot</i>,
+  Pawncraft contains an offline opening book and explorer: curated opening lines
+  (tagged by gambit) and strong Lichess broadcast games (CC BY-SA 4.0). You can
+  also import your own PGN repertoire, or use external <i>Polyglot</i>,
   <i>CTG</i> or <i>ABK</i> book files:
 </p>
 <ol>
@@ -72,7 +76,7 @@
 
 <h3>PGN files</h3>
 <p>
-  DroidFish can load games from PGN files.
+  Pawncraft can load games from PGN files.
 </p>
 <ol>
   <li>
@@ -110,13 +114,13 @@
 
 <h3>Scid files</h3>
 <p>
-  If you have <a href="http://play.google.com/store/apps/details?id=org.scid.android">Scid on the go</a> installed, you can read Scid database files directly from DroidFish.
+  If you have <a href="http://play.google.com/store/apps/details?id=org.scid.android">Scid on the go</a> installed, you can read Scid database files directly from Pawncraft.
   Long press the chess board and select <i>Load game from Scid file</i>.
 </p>
 
 <h3>FEN/EPD files</h3>
 <p>
-  DroidFish can load positions from FEN/EPD files.
+  Pawncraft can load positions from FEN/EPD files.
 </p>
 <ol>
   <li>
@@ -131,7 +135,7 @@
 </ol>
 
 <p>
-  You can also load positions from external programs, such as <a href="http://play.google.com/store/apps/details?id=com.kgroth.chessocr">ChessOcr</a> (non-free), which will let you use the camera to take a picture of a chess diagram and automatically set up the position in DroidFish.
+  You can also load positions from external programs, such as <a href="http://play.google.com/store/apps/details?id=com.kgroth.chessocr">ChessOcr</a> (non-free), which will let you use the camera to take a picture of a chess diagram and automatically set up the position in Pawncraft.
 </p>
 <ol>
   <li>
@@ -144,7 +148,7 @@
 
 <h3>UCI engines</h3>
 <p>
-  DroidFish can use third party UCI engines.
+  Pawncraft can use third party UCI engines.
 </p>
 <ol>
   <li>
@@ -158,17 +162,17 @@
 
 <h3>UCI engines on a remote server</h3>
 <p>
-  DroidFish can use UCI engines that run on a remote server.
+  Pawncraft can use UCI engines that run on a remote server.
 </p>
 <ol>
   <li>
     Install chess network server software on the remote computer.
     <ol>
       <li>
-        For windows, install server software from the <a href="http://hem.bredband.net/petero2b/droidfish/index.html">DroidFish</a> page.
+        Install <a href="https://github.com/vidar808/Droidfish_fork/tree/master/chess-uci-server">Chess-UCI-Server</a> (Windows, Linux, macOS or Docker). It supports TLS, authentication, QR-code pairing and local network discovery.
       </li>
       <li>
-        For linux, <tt>mini-inetd</tt> from the <tt>tcputils</tt> package can be used.
+        Alternatively, on Linux <tt>mini-inetd</tt> from the <tt>tcputils</tt> package can be used.
       </li>
     </ol>
   </li>
@@ -210,11 +214,14 @@
 <p>
   <a href="http://www.gnu.org/licenses/gpl.html">GNU GPL v3</a>.
 
-  The source code is available from <a href="https://github.com/peterosterlund2/droidfish">GitHub</a>.
+  The source code is available from <a href="https://github.com/vidar808/Droidfish_fork">GitHub</a>.
 </p>
 
 <h3>Developers</h3>
 <ul>
+  <li>
+    <i>Pawncraft</i> is based on <i>DroidFish</i>.
+  </li>
   <li>
     <i>DroidFish</i> is developed by Peter Österlund.
   </li>

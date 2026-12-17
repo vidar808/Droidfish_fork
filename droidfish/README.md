@@ -57,9 +57,9 @@ The upstream DroidFish had a basic Java EngineServer (no encryption, no auth, no
 
 ### Build Modernization
 
-- Gradle 8.4 / AGP 8.2.0, compileSdk 34, targetSdk 34
-- NDK 25 with ARM NEON dotprod for Stockfish
-- App ID: `org.petero.droidfish.custom`
+- Gradle 8.14.3 / AGP 8.13.2, compileSdk 36, targetSdk 36
+- NDK 28.2 with ARM NEON dotprod for Stockfish
+- Published as **Pawncraft**, app ID `app.pawncraft` (the 1.90-custom GitHub release used `org.petero.droidfish.custom`)
 
 See [FORK_CHANGES.md](FORK_CHANGES.md) for the complete list of modifications.
 

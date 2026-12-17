@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Utilizzo CPU</b>\
 \
-se si lascia DroidFish in esecuzione in background e <i>la modalità di gioco</i> è impostata su <i>Analisi</i> o <i>Computer contro Computer</i>, o se <i>il Tempo per la riflessione</i> è impostato su un valore elevato, o se è attivo <i>Valutando</i>, è possibile che DroidFish usi molte risorse della CPU.\
+se si lascia Pawncraft in esecuzione in background e <i>la modalità di gioco</i> è impostata su <i>Analisi</i> o <i>Computer contro Computer</i>, o se <i>il Tempo per la riflessione</i> è impostato su un valore elevato, o se è attivo <i>Valutando</i>, è possibile che Pawncraft usi molte risorse della CPU.\
 \
-Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni per risparmiare la batteria, o uscire da <i>DroidFish</i> usando il tasto Indietro quando non si sta utilizzando in modo attivo il programma.
+Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni per risparmiare la batteria, o uscire da <i>Pawncraft</i> usando il tasto Indietro quando non si sta utilizzando in modo attivo il programma.
     </string>
     <string name="offer_draw">Offri la patta</string>
     <string name="queen">Regina</string>
@@ -196,7 +196,7 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="truncate_variations">Tronca le varianti</string>
     <string name="heavy_cpu_usage">Intenso utilizzo della CPU</string>
     <string name="background_processing">Elaborazione in secondo piano</string>
-    <string name="lot_cpu_power">DroidFish sta impegnando eccessivamente la CPU</string>
+    <string name="lot_cpu_power">Pawncraft sta impegnando eccessivamente la CPU</string>
     <string name="delete">Cancella</string>
     <string name="delete_game">Cancellare la partita?</string>
     <string name="delete_file">Cancella il file</string>

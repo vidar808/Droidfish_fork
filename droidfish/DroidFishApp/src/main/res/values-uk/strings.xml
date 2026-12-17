@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Використання процесора (CPU)</b>\
 \
-Якщо DroidFish працює в бекграунді і <i>Режим гри</i> встановлено на <i>Аналіз</i> або <i>Комп\'ютер проти комп\'ютера</i>, або <i>Час на роздуми</i> встановлено на велике значення чи активовано <i>Роздум</i>, то DroidFish може використовувати процесор (CPU).\
+Якщо Pawncraft працює в бекграунді і <i>Режим гри</i> встановлено на <i>Аналіз</i> або <i>Комп\'ютер проти комп\'ютера</i>, або <i>Час на роздуми</i> встановлено на велике значення чи активовано <i>Роздум</i>, то Pawncraft може використовувати процесор (CPU).\
 \
-Якщо телефон працює від батареї, рекомендується використовувати енергозберігаючі установки або повністю закрити DroidFish за допомогою клавіші <i>Назад</i>, якщо програма не використовується.
+Якщо телефон працює від батареї, рекомендується використовувати енергозберігаючі установки або повністю закрити Pawncraft за допомогою клавіші <i>Назад</i>, якщо програма не використовується.
     </string>
     <string name="offer_draw">Пропозиція нічиєї</string>
     <string name="queen">Ферзь</string>
@@ -196,7 +196,7 @@
     <string name="truncate_variations">Варіанти обрізання</string>
     <string name="heavy_cpu_usage">Підвищене використання процесора (CPU)</string>
     <string name="background_processing">Обробка в бекґраунді</string>
-    <string name="lot_cpu_power">DroidFish споживає багато енергії від процесора (CPU)</string>
+    <string name="lot_cpu_power">Pawncraft споживає багато енергії від процесора (CPU)</string>
     <string name="delete">Видалити</string>
     <string name="delete_game">Видалити гру?</string>
     <string name="delete_file">Видалити файл</string>

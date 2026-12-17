@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>Usage CPU</b>\
 \
-Si vous laissez DroidFish tourner en tâche de fond et que le <i>Mode de jeu</i> est sur <i>Analyse</i> ou <i>Ordinateur vs Ordinateur</i>, ou si <i>Temps de réflexion</i> est réglé sur une grande valeur, ou si le <i>Pondering</i> est activé, DroidFish peut utiliser beaucoup de ressources CPU.\
+Si vous laissez Pawncraft tourner en tâche de fond et que le <i>Mode de jeu</i> est sur <i>Analyse</i> ou <i>Ordinateur vs Ordinateur</i>, ou si <i>Temps de réflexion</i> est réglé sur une grande valeur, ou si le <i>Pondering</i> est activé, Pawncraft peut utiliser beaucoup de ressources CPU.\
 \
-Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètres pour préserver la batterie, ou de quitter <i>DroidFish</i> en utilisant la touche retour quand vous n\'utilisez pas le programme.
+Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètres pour préserver la batterie, ou de quitter <i>Pawncraft</i> en utilisant la touche retour quand vous n\'utilisez pas le programme.
     </string>
     <string name="offer_draw">Proposer la nulle</string>
     <string name="queen">Dame</string>
@@ -196,7 +196,7 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
     <string name="truncate_variations">Tronquer les variations</string>
     <string name="heavy_cpu_usage">Usage CPU important</string>
     <string name="background_processing">Traitement en arrière-plan</string>
-    <string name="lot_cpu_power">DroidFish utilise beaucoup de puissance CPU</string>
+    <string name="lot_cpu_power">Pawncraft utilise beaucoup de puissance CPU</string>
     <string name="delete">Supprimer</string>
     <string name="delete_game">Supprimer la partie?</string>
     <string name="delete_file">Supprimer le fichier</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,9 +18,9 @@
     <string name="cpu_warning">\
 <b>CPU 使用率</b>\
 \
-保持 DroidFish 在后台运行和<i>对局模式</i>设置为<i>分析</i>或 <i>电脑对电脑</i>，或者<i>分析时间</i>设置为较大的值，或者<i>思考</i>已启用， DroidFish 将会使用大量的 CPU 功耗。\
+保持 Pawncraft 在后台运行和<i>对局模式</i>设置为<i>分析</i>或 <i>电脑对电脑</i>，或者<i>分析时间</i>设置为较大的值，或者<i>思考</i>已启用， Pawncraft 将会使用大量的 CPU 功耗。\
 \
-使用电池运行时，建议更改设置以节省电池电量，或者在不使用该程序时，使用返回按钮退出<i>DroidFish</i>。
+使用电池运行时，建议更改设置以节省电池电量，或者在不使用该程序时，使用返回按钮退出<i>Pawncraft</i>。
     </string>
     <string name="offer_draw">提议和棋</string>
     <string name="queen">后</string>
@@ -196,7 +196,7 @@
     <string name="truncate_variations">截断变例</string>
     <string name="heavy_cpu_usage">高 CPU 使用率</string>
     <string name="background_processing">后台处理</string>
-    <string name="lot_cpu_power">DroidFish 使用大量的 CPU 功耗</string>
+    <string name="lot_cpu_power">Pawncraft 使用大量的 CPU 功耗</string>
     <string name="delete">删除</string>
     <string name="delete_game">删除对局?</string>
     <string name="delete_file">删除文件</string>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pawncraft launcher foreground: pawn on a base, inside the 66-unit safe zone of the 108-unit adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M46.26,37.66A7.74,7.74 0 1,0 61.74,37.66A7.74,7.74 0 1,0 46.26,37.66ZM46.26,45.4L61.74,45.4Q64.32,45.4,64.32,47.98L64.32,47.98Q64.32,50.56,61.74,50.56L46.26,50.56Q43.68,50.56,43.68,47.98L43.68,47.98Q43.68,45.4,46.26,45.4ZM48.84,49.7L59.16,49.7Q60.02,60.88,66.9,68.62L41.1,68.62Q47.98,60.88,48.84,49.7ZM41.96,67.76L66.04,67.76Q69.48,67.76,69.48,71.2L69.48,73.78Q69.48,73.78,69.48,73.78L38.52,73.78Q38.52,73.78,38.52,73.78L38.52,71.2Q38.52,67.76,41.96,67.76Z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36.8,72.92L71.2,72.92Q72.92,72.92,72.92,74.64L72.92,76.36Q72.92,78.08,71.2,78.08L36.8,78.08Q35.08,78.08,35.08,76.36L35.08,74.64Q35.08,72.92,36.8,72.92Z"/>
+</vector>

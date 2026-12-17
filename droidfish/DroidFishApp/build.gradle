@@ -7,11 +7,11 @@ android {
     ndkVersion '28.2.13676358'
 
     defaultConfig {
-        applicationId "org.petero.droidfish.custom"
+        applicationId "app.pawncraft"
         minSdk 21
         targetSdk 36
         versionCode 104
-        versionName "1.90-custom"
+        versionName "1.0"
         // Grants runtime permissions before tests (see DroidFishTestRunner).
         testInstrumentationRunner "org.petero.droidfish.DroidFishTestRunner"
         externalNativeBuild {

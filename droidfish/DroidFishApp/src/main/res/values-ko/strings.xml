@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DroidFish</string>
+    <string name="app_name">Pawncraft</string>
     <string name="engine_hash_default">64</string>
     <string name="moves_per_session_default">60</string>
     <string name="time_control_default">120000</string>
@@ -18,13 +18,13 @@
     <string name="cpu_warning">\
 <b>CPU 사용</b>\
 \
-DroidFish는 백그라운드에 실행 중인 상태에서 다음과 같이 설정되어 있을 때, CPU 전원을 많이 사용할 수 있습니다.\
+Pawncraft는 백그라운드에 실행 중인 상태에서 다음과 같이 설정되어 있을 때, CPU 전원을 많이 사용할 수 있습니다.\
 \
 <i>게임모드</i>가 <i>분석</i> 또는 <i>컴퓨터 vs 컴퓨터</i>로 설정되어 있는 경우.\
 <i>생각하는 시간</i>값이 크게 설정되어 있는 경우.\
 <i>숙고하기</i>가 활성화 되어 있는 경우.\
 \
-배터리를 아끼려면, 설정을 바꾸거나, 프로그램을 사용하지 않을 때, <i>DroidFish</i>를 뒤로가기 버튼을 사용해서 종료하는 것을 권장합니다.
+배터리를 아끼려면, 설정을 바꾸거나, 프로그램을 사용하지 않을 때, <i>Pawncraft</i>를 뒤로가기 버튼을 사용해서 종료하는 것을 권장합니다.
     </string>
     <string name="offer_draw">무승부 제안</string>
     <string name="queen">퀸</string>
@@ -200,7 +200,7 @@ DroidFish는 백그라운드에 실행 중인 상태에서 다음과 같이 설�
     <string name="truncate_variations">변수 잘라내기</string>
     <string name="heavy_cpu_usage">CPU 사용량 많음</string>
     <string name="background_processing">백그라운드 프로세싱</string>
-    <string name="lot_cpu_power">DroidFish 가 CPU 전원을 많이 사용하고 있습니다</string>
+    <string name="lot_cpu_power">Pawncraft 가 CPU 전원을 많이 사용하고 있습니다</string>
     <string name="delete">삭제</string>
     <string name="delete_game">게임을 삭제할까요?</string>
     <string name="delete_file">파일 삭제</string>
