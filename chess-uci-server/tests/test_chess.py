@@ -1390,11 +1390,13 @@ class TestMDNS:
         mock_zeroconf_module.Zeroconf = MagicMock(return_value=mock_zc)
         mock_zeroconf_module.ServiceInfo = mock_si_class
 
-        with patch.dict("sys.modules", {"zeroconf": mock_zeroconf_module}):
+        with (patch.dict("sys.modules", {"zeroconf": mock_zeroconf_module}),
+              patch.object(chess, "ALL_ENGINES", {"AutoEngine": {"port": 8123}})):
             zc, services = chess.start_mdns_advertisement(minimal_config)
 
         assert zc is mock_zc
-        assert len(services) == 1  # One engine in minimal_config
+        assert len(services) == 1
+        assert mock_si_class.call_args.kwargs["port"] == 8123
         mock_zc.register_service.assert_called_once()
 
     def test_stop_mdns_unregisters(self):
@@ -1428,12 +1430,24 @@ class TestMDNS:
         mock_module.Zeroconf = MagicMock(return_value=mock_zc)
         mock_module.ServiceInfo = fake_service_info
 
-        with patch.dict("sys.modules", {"zeroconf": mock_module}):
+        with (patch.dict("sys.modules", {"zeroconf": mock_module}),
+              patch.object(chess, "ALL_ENGINES", minimal_config["engines"])):
             chess.start_mdns_advertisement(minimal_config)
 
         assert captured_info["properties"]["tls"] == "true"
         assert captured_info["properties"]["auth"] == "true"
         assert captured_info["properties"]["engine"] == "TestEngine"
+
+    @pytest.mark.parametrize("method, expected", [("psk", "true"), ("none", "false")])
+    def test_mdns_auth_respects_policy(self, minimal_config, method, expected):
+        minimal_config.update(auth_method=method, psk_key="fixture-psk")
+        zeroconf = MagicMock()
+        with (patch.dict("sys.modules", {"zeroconf": zeroconf}),
+              patch.object(chess, "ALL_ENGINES", minimal_config["engines"])):
+            chess.start_mdns_advertisement(minimal_config)
+            assert zeroconf.ServiceInfo.call_args.kwargs["properties"]["auth"] == expected
+            chess.start_mdns_advertisement_single(minimal_config, 9998)
+            assert zeroconf.ServiceInfo.call_args.kwargs["properties"]["auth"] == expected
 
 
 # ===========================================================================
@@ -1844,6 +1858,31 @@ class TestPSKAuth:
         # First write should include methods list
         first_write = writer.write.call_args_list[0].args[0]
         assert b"AUTH_REQUIRED token,psk\n" == first_write
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("method, request_line, greeting", [
+        ("token", b"PSK_AUTH fixture-psk\n", b"AUTH_REQUIRED\n"),
+        ("psk", b"AUTH fixture-token\n", b"AUTH_REQUIRED psk\n"),
+    ])
+    async def test_inactive_credential_is_refused(self, method, request_line, greeting):
+        config = dict(auth_method=method, auth_token="fixture-token", psk_key="fixture-psk")
+        reader = AsyncMock()
+        reader.readline.return_value = request_line
+        writer = MagicMock()
+        writer.drain = AsyncMock()
+
+        assert not await chess.authenticate_client_multi(reader, writer, config)
+        assert [c.args[0] for c in writer.write.call_args_list] == [greeting, b"AUTH_FAIL\n"]
+
+    def test_validation_rejects_unknown_auth_method(self, minimal_config):
+        minimal_config.update(auth_method="other")
+        assert any("auth_method" in message for message in chess.validate_config(minimal_config))
+
+    def test_validation_preserves_legacy_psk_only(self, minimal_config):
+        minimal_config.update(psk_key="fixture-psk")
+        minimal_config.pop("auth_method", None)
+        assert chess.validate_config(minimal_config) == []
+        assert minimal_config["auth_method"] == "psk"
 
 
 # ===========================================================================
