@@ -183,8 +183,12 @@ public abstract class EditPGN extends AppCompatActivity {
                         setResult(RESULT_CANCELED);
                         finish();
                     } else if (gamesInFile.isEmpty()) {
-                        pgnFile.appendPGN(pgnToSave, false);
-                        saveFileFinished();
+                        if (pgnFile.appendPGN(pgnToSave, false)) {
+                            saveFileFinished();
+                        } else {
+                            setResult(RESULT_CANCELED);
+                            finish();
+                        }
                     } else {
                         showList();
                     }
@@ -409,8 +413,9 @@ public abstract class EditPGN extends AppCompatActivity {
                     return;
                 }
                 doBackup(giToReplace);
-                pgnFile.replacePGN(pgnToSave, giToReplace, false);
-                saveFileFinished();
+                // On failure, stay here so the user can try again.
+                if (pgnFile.replacePGN(pgnToSave, giToReplace, false))
+                    saveFileFinished();
             });
             return builder.create();
         }

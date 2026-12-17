@@ -1436,9 +1436,11 @@ public class GameTree {
             return new Pair<>(remaining, param);
         }
 
-        /** Convert hh:mm:ss to milliseconds */
-        private static int parseTimeString(String str) {
+        /** Convert hh:mm:ss, optionally with decimals, to milliseconds */
+        static int parseTimeString(String str) {
             str = str.trim();
+            if (str.isEmpty())
+                return Integer.MIN_VALUE;
             int ret = 0;
             boolean neg = false;
             int i = 0;
@@ -1456,10 +1458,21 @@ public class GameTree {
                     ret += num;
                     num = 0;
                     ret *= 60;
+                } else if (c == '.' || c == ',') {
+                    break;
                 }
             }
             ret += num;
             ret *= 1000;
+            // Decimals of a second, e.g. "0:02:59.9"
+            int unit = 100;
+            for (i++; i < len && unit > 0; i++) {
+                char c = str.charAt(i);
+                if ((c < '0') || (c > '9'))
+                    break;
+                ret += (c - '0') * unit;
+                unit /= 10;
+            }
             if (neg)
                 ret = -ret;
             return ret;

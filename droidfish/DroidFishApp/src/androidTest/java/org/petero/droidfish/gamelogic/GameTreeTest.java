@@ -586,6 +586,14 @@ public class GameTreeTest extends TestCase {
         gt.goForward(0);
         assertEquals(-(1*60+2)*1000, gt.currentNode.remainingTime);
         assertEquals("", gt.currentNode.postComment);
+
+        // Decimals, as written by several web sites, and an empty time
+        gt = new GameTree(null);
+        assertTrue(gt.readPGN("e4 {[%clk 0:02:59.9]} e5 {[%clk ]}", options));
+        gt.goForward(0);
+        assertEquals(179900, gt.currentNode.remainingTime);
+        gt.goForward(0);
+        assertEquals(Integer.MIN_VALUE, gt.currentNode.remainingTime);
     }
 
     public final void testPlayerAction() throws ChessParseError {
