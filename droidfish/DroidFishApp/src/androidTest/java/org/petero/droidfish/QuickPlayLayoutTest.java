@@ -23,6 +23,31 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class QuickPlayLayoutTest {
+    @Test public void clockAndStrengthAnnounceCurrentValues() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            Dialog dialog = QuickPlayDialog.create(context, context.getSharedPreferences("quick-test", 0),
+                    QuickPlayDialog.EloRange.of(800, 2800), (m, e, t, i) -> { });
+            dialog.create();
+            Spinner clock = dialog.findViewById(R.id.quick_play_time);
+            SeekBar strength = dialog.findViewById(R.id.quick_play_elo);
+            for (int index : new int[]{0, 1}) {
+                clock.setSelection(index);
+                android.view.accessibility.AccessibilityNodeInfo node = clock.createAccessibilityNodeInfo();
+                String label = node.getContentDescription().toString();
+                assertTrue(label.contains(context.getString(R.string.time_control_label)));
+                assertTrue(label.contains(context.getResources().getStringArray(R.array.quick_play_time_labels)[index]));
+                node.recycle();
+                strength.setProgress(index * strength.getMax());
+                String value = context.getString(R.string.quick_play_elo, index == 0 ? 800 : 2800);
+                if (android.os.Build.VERSION.SDK_INT >= 30)
+                    assertEquals(value, strength.getStateDescription());
+                else
+                    assertTrue(strength.getContentDescription().toString().contains(value));
+            }
+        });
+    }
+
     @Test public void shortViewportKeepsClockVisibleAndPendingChoicesReachable() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

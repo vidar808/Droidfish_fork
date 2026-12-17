@@ -63,7 +63,7 @@
                 android:id="@+id/quick_play_elo_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:labelFor="@id/quick_play_elo"
+                android:importantForAccessibility="no"
                 android:includeFontPadding="false"
                 android:textSize="14sp" />
 
