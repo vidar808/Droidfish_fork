@@ -689,11 +689,11 @@ public class DroidChessController {
         int nextUpdate = 0;
         if (game.timeController.clockRunning()) {
             int t = game.currPos().whiteMove ? wTime : bTime;
-            nextUpdate = t % 1000;
-            if (nextUpdate < 0) nextUpdate += 1000;
-            nextUpdate += 1;
+            if (t > 0)
+                nextUpdate = (t - 1) % 1000 + 1;
         }
-        gui.setRemainingTime(wTime, bTime, nextUpdate);
+        // Expiry is advisory. Stop refreshing at zero without changing the game result.
+        gui.setRemainingTime(Math.max(0, wTime), Math.max(0, bTime), nextUpdate);
     }
 
     /** Return maximum number of PVs supported by engine. */

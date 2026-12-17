@@ -21,6 +21,7 @@ package org.petero.droidfish;
 import androidx.lifecycle.ViewModel;
 
 import org.petero.droidfish.gamelogic.DroidChessController;
+import org.petero.droidfish.gamelogic.Game;
 
 /**
  * ViewModel that holds game state across configuration changes (rotation).
@@ -65,7 +66,9 @@ public class GameViewModel extends ViewModel {
     /** Save game state for process death recovery. */
     public void saveGameState() {
         if (ctrl != null) {
-            savedGameState = ctrl.toByteArray();
+            byte[] data = ctrl.toByteArray();
+            if (data != null)
+                setSavedGameState(data, Game.STATE_VERSION);
         }
     }
 

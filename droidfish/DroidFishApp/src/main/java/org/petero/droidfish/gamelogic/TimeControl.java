@@ -95,12 +95,19 @@ public class TimeControl {
     }
 
     public final void stopTimer(long now) {
-        if (clockRunning()) {
-            int currElapsed = (int)(now - timerT0);
-            timerT0 = 0;
-            if (currElapsed > 0)
-                elapsed += currElapsed;
-        }
+        elapsed = elapsedAt(now);
+        timerT0 = 0;
+    }
+
+    /** Snapshot the unfinished move without stopping a live search. */
+    int elapsedAt(long now) {
+        if (!clockRunning() || now <= timerT0)
+            return elapsed;
+        return (int)Math.min(Integer.MAX_VALUE, elapsed + (now - timerT0));
+    }
+
+    void restoreElapsed(int elapsed) {
+        this.elapsed = elapsed;
     }
 
     /** Compute new remaining time after a move is made. */
@@ -128,12 +135,10 @@ public class TimeControl {
     /** Get remaining time */
     public final int getRemainingTime(boolean whiteToMove, long now) {
         int remaining = whiteToMove ? whiteBaseTime : blackBaseTime;
-        if (whiteToMove == this.whiteToMove) {
-            remaining -= elapsed;
-            if (timerT0 != 0)
-                remaining -= now - timerT0;
-        }
-        return remaining;
+        if (whiteToMove != this.whiteToMove)
+            return remaining;
+        // Integer.MIN_VALUE means "no recorded clock" in GameTree.
+        return (int)Math.max(Integer.MIN_VALUE + 1L, (long)remaining - elapsedAt(now));
     }
 
     /** Get initial thinking time in milliseconds. */

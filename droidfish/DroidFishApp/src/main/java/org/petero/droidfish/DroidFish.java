@@ -1044,7 +1044,7 @@ public class DroidFish extends AppCompatActivity
         });
     }
 
-    private static final int serializeVersion = 4;
+    private static final int serializeVersion = Game.STATE_VERSION;
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
