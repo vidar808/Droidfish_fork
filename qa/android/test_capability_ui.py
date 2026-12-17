@@ -16,6 +16,7 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
     expected |= {(classes[1], "completedMoveHasNoStaleAnimationFrame"),
                  (classes[2], "finalMateLineReachesTheScreen"),
                  (classes[3], "editorRecreationKeepsInvalidDraftAndTool"),
+                 (classes[4], "pausedRestorePreservesExactElapsedTime"),
                  (classes[4], "laterReplySupersedesOnlyItsOwnSnapshot"),
                  (classes[4], "missingOrTruncatedCacheFallsBackToLastGoodPause")}
     assert expected == {(c["classname"], c["name"]) for c in receipt["cases"]}

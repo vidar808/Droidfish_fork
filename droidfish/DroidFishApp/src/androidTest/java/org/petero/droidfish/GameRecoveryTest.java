@@ -22,6 +22,21 @@ public class GameRecoveryTest extends BoardTestFixture {
         assertNotEquals(before, activity.ctrl.getFEN());
     }
 
+    @Test public void pausedRestorePreservesExactElapsedTime() {
+        main(() -> {
+            move("e2e4");
+            activity.ctrl.setGuiPaused(true);
+            byte[] paused = activity.ctrl.toByteArray();
+            assertTrue(activity.ctrl.fromByteArray(paused, Game.STATE_VERSION));
+            assertArrayEquals(paused, activity.ctrl.toByteArray());
+            activity.ctrl.setGameMode(new GameMode(GameMode.EDIT_GAME));
+            activity.ctrl.setGuiPaused(false);
+            byte[] untimed = activity.ctrl.toByteArray();
+            assertTrue(activity.ctrl.fromByteArray(untimed, Game.STATE_VERSION));
+            assertArrayEquals(untimed, activity.ctrl.toByteArray());
+        });
+    }
+
     @Test public void laterReplySupersedesOnlyItsOwnSnapshot() {
         main(() -> {
             GameStateStore original = store();

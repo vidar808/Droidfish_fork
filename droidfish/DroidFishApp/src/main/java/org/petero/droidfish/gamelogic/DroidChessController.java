@@ -336,6 +336,9 @@ public class DroidChessController {
             // Formats before v3 relied on the configured time control.
             TimeControlData tc = version < 3 ? game.timeController.tcData : new TimeControlData();
             Game restored = new Game(gameTextListener, tc);
+            // Loading and translating a long line is not thinking time.
+            // updateGameMode() starts the clock only if the turn is active.
+            restored.setGamePaused(true);
             restored.readFromStream(dis, version);
             restored.tree.translateMoves();
             game = restored;
