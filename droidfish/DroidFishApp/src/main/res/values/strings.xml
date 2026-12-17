@@ -212,9 +212,23 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="header_date">Date:</string>
     <string name="header_round">Round:</string>
     <string name="header_result">Result:</string>
-    <string name="comment_before">Before:</string>
+    <string name="edit_selected">Edit selected position</string>
+    <string name="edit_selected_move">Selected move · %1$s</string>
+    <string name="edit_branch">%1$s via %2$s</string>
+    <string name="edit_start">Starting position</string>
+    <string name="edit_shortcut" translatable="false">Ctrl+E</string>
+    <string name="edit_changed">The position changed. Open Edit Game again to edit the current position.</string>
+    <string name="delete_line">Delete Move and Replies</string>
+    <string name="delete_line_question">Delete %1$s and all moves and variations that follow it? Other lines will stay in the game.</string>
+    <string name="delete_all_moves">Delete All Moves</string>
+    <string name="delete_all_question">Delete every move and variation in this game? The starting position and game headers will remain.</string>
+    <string name="comment_game">Game comment</string>
+    <string name="comment_annotation">Annotation</string>
+    <string name="annotation_hint">!, ?, !?, or a code like $14</string>
+    <string name="annotation_error">Use a symbol like !, a number, or leave blank to clear.</string>
+    <string name="comment_before">Before move</string>
     <string name="comment_move">Move:</string>
-    <string name="comment_after">After:</string>
+    <string name="comment_after">After move</string>
     <string name="whites_move">White\'s move</string>
     <string name="blacks_move">Black\'s move</string>
     <string name="ponder">ponder</string>

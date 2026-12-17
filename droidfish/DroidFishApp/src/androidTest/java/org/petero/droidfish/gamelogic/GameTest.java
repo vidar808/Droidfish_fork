@@ -623,6 +623,48 @@ public class GameTest extends TestCase {
         }
     }
 
+    public void testCommentDraftDoesNotCoalesceUntilSaved() throws ChessParseError {
+        Game game = new Game(null, new TimeControlData());
+        PGNOptions options = new PGNOptions();
+        options.imp.comments = options.imp.variations = true;
+        assertTrue(game.readPGN("1. e4 e5 2. Nf3 *", options));
+        game.tree.goForward(0);
+        game.tree.goForward(0);
+        GameTree.Node e5 = game.tree.currentNode;
+        e5.getParent().postComment = "a";
+        e5.preComment = "b";
+        e5.postComment = "c";
+        e5.getFirstChild().preComment = "d";
+        CommentInfo info = game.draftComments();
+        assertEquals("a b", info.preComment);
+        assertEquals("c d", info.postComment);
+        assertEquals("a", e5.getParent().postComment);
+        assertEquals("b", e5.preComment);
+        assertEquals("c", e5.postComment);
+        assertEquals("d", e5.getFirstChild().preComment);
+        game.tree.goBack();
+        info.postComment = "edited";
+        assertFalse(game.setComments(info));
+        assertEquals("a", e5.getParent().postComment);
+        game.tree.goForward(0);
+        assertTrue(game.setComments(info));
+        assertEquals("a b", e5.getParent().postComment);
+        assertEquals("", e5.preComment);
+        assertEquals("edited", e5.postComment);
+        assertEquals("", e5.getFirstChild().preComment);
+    }
+
+    public void testAnnotationInput() {
+        for (int n : new int[]{1, 2, 3, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 19})
+            assertEquals(n, GameTree.Node.strToNag(GameTree.Node.nagStr(n)));
+        for (String empty : new String[]{"", " ", "0", "$0"})
+            assertEquals(0, GameTree.Node.strToNag(empty));
+        for (String number : new String[]{" 201 ", "$201"})
+            assertEquals(201, GameTree.Node.strToNag(number));
+        for (String bad : new String[]{"??!", "-1", "1$4", "$", "$$1", "+1", "$2147483648"})
+            assertEquals(-1, GameTree.Node.strToNag(bad));
+    }
+
     public final void testComments() throws ChessParseError {
         PGNOptions options = new PGNOptions();
         options.imp.variations = true;

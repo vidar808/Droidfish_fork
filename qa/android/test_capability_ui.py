@@ -9,7 +9,8 @@ from qa.android.capability_support import instrumentation
 def test_board_accessibility_keyboard_animation_and_final_mate_line():
     classes = ["org.petero.droidfish." + name for name in
                ("BoardAccessibilityTest", "BoardAnimationTest", "MateAnalysisDisplayTest",
-                "GameContinuityTest", "GameRecoveryTest", "PgnRecoveryTest", "MoveHistoryTest")]
+                "GameContinuityTest", "GameRecoveryTest", "PgnRecoveryTest", "MoveHistoryTest",
+                "GameEditingTest")]
     receipt = instrumentation("android-ui", classes, timeout=180)
     expected = {
         (classes[0], name) for name in (
@@ -31,4 +32,10 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
         "browseAndActivateRepeatedMovesInDifferentBranches", "tabReturnsAndRebuildKeepsUnplayedCursor",
         "longScoreStaysAboveAnalysisAndEmptyGameHasNoTargets", "onlyRenderedMovesAreActionableAndOldActionsExpire",
         "blackStartAndNestedRepliesHaveTheirOwnMoveNumbers", "wrappedMoveOnlyRespondsOnItsGlyphs")}
+    expected |= {(classes[7], name) for name in (
+        "invalidAnnotationKeepsDraftAndSaveUpdatesOnlySelectedMove", "cancelBackAndChangedSelectionDiscardDraft",
+        "bothBoardMenusCanReorderTheSameRepeatedMove", "deleteRequiresCurrentTargetAndPreservesOtherLines",
+        "keyboardHeightChangesKeepAFieldAndBothActionsReachable",
+        "startingPositionHasOneGameCommentAndNoMoveAnnotation", "accessibilityHoldOnAnotherMoveNamesBoardSelection",
+        "shortcutEditsSelectionWhileKeyboardBrowsesAnotherLine", "nestedForkStillNamesTheEarlierBranch")}
     assert expected == {(c["classname"], c["name"]) for c in receipt["cases"]}

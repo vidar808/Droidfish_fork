@@ -565,6 +565,7 @@ public class Game {
 
     /** Comments associated with a move. */
     public static final class CommentInfo {
+        private Node node, child;
         private Node parent; // If non-null, use parent.postComment instead of
                              // node.preComment when updating comment data.
         public String move;
@@ -577,52 +578,60 @@ public class Game {
      *  Return information about the comments in ret.first. ret.second is true
      *  if the GUI needs to be updated because comments were coalesced. */
     public Pair<CommentInfo,Boolean> getComments() {
-        Node cur = tree.currentNode;
-
-        // Move preComment to corresponding postComment of parent node if possible,
-        // i.e. if the comments would be next to each other in the move text area.
-        Node parent = cur.getParent();
-        if (parent != null && cur.getChildNo() != 0)
-            parent = null;
-        if (parent != null && parent.hasSibling() && parent.getChildNo() == 0)
-            parent = null;
-        boolean needUpdate = false;
-        if (parent != null && !cur.preComment.isEmpty()) {
-            if (!parent.postComment.isEmpty())
-                parent.postComment += ' ';
-            parent.postComment += cur.preComment;
-            cur.preComment = "";
-            needUpdate = true;
-        }
-        Node child = (cur.hasSibling() && cur.getChildNo() == 0) ? null : cur.getFirstChild();
-        if (child != null && !child.preComment.isEmpty()) {
-            if (!cur.postComment.isEmpty())
-                cur.postComment += ' ';
-            cur.postComment += child.preComment;
-            child.preComment = "";
-            needUpdate = true;
-        }
-
-        CommentInfo ret = new CommentInfo();
-        ret.parent = parent;
-        ret.move = cur.moveStrLocal;
-        ret.preComment = parent != null ? parent.postComment : cur.preComment;
-        ret.postComment = cur.postComment;
-        ret.nag = cur.nag;
-
-        return new Pair<>(ret, needUpdate);
+        CommentInfo info = draftComments();
+        boolean coalesce = (info.parent != null && !info.node.preComment.isEmpty()) ||
+                           (info.child != null && !info.child.preComment.isEmpty());
+        if (coalesce)
+            setComments(info);
+        return new Pair<>(info, coalesce);
     }
 
-    /** Set comments associated with current position. "commInfo" must be an object
-     *  (possibly modified) previously returned from getComments(). */
-    public final void setComments(CommentInfo commInfo) {
+    private static String joinComments(String first, String second) {
+        if (first.isEmpty()) return second;
+        if (second.isEmpty()) return first;
+        return first + " " + second;
+    }
+
+    /** Read adjacent comments as one field without moving any text until Save. */
+    CommentInfo draftComments() {
         Node cur = tree.currentNode;
+        CommentInfo info = new CommentInfo();
+        info.node = cur;
+        info.move = cur.moveStrLocal;
+        info.nag = cur.nag;
+        // A variation printed between two moves separates their comments.
+        Node parent = cur.getParent();
+        if (parent != null && cur.getChildNo() == 0 &&
+                !(parent.hasSibling() && parent.getChildNo() == 0))
+            info.parent = parent;
+        if (!(cur.hasSibling() && cur.getChildNo() == 0))
+            info.child = cur.getFirstChild();
+        info.preComment = info.parent == null ? cur.preComment :
+                joinComments(info.parent.postComment, cur.preComment);
+        info.postComment = info.child == null ? cur.postComment :
+                joinComments(cur.postComment, info.child.preComment);
+        return info;
+    }
+
+    /** Only commit a draft to its original move and adjacent comment slots. */
+    public final boolean setComments(CommentInfo commInfo) {
+        Node cur = tree.currentNode;
+        if (cur != commInfo.node)
+            return false;
+        CommentInfo now = draftComments();
+        if (now.parent != commInfo.parent || now.child != commInfo.child)
+            return false;
         String preComment = commInfo.preComment.replace('}', '\uff5d');
-        if (commInfo.parent != null)
+        if (commInfo.parent != null) {
             commInfo.parent.postComment = preComment;
-        else
+            cur.preComment = "";
+        } else {
             cur.preComment = preComment;
+        }
+        if (commInfo.child != null)
+            commInfo.child.preComment = "";
         cur.postComment = commInfo.postComment.replace('}', '\uff5d');
         cur.nag = commInfo.nag;
+        return true;
     }
 }

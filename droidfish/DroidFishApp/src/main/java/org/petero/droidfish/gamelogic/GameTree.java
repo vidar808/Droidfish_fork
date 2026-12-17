@@ -1498,7 +1498,10 @@ public class GameTree {
             }
         }
 
+        /** Blank or zero clears the annotation. Reject malformed input instead of erasing it. */
         public static int strToNag(String str) {
+            str = str.trim();
+            if (str.isEmpty()) return 0;
             if      (str.equals("!"))  return 1;
             else if (str.equals("?"))  return 2;
             else if (str.equals("!!")) return 3;
@@ -1515,10 +1518,13 @@ public class GameTree {
             else if (str.equals("-+")) return 19;
             else {
                 try {
-                    str = str.replace("$", "");
+                    if (str.startsWith("$"))
+                        str = str.substring(1);
+                    if (!str.matches("[0-9]+"))
+                        return -1;
                     return Integer.parseInt(str);
                 } catch (NumberFormatException nfe) {
-                    return 0;
+                    return -1;
                 }
             }
         }

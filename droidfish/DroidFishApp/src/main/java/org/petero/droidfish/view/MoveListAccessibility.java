@@ -28,6 +28,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
 import org.petero.droidfish.PgnScreenText.MoveLink;
+import org.petero.droidfish.R;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 import java.util.Collections;
@@ -177,7 +178,8 @@ final class MoveListAccessibility extends ExploreByTouchHelper {
         info.setClickable(true);
         info.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
         info.setLongClickable(true);
-        info.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK);
+        info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                AccessibilityNodeInfo.ACTION_LONG_CLICK, view.getResources().getString(R.string.edit_selected)));
         info.setBoundsInParent(bounds(index));
     }
 

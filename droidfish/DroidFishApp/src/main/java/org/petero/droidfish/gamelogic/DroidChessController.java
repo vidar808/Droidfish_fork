@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.gamelogic;
 
+import android.text.TextUtils;
 import android.util.Pair;
 
 import java.io.ByteArrayInputStream;
@@ -26,6 +27,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -782,22 +784,53 @@ public class DroidChessController {
         updateGUI();
     }
 
-    /** Get comments associated with current position. */
-    public final synchronized CommentInfo getComments() {
-        Pair<CommentInfo,Boolean> p = game.getComments();
-        if (p.second) {
-            gameTextListener.clear();
-            updateGUI();
+    /** The selected move and earlier forks on its line, in numbered PGN notation. */
+    public static final class EditTarget {
+        public final Node node;
+        public final String move;
+        public final String branch;
+
+        private EditTarget(Game game) {
+            node = game.tree.currentNode;
+            Position pos = game.currPos();
+            boolean white = !pos.whiteMove;
+            int number = pos.fullMoveCounter - (white ? 0 : 1);
+            move = node.getParent() == null ? "" : numbered(node, number, white);
+            List<String> line = new ArrayList<>();
+            for (Node fork = node.getParent(); fork != null; fork = fork.getParent()) {
+                if (white) number--;
+                white = !white;
+                if (fork.hasSibling())
+                    line.add(numbered(fork, number, white));
+            }
+            Collections.reverse(line);
+            branch = TextUtils.join(" → ", line);
         }
-        return p.first;
+
+        private static String numbered(Node node, int number, boolean white) {
+            return number + (white ? ". " : "... ") + node.moveStr;
+        }
     }
 
-    /** Set comments associated with current position. "commInfo" must be an object
-     *  (possibly modified) previously returned from getComments(). */
-    public final synchronized void setComments(CommentInfo commInfo) {
-        game.setComments(commInfo);
+    public final synchronized EditTarget editTarget() {
+        return new EditTarget(game);
+    }
+
+    public final synchronized boolean isCurrent(EditTarget target) {
+        return target.node == game.tree.currentNode;
+    }
+
+    /** Opening or cancelling the editor must leave the PGN untouched. */
+    public final synchronized CommentInfo getComments() {
+        return game.draftComments();
+    }
+
+    public final synchronized boolean setComments(CommentInfo commInfo) {
+        if (!game.setComments(commInfo))
+            return false;
         gameTextListener.clear();
         updateGUI();
+        return true;
     }
 
     /** Return true if localized piece names should be used. */

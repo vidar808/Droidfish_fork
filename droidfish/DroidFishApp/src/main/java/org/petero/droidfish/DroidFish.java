@@ -948,7 +948,7 @@ public class DroidFish extends AppCompatActivity
         cb.setSquareActivationListener(cbpListener);
 
         moveList.setOnLongClickListener(v -> {
-            reShowDialog(MOVELIST_MENU_DIALOG);
+            showGameEditor();
             return true;
         });
         thinking.setOnLongClickListener(v -> {
@@ -1425,6 +1425,7 @@ public class DroidFish extends AppCompatActivity
         NEW_GAME,
         SET_STRENGTH,
         EDIT_BOARD,
+        EDIT_GAME,
         SETTINGS,
         FILE_MENU,
         RESIGN,
@@ -1456,6 +1457,7 @@ public class DroidFish extends AppCompatActivity
             new DrawerItem(DrawerItemId.NEW_GAME, R.string.option_new_game),
             new DrawerItem(DrawerItemId.SET_STRENGTH, R.string.set_engine_strength),
             new DrawerItem(DrawerItemId.EDIT_BOARD, R.string.option_edit_board),
+            new DrawerItem(DrawerItemId.EDIT_GAME, R.string.edit_game),
             new DrawerItem(DrawerItemId.FILE_MENU, R.string.option_file),
             new DrawerItem(DrawerItemId.SELECT_BOOK, R.string.option_select_book),
             new DrawerItem(DrawerItemId.OPENING_EXPLORER, R.string.option_opening_explorer),
@@ -1474,6 +1476,7 @@ public class DroidFish extends AppCompatActivity
         });
 
         final DrawerItem[] rightItems = new DrawerItem[] {
+            new DrawerItem(DrawerItemId.EDIT_GAME, R.string.edit_game),
             new DrawerItem(DrawerItemId.RESIGN, R.string.option_resign_game),
             new DrawerItem(DrawerItemId.FORCE_MOVE, R.string.option_force_computer_move),
             new DrawerItem(DrawerItemId.DRAW, R.string.option_draw),
@@ -1497,6 +1500,13 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_E && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
+                drawerLayout != null && !drawerLayout.isDrawerVisible(Gravity.LEFT) &&
+                !drawerLayout.isDrawerVisible(Gravity.RIGHT)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                showGameEditor();
+            return true;
+        }
         return BoardMenus.handleMenuKey(drawerLayout, event) || super.dispatchKeyEvent(event);
     }
 
@@ -1529,6 +1539,9 @@ public class DroidFish extends AppCompatActivity
             break;
         case SET_STRENGTH:
             reShowDialog(SET_STRENGTH_DIALOG);
+            break;
+        case EDIT_GAME:
+            showGameEditor();
             break;
         case EDIT_BOARD:
             startEditBoard(ctrl.getFEN());
@@ -2219,7 +2232,6 @@ public class DroidFish extends AppCompatActivity
     static private final int SET_COLOR_THEME_DIALOG = 9;
     static private final int GAME_MODE_DIALOG = 10;
     static private final int SELECT_PGN_SAVE_NEWFILE_DIALOG = 11;
-    static private final int MOVELIST_MENU_DIALOG = 12;
     static private final int THINKING_MENU_DIALOG = 13;
     static private final int GO_BACK_MENU_DIALOG = 14;
     static private final int GO_FORWARD_MENU_DIALOG = 15;
@@ -2261,7 +2273,6 @@ public class DroidFish extends AppCompatActivity
         case SELECT_PGN_SAVE_NEWFILE_DIALOG: return selectPgnSaveNewFileDialog();
         case SET_COLOR_THEME_DIALOG:         return setColorThemeDialog();
         case GAME_MODE_DIALOG:               return gameModeDialog();
-        case MOVELIST_MENU_DIALOG:           return moveListMenuDialog();
         case THINKING_MENU_DIALOG:           return thinkingMenuDialog();
         case GO_BACK_MENU_DIALOG:            return goBackMenuDialog();
         case GO_FORWARD_MENU_DIALOG:         return goForwardMenuDialog();
@@ -3049,69 +3060,13 @@ public class DroidFish extends AppCompatActivity
         d.show();
     }
 
-    private Dialog moveListMenuDialog() {
-        final int EDIT_HEADERS   = 0;
-        final int EDIT_COMMENTS  = 1;
-        final int ADD_ECO        = 2;
-        final int REMOVE_SUBTREE = 3;
-        final int MOVE_VAR_UP    = 4;
-        final int MOVE_VAR_DOWN  = 5;
-        final int ADD_NULL_MOVE  = 6;
-
+    private void showGameEditor() {
+        if (ctrl == null || moveListMenuDlg != null)
+            return;
         setAutoMode(AutoMode.OFF);
-        List<String> lst = new ArrayList<>();
-        final List<Integer> actions = new ArrayList<>();
-        lst.add(getString(R.string.edit_headers));      actions.add(EDIT_HEADERS);
-        if (ctrl.humansTurn()) {
-            lst.add(getString(R.string.edit_comments)); actions.add(EDIT_COMMENTS);
-        }
-        lst.add(getString(R.string.add_eco));           actions.add(ADD_ECO);
-        lst.add(getString(R.string.truncate_gametree)); actions.add(REMOVE_SUBTREE);
-        if (ctrl.canMoveVariationUp()) {
-            lst.add(getString(R.string.move_var_up));   actions.add(MOVE_VAR_UP);
-        }
-        if (ctrl.canMoveVariationDown()) {
-            lst.add(getString(R.string.move_var_down)); actions.add(MOVE_VAR_DOWN);
-        }
-
-        boolean allowNullMove =
-            (gameMode.analysisMode() ||
-             (gameMode.playerWhite() && gameMode.playerBlack() && !gameMode.clocksActive())) &&
-             !ctrl.inCheck();
-        if (allowNullMove) {
-            lst.add(getString(R.string.add_null_move)); actions.add(ADD_NULL_MOVE);
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(R.string.edit_game);
-        builder.setItems(lst.toArray(new String[0]), (dialog, item) -> {
-            switch (actions.get(item)) {
-            case EDIT_HEADERS:
-                editHeaders();
-                break;
-            case EDIT_COMMENTS:
-                editComments();
-                break;
-            case ADD_ECO:
-                ctrl.addECO();
-                break;
-            case REMOVE_SUBTREE:
-                ctrl.removeSubTree();
-                break;
-            case MOVE_VAR_UP:
-                ctrl.moveVariation(-1);
-                break;
-            case MOVE_VAR_DOWN:
-                ctrl.moveVariation(1);
-                break;
-            case ADD_NULL_MOVE:
-                ctrl.makeHumanNullMove();
-                break;
-            }
-            moveListMenuDlg = null;
-        });
-        AlertDialog alert = builder.create();
-        moveListMenuDlg = alert;
-        return alert;
+        moveListMenuDlg = new GameEditDialog(this, ctrl).menu(this::editHeaders);
+        moveListMenuDlg.setOnDismissListener(dialog -> moveListMenuDlg = null);
+        moveListMenuDlg.show();
     }
 
     /** Let the user edit the PGN headers. */
@@ -3162,44 +3117,6 @@ public class DroidFish extends AppCompatActivity
                 headers.put("Result", res);
             ctrl.setHeaders(headers);
             setBoardFlip(true);
-        });
-
-        builder.show();
-    }
-
-    /** Let the user edit comments related to a move. */
-    private void editComments() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(DroidFish.this);
-        builder.setTitle(R.string.edit_comments);
-        View content = View.inflate(DroidFish.this, R.layout.edit_comments, null);
-        builder.setView(content);
-
-        Game.CommentInfo commInfo = ctrl.getComments();
-
-        final TextView preComment, moveView, nag, postComment;
-        preComment = content.findViewById(R.id.ed_comments_pre);
-        moveView = content.findViewById(R.id.ed_comments_move);
-        nag = content.findViewById(R.id.ed_comments_nag);
-        postComment = content.findViewById(R.id.ed_comments_post);
-
-        preComment.setText(commInfo.preComment);
-        postComment.setText(commInfo.postComment);
-        moveView.setText(commInfo.move);
-        String nagStr = Node.nagStr(commInfo.nag).trim();
-        if ((nagStr.length() == 0) && (commInfo.nag > 0))
-            nagStr = String.format(Locale.US, "%d", commInfo.nag);
-        nag.setText(nagStr);
-
-        builder.setNegativeButton(R.string.cancel, null);
-        builder.setPositiveButton(android.R.string.ok, (dialog, which) -> {
-            String pre = preComment.getText().toString().trim();
-            String post = postComment.getText().toString().trim();
-            int nagVal = Node.strToNag(nag.getText().toString());
-
-            commInfo.preComment = pre;
-            commInfo.postComment = post;
-            commInfo.nag = nagVal;
-            ctrl.setComments(commInfo);
         });
 
         builder.show();

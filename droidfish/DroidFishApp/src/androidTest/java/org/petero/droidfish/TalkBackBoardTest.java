@@ -17,6 +17,8 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import androidx.drawerlayout.widget.DrawerLayout;
+
 import java.util.concurrent.TimeoutException;
 
 import org.junit.Assume;
@@ -82,6 +84,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             checkGameActions();
             editWithTalkBack();
             navigateHistory();
+            openSelectedMoveEditor();
             android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
         } finally {
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services);
@@ -167,6 +170,14 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void checkGameActions() {
+        openGameActions();
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        awaitWindow(board);
+        DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
+        main(() -> assertFalse(drawers.isDrawerVisible(android.view.Gravity.RIGHT)));
+    }
+
+    private void openGameActions() {
         View clock = activity.findViewById(R.id.black_clock);
         Rect bounds = new Rect();
         main(() -> {
@@ -177,7 +188,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
         explore(windowId(board), bounds, activity.getString(R.string.black));
         doubleTap(bounds);
-        androidx.drawerlayout.widget.DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
+        DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
         long deadline = SystemClock.uptimeMillis() + 4000;
         boolean[] open = new boolean[1];
         do {
@@ -187,9 +198,42 @@ public class TalkBackBoardTest extends BoardTestFixture {
         } while (SystemClock.uptimeMillis() < deadline);
         assertTrue("Double tap must open Game actions", open[0]);
         android.util.Log.i("BoardGesture", "Opened Game actions by double tap");
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    }
+
+    private void openSelectedMoveEditor() {
+        openGameActions();
         awaitWindow(board);
-        main(() -> assertFalse(drawers.isDrawerVisible(android.view.Gravity.RIGHT)));
+        String label = activity.getString(R.string.edit_game);
+        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        assertNotNull(root);
+        Rect bounds = new Rect();
+        for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+            if (node.isVisibleToUser() && label.contentEquals(node.getText()))
+                node.getBoundsInScreen(bounds);
+            node.recycle();
+        }
+        root.recycle();
+        assertFalse("Edit Game missing from Game actions", bounds.isEmpty());
+        explore(windowId(board), bounds, label);
+        doubleTap(bounds);
+        String target = activity.getString(R.string.edit_selected_move, "1... c6");
+        long deadline = SystemClock.uptimeMillis() + 6000;
+        do {
+            root = automation.getRootInActiveWindow();
+            if (root != null) {
+                boolean opened = root.getWindowId() != windowId(board) &&
+                        !root.findAccessibilityNodeInfosByText(target).isEmpty();
+                root.recycle();
+                if (opened) {
+                    android.util.Log.i("BoardGesture", "TalkBack opened Edit Game for selected 1... c6");
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                    awaitWindow(board);
+                    return;
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Edit Game did not expose " + target);
     }
 
     private void editWithTalkBack() {
@@ -291,7 +335,8 @@ public class TalkBackBoardTest extends BoardTestFixture {
             if (node != null) {
                 Rect actual = new Rect();
                 node.getBoundsInScreen(actual);
-                String desc = String.valueOf(node.getContentDescription());
+                String desc = String.valueOf(node.getContentDescription() != null
+                        ? node.getContentDescription() : node.getText());
                 last = desc + " at " + actual + " in window " + node.getWindowId();
                 boolean match = node.getWindowId() == window && bounds.equals(actual) && desc.startsWith(label);
                 node.recycle();
