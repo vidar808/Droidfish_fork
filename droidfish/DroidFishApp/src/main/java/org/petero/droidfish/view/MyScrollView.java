@@ -18,6 +18,8 @@
 
 package org.petero.droidfish.view;
 
+import org.petero.droidfish.R;
+
 import android.content.Context;
 import android.util.AttributeSet;
 import android.widget.ScrollView;
@@ -35,9 +37,14 @@ public class MyScrollView extends ScrollView {
         int width = getMeasuredWidth();
         int height = getMeasuredHeight();
         if (getParent() instanceof MyRelativeLayout) {
-            int parentHeight = ((MyRelativeLayout)getParent()).getNewHeight();
-            if (parentHeight > 0)
+            MyRelativeLayout panel = (MyRelativeLayout)getParent();
+            int parentHeight = panel.getNewHeight();
+            if (parentHeight > 0) {
                 height = Math.min(height, parentHeight * 3 / 4);
+                MoveListView moves = panel.findViewById(R.id.moveList);
+                if (moves != null)
+                    height = Math.min(height, Math.max(0, parentHeight - moves.getLineHeight()));
+            }
         }
         setMeasuredDimension(width, height);
     }

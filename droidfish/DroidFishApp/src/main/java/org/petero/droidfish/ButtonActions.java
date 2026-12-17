@@ -18,6 +18,9 @@
 
 package org.petero.droidfish;
 
+import com.caverock.androidsvg.SVG;
+import com.caverock.androidsvg.SVGParseException;
+
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.view.View;
@@ -115,8 +118,19 @@ public class ButtonActions {
                 visible = true;
             menuActions.add(a);
         }
-        if (button != null)
+        if (button != null) {
             button.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (!visible)
+                return;
+            int label = mainAction != null ? mainAction.getName() : menuTitle;
+            button.setContentDescription(button.getResources().getString(label));
+            try {
+                button.setImageDrawable(new SVGPictureDrawable(SVG.getFromResource(
+                        button.getResources(), getIcon())));
+            } catch (SVGParseException e) {
+                button.setImageResource(android.R.drawable.ic_menu_more);
+            }
+        }
     }
 
     /** Get icon resource for button. */

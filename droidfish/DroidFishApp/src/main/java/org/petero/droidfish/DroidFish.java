@@ -71,8 +71,6 @@ import org.petero.droidfish.view.MoveListView;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
 
-import com.caverock.androidsvg.SVG;
-import com.caverock.androidsvg.SVGParseException;
 import com.kalab.chess.enginesupport.ChessEngine;
 import com.kalab.chess.enginesupport.ChessEngineResolver;
 
@@ -96,12 +94,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.content.res.Resources.NotFoundException;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
-import android.graphics.drawable.StateListDrawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
@@ -125,13 +121,11 @@ import android.text.style.StyleSpan;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Pair;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup.LayoutParams;
 import android.view.View.OnClickListener;
 import android.view.View.OnTouchListener;
 import android.view.WindowManager;
@@ -139,8 +133,6 @@ import android.webkit.WebView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.ImageButton;
-import android.widget.ImageView.ScaleType;
 import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -181,9 +173,7 @@ public class DroidFish extends AppCompatActivity
     private MoveListView moveList;
     private View thinkingScroll;
     private TextView thinking;
-    private View buttons;
-    private ImageButton custom1Button, custom2Button, custom3Button;
-    private ImageButton flipButton, modeButton, undoButton, redoButton;
+    private TextView modeButton;
     private ButtonActions custom1ButtonActions, custom2ButtonActions, custom3ButtonActions;
     private TextView whiteTitleText, blackTitleText, engineTitleText;
     private View secondTitleLine;
@@ -1015,27 +1005,25 @@ public class DroidFish extends AppCompatActivity
             return true;
         });
 
-        buttons = findViewById(R.id.buttons);
-        custom1Button = findViewById(R.id.custom1Button);
-        custom1ButtonActions.setImageButton(custom1Button, this);
-        custom2Button = findViewById(R.id.custom2Button);
-        custom2ButtonActions.setImageButton(custom2Button, this);
-        custom3Button = findViewById(R.id.custom3Button);
-        custom3ButtonActions.setImageButton(custom3Button, this);
+        custom1ButtonActions.setImageButton(findViewById(R.id.custom1Button), this);
+        custom2ButtonActions.setImageButton(findViewById(R.id.custom2Button), this);
+        custom3ButtonActions.setImageButton(findViewById(R.id.custom3Button), this);
 
-        flipButton = findViewById(R.id.flipButton);
+        findViewById(R.id.quickPlayButton).setOnClickListener(v -> showQuickPlayDialog());
+        View flipButton = findViewById(R.id.flipButton);
         flipButton.setOnClickListener(v -> {
             boardFlipped = !cb.flipped;
             setBooleanPref("boardFlipped", boardFlipped);
             cb.setFlipped(boardFlipped);
         });
         modeButton = findViewById(R.id.modeButton);
+        modeButton.setVisibility(View.VISIBLE);
         modeButton.setOnClickListener(v -> showDialog(GAME_MODE_DIALOG));
         modeButton.setOnLongClickListener(v -> {
             drawerLayout.openDrawer(Gravity.LEFT);
             return true;
         });
-        undoButton = findViewById(R.id.undoButton);
+        View undoButton = findViewById(R.id.undoButton);
         undoButton.setOnClickListener(v -> {
             setAutoMode(AutoMode.OFF);
             ctrl.undoMove();
@@ -1044,7 +1032,7 @@ public class DroidFish extends AppCompatActivity
             reShowDialog(GO_BACK_MENU_DIALOG);
             return true;
         });
-        redoButton = findViewById(R.id.redoButton);
+        View redoButton = findViewById(R.id.redoButton);
         redoButton.setOnClickListener(v -> {
             setAutoMode(AutoMode.OFF);
             ctrl.redoMove();
@@ -1181,7 +1169,7 @@ public class DroidFish extends AppCompatActivity
 
         DroidFishApp.setLanguage(this, restartIfLangChange);
         int fontSize = getIntSetting("fontSize", 12);
-        int statusFontSize = fontSize;
+        int statusFontSize = Math.max(14, fontSize);
         Configuration config = getResources().getConfiguration();
         if (config.orientation == Configuration.ORIENTATION_PORTRAIT)
             statusFontSize = Math.min(statusFontSize, 16);
@@ -1287,6 +1275,8 @@ public class DroidFish extends AppCompatActivity
 
     private void overrideViewAttribs() {
         Util.overrideViewAttribs(findViewById(R.id.main));
+        PlayToolbar toolbar = findViewById(R.id.buttons);
+        toolbar.updateColors();
     }
 
     /**
@@ -1317,61 +1307,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     private void updateButtons() {
-        boolean largeButtons = settings.getBoolean("largeButtons", false);
-        Resources r = getResources();
-        int bWidth  = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 36, r.getDisplayMetrics()));
-        int bHeight = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 32, r.getDisplayMetrics()));
-        if (largeButtons) {
-            if (custom1ButtonActions.isEnabled() &&
-                custom2ButtonActions.isEnabled() &&
-                custom3ButtonActions.isEnabled()) {
-                Configuration config = getResources().getConfiguration();
-                if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                    bWidth  = bWidth  * 6 / 5;
-                    bHeight = bHeight * 6 / 5;
-                } else {
-                    bWidth  = bWidth  * 5 / 4;
-                    bHeight = bHeight * 5 / 4;
-                }
-            } else {
-                bWidth  = bWidth  * 3 / 2;
-                bHeight = bHeight * 3 / 2;
-            }
-        }
-        SVG svg = null;
-        try {
-            svg = SVG.getFromResource(getResources(), R.raw.touch);
-        } catch (SVGParseException ignore) {
-        }
-        setButtonData(custom1Button, bWidth, bHeight, custom1ButtonActions.getIcon(), svg);
-        setButtonData(custom2Button, bWidth, bHeight, custom2ButtonActions.getIcon(), svg);
-        setButtonData(custom3Button, bWidth, bHeight, custom3ButtonActions.getIcon(), svg);
-        setButtonData(flipButton, bWidth, bHeight, R.raw.flip, svg);
-        setButtonData(modeButton, bWidth, bHeight, R.raw.mode, svg);
-        setButtonData(undoButton, bWidth, bHeight, R.raw.left, svg);
-        setButtonData(redoButton, bWidth, bHeight, R.raw.right, svg);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void setButtonData(ImageButton button, int bWidth, int bHeight,
-                                     int svgResId, SVG touched) {
-        SVG svg = null;
-        try {
-            svg = SVG.getFromResource(getResources(), svgResId);
-        } catch (SVGParseException ignore) {
-        }
-        button.setBackgroundDrawable(new SVGPictureDrawable(svg));
-
-        StateListDrawable sld = new StateListDrawable();
-        sld.addState(new int[]{android.R.attr.state_pressed}, new SVGPictureDrawable(touched));
-        button.setImageDrawable(sld);
-
-        LayoutParams lp = button.getLayoutParams();
-        lp.height = bHeight;
-        lp.width = bWidth;
-        button.setLayoutParams(lp);
-        button.setPadding(0,0,0,0);
-        button.setScaleType(ScaleType.FIT_XY);
+        PlayToolbar toolbar = findViewById(R.id.buttons);
+        toolbar.setLargeButtons(settings.getBoolean("largeButtons", false));
     }
 
     @SuppressLint("Wakelock")
@@ -1421,6 +1358,11 @@ public class DroidFish extends AppCompatActivity
             if (elo != Integer.MAX_VALUE)
                 eName = String.format(Locale.US, "%s: %d", eName, elo);
         engineTitleText.setText(eName);
+        boolean engineActive = gameMode.analysisMode() || !gameMode.playerWhite() || !gameMode.playerBlack();
+        engineTitleText.setVisibility(engineActive ? View.VISIBLE : View.GONE);
+        String mode = getString(NewGameDialog.modeLabel(gameMode.getModeNr()));
+        modeButton.setText(mode + " ▾");
+        modeButton.setContentDescription(mode + ", " + getString(R.string.select_game_mode));
     }
 
     /** Update center field in second header line. */
@@ -1608,7 +1550,7 @@ public class DroidFish extends AppCompatActivity
 
         switch (id) {
         case NEW_GAME:
-            showDialog(NEW_GAME_DIALOG);
+            reShowDialog(NEW_GAME_DIALOG);
             break;
         case SET_STRENGTH:
             reShowDialog(SET_STRENGTH_DIALOG);
@@ -2366,13 +2308,8 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog newGameDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(R.string.option_new_game);
-        builder.setMessage(R.string.start_new_game);
-        builder.setNeutralButton(R.string.yes, (dialog, which) -> startNewGame(2));
-        builder.setNegativeButton(R.string.white, (dialog, which) -> startNewGame(0));
-        builder.setPositiveButton(R.string.black, (dialog, which) -> startNewGame(1));
-        return builder.create();
+        return NewGameDialog.create(this, gameMode, timeToString(timeControl),
+                                    movesPerSession, timeIncrement, this::startNewGame);
     }
 
     private Dialog setStrengthDialog() {
@@ -2475,14 +2412,11 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private void startNewGame(int type) {
-        if (type != 2) {
-            int gameModeType = (type == 0) ? GameMode.PLAYER_WHITE : GameMode.PLAYER_BLACK;
-            Editor editor = settings.edit();
-            String gameModeStr = String.format(Locale.US, "%d", gameModeType);
-            editor.putString("gameMode", gameModeStr);
-            editor.apply();
+    private void startNewGame(int gameModeType) {
+        if (gameModeType != gameMode.getModeNr()) {
+            settings.edit().putString("gameMode", Integer.toString(gameModeType)).apply();
             gameMode = new GameMode(gameModeType);
+            maybeAutoModeOff(gameMode);
         }
         TimeControlData tcData = new TimeControlData();
         tcData.setTimeControl(timeControl, movesPerSession, timeIncrement);
@@ -4196,6 +4130,8 @@ public class DroidFish extends AppCompatActivity
 
     @Override
     public void reportEngineName(String engine) {
+        if (gameMode != null && gameMode.playerWhite() && gameMode.playerBlack() && !gameMode.analysisMode())
+            return;
         String msg = String.format(Locale.US, "%s: %s",
                                    getString(R.string.engine), engine);
         DroidFishApp.toast(msg, Toast.LENGTH_SHORT);

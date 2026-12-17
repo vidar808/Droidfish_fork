@@ -22,47 +22,62 @@
         <TextView
             android:id="@+id/white_clock"
             style="?android:attr/windowTitleStyle"
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="3"
             android:ellipsize="marquee"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:gravity="left"
+            android:gravity="left|center_vertical"
             android:marqueeRepeatLimit="marquee_forever"
             android:scrollHorizontally="false"
             android:singleLine="true"
             android:textSize="14sp"
+            android:fontFamily="sans-serif-condensed"
             android:tag="title" />
 
-        <TextView
-            android:id="@+id/title_text"
-            style="?android:attr/windowTitleStyle"
-            android:layout_width="fill_parent"
+        <Button
+            android:id="@+id/modeButton"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_weight="4"
+            android:minHeight="48dp"
+            android:padding="0dp"
+            android:background="?android:attr/selectableItemBackground"
             android:gravity="center"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
             android:textSize="14sp"
-            android:tag="title"
-            android:ellipsize="middle"
-            android:text="@string/app_name" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/black_clock"
             style="?android:attr/windowTitleStyle"
-            android:layout_width="fill_parent"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_weight="3"
             android:ellipsize="marquee"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:gravity="right"
+            android:gravity="right|center_vertical"
             android:marqueeRepeatLimit="marquee_forever"
             android:scrollHorizontally="true"
             android:singleLine="true"
             android:textSize="14sp"
+            android:fontFamily="sans-serif-condensed"
             android:tag="title" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/title_text"
+        style="?android:attr/windowTitleStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textSize="12sp"
+        android:tag="title"
+        android:singleLine="true"
+        android:ellipsize="middle" />
 
     <LinearLayout
         android:id="@+id/second_title_line"

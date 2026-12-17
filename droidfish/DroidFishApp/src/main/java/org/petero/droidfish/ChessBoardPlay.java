@@ -27,6 +27,7 @@ import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.MoveListView;
 
 import android.content.Context;
 import android.content.res.Configuration;
@@ -39,8 +40,10 @@ import android.util.AttributeSet;
 import android.util.Pair;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.view.ViewCompat;
@@ -85,6 +88,37 @@ public class ChessBoardPlay extends ChessBoard {
                 accessibility.invalidateRoot();
             });
         }
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        super.onMeasure(widthSpec, heightSpec);
+        if (getId() != R.id.chessboard || !(getParent() instanceof View)
+                || MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED)
+            return;
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // Squarer windows need room beside the board for four targets and Quick Play.
+            int panel = getResources().getDimensionPixelSize(R.dimen.play_panel_width);
+            int width = MeasureSpec.getSize(widthSpec);
+            int available = Math.max(width / 3, width - panel);
+            setMeasuredDimension(Math.min(getMeasuredWidth(), available), getMeasuredHeight());
+            return;
+        }
+        // The title has already been measured. Reserve the controls and a line each for
+        // moves and thinking. Allow a second status line so thinking does not shift the board.
+        View parent = (View)getParent();
+        View toolbar = parent.findViewById(R.id.buttons);
+        TextView status = parent.findViewById(R.id.status);
+        MoveListView moves = parent.findViewById(R.id.moveList);
+        if (toolbar == null || status == null || moves == null)
+            return;
+        int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        toolbar.measure(widthSpec, wrap);
+        status.measure(widthSpec, wrap);
+        int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
+                + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
+        int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
+                - statusHeight - 2 * moves.getLineHeight();
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.max(0, Math.min(getMeasuredHeight(), available)));
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
