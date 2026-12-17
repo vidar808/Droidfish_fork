@@ -31,8 +31,6 @@ import android.widget.Toast;
 
 import android.os.Environment;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Locale;
@@ -69,24 +67,7 @@ public class DroidFishApp extends Application {
                 pw.println();
                 String trace = sw.toString();
                 Log.e(TAG, "FATAL CRASH:\n" + trace);
-                boolean written = false;
-                try {
-                    File extDir = new File(FileUtil.storageRoot(), "DroidFish");
-                    if (extDir.exists() || extDir.mkdirs()) {
-                        File crashFile = new File(extDir, "crash_log.txt");
-                        FileWriter fw = new FileWriter(crashFile, true);
-                        fw.write(trace);
-                        fw.close();
-                        written = true;
-                    }
-                } catch (Exception ignore) {
-                }
-                if (!written) {
-                    File crashFile = new File(getFilesDir(), "crash_log.txt");
-                    FileWriter fw = new FileWriter(crashFile, true);
-                    fw.write(trace);
-                    fw.close();
-                }
+                CrashReport.write(getNoBackupFilesDir(), trace);
             } catch (Exception ignore) {
             }
             if (defaultHandler != null)
