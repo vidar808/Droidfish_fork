@@ -1,6 +1,7 @@
 package org.petero.droidfish.book;
 
 import org.petero.droidfish.DroidFishApp;
+import org.petero.droidfish.R;
 import org.petero.droidfish.book.DroidBook.BookEntry;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
@@ -74,10 +75,14 @@ public final class LocalExplorerBook implements IOpeningBook, OpeningExplorer {
                 try (LocalBookDatabase db = new LocalBookDatabase(path)) {
                     result = db.query(copy);
                     String lines = db.metadata("lines");
-                    description = db.metadata("source") + " · " + db.metadata("games") + " games" +
-                            (lines.isEmpty() || "0".equals(lines) ? "" : " · " + lines + " lines") +
-                            " · " + (Integer.parseInt(db.metadata("plies")) / 2) +
-                            " moves · " + db.metadata("license");
+                    android.content.Context app = DroidFishApp.getContext();
+                    description = db.metadata("source") + " · " +
+                            app.getString(R.string.explorer_source_games, db.metadata("games")) +
+                            (lines.isEmpty() || "0".equals(lines) ? "" :
+                                    " · " + app.getString(R.string.explorer_source_lines, lines)) +
+                            " · " + app.getString(R.string.explorer_source_moves,
+                                    Integer.parseInt(db.metadata("plies")) / 2) +
+                            " · " + db.metadata("license");
                     error = "";
                 }
             } catch (Exception e) {

@@ -36,11 +36,7 @@ import org.petero.droidfish.book.DroidBook;
 
 import java.util.ArrayList;
 
-/**
- * ListView adapter for opening explorer move rows.
- * Matches the Lichess table layout: Move | %games | count | W/D/L bar.
- * Appends a summary row (sigma) when multiple moves exist.
- */
+/** Games and move share next to the White, draw and Black results. */
 public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
     private final LayoutInflater inflater;
     private final ArrayList<ExplorerMove> moves;
@@ -68,7 +64,7 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             sumDraws = result.totalDraws;
             sumBlack = result.totalBlack;
             totalAllGames = sumWhite + sumDraws + sumBlack;
-            hasSummary = moves.size() > 1;
+            hasSummary = moves.size() > 1 && totalAllGames > 0;
         }
         notifyDataSetChanged();
     }
@@ -86,6 +82,11 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
     }
 
     @Override
+    public boolean areAllItemsEnabled() {
+        return false; // The totals row is informational.
+    }
+
+    @Override
     public boolean isEnabled(int position) {
         return position < moves.size(); // summary row not clickable
     }
@@ -100,6 +101,8 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             holder.gamePct = convertView.findViewById(R.id.gamePct);
             holder.gameCount = convertView.findViewById(R.id.gameCount);
             holder.wdlBar = convertView.findViewById(R.id.wdlBar);
+            holder.outcomes = new TextView[] {convertView.findViewById(R.id.whitePct),
+                    convertView.findViewById(R.id.drawPct), convertView.findViewById(R.id.blackPct)};
             convertView.setTag(holder);
         } else {
             holder = (ViewHolder) convertView.getTag();
@@ -107,14 +110,16 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
 
         boolean isSummary = hasSummary && position == moves.size();
 
+        String label;
+        long count;
+        String share = "";
         if (isSummary) {
             // Summary row
             holder.san.setText("\u03A3"); // sigma
             holder.san.setTypeface(null, Typeface.NORMAL);
             holder.san.setTextColor(0xFFE8E6E3);
-            long total = sumWhite + sumDraws + sumBlack;
-            holder.gamePct.setText("");
-            holder.gameCount.setText(LichessExplorerBook.formatNumber(total));
+            label = getContext().getString(R.string.explorer_total);
+            count = totalAllGames;
             holder.setResults(sumWhite, sumDraws, sumBlack);
             convertView.setBackgroundColor(0x1ABAB6AD);
         } else {
@@ -129,17 +134,32 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
             else if (move.lineType == DroidBook.LINE_GAMBIT_MUTUAL) color = theme.getColor(ColorTheme.GAMBIT_MUTUAL);
             holder.san.setTextColor(color);
 
-            long moveTotal = move.totalGames();
-            holder.gamePct.setText(moveTotal > 0 && totalAllGames > 0
-                    ? Math.round(moveTotal * 100f / totalAllGames) + "%" : "");
-            if (moveTotal > 0)
-                holder.gameCount.setText(LichessExplorerBook.formatNumber(moveTotal));
-            else
-                holder.gameCount.setText(move.lineCount > 0 ? getContext().getString(R.string.explorer_curated_move) : "");
+            label = move.san;
+            count = move.totalGames();
+            if (count > 0 && totalAllGames > 0) {
+                long rounded = Math.round(count * 100d / totalAllGames);
+                share = rounded == 0 ? "<1%" : rounded == 100 && count < totalAllGames ? ">99%" : rounded + "%";
+            }
             holder.setResults(move.white, move.draws, move.black);
             convertView.setBackgroundColor(0x00000000);
         }
 
+        holder.gamePct.setText(share);
+        holder.gamePct.setVisibility(share.isEmpty() ? View.GONE : View.VISIBLE);
+        if (count > 0) {
+            holder.gameCount.setText(count < 10000 ? String.valueOf(count) :
+                    LichessExplorerBook.formatNumber(count));
+            label += ", " + getContext().getString(R.string.explorer_hdr_games) + " " + count;
+            if (!share.isEmpty()) label += ", " + getContext().getString(R.string.explorer_share, share);
+            label += ", " + getContext().getString(R.string.white) + " " + holder.outcomes[0].getText()
+                    + ", " + getContext().getString(R.string.explorer_draw) + " " + holder.outcomes[1].getText()
+                    + ", " + getContext().getString(R.string.black) + " " + holder.outcomes[2].getText();
+        } else {
+            boolean line = getItem(position).lineCount > 0;
+            holder.gameCount.setText(line ? getContext().getString(R.string.explorer_curated_move) : "—");
+            label += ", " + getContext().getString(line ? R.string.explorer_line_hint : R.string.explorer_no_stats);
+        }
+        convertView.setContentDescription(label);
         return convertView;
     }
 
@@ -148,11 +168,15 @@ public class ExplorerMoveAdapter extends ArrayAdapter<ExplorerMove> {
         TextView gamePct;
         TextView gameCount;
         WDLBarView wdlBar;
+        TextView[] outcomes;
 
         void setResults(long white, long draws, long black) {
             int[] pct = OpeningExplorer.percentages(white, draws, black);
+            boolean available = pct[0] + pct[1] + pct[2] > 0;
+            for (int i = 0; i < outcomes.length; i++)
+                outcomes[i].setText(available ? pct[i] + "%" : "");
             wdlBar.setPercentages(pct[0], pct[1], pct[2]);
-            wdlBar.setContentDescription(pct[0] + pct[1] + pct[2] == 0 ? null :
+            wdlBar.setContentDescription(!available ? null :
                     wdlBar.getResources().getString(R.string.explorer_hdr_wdb) + ", " +
                     pct[0] + "% / " + pct[1] + "% / " + pct[2] + "%");
         }

@@ -103,6 +103,39 @@ public class LocalExplorerTest {
         });
     }
 
+    @Test public void rareMovesAndLinesAreDistinctFromZeroResultsAndTotals() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(context, new ArrayList<>());
+            ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+            moves.add(new OpeningExplorer.ExplorerMove("e2e4", "e4", 999, 0, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("c2c4", "c4", 0, 1, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("g1f3", "Nf3", 0, 0, 0, 0, 1, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 999, 1, 0, moves));
+            ListView list = new ListView(context);
+            View row = adapter.getView(0, null, list);
+            android.widget.TextView share = row.findViewById(R.id.gamePct);
+            android.widget.TextView draw = row.findViewById(R.id.drawPct);
+            assertEquals(">99%", share.getText().toString());
+            assertEquals("0%", draw.getText().toString());
+            assertTrue(row.getContentDescription().toString().contains("999"));
+            adapter.getView(1, row, list);
+            assertEquals("<1%", share.getText().toString());
+            assertEquals("100%", draw.getText().toString());
+            assertTrue(row.getContentDescription().toString().contains(context.getString(R.string.explorer_draw) + " 100%"));
+            adapter.getView(2, row, list);
+            assertEquals("", draw.getText().toString());
+            assertFalse(row.getContentDescription().toString().contains("%"));
+            assertFalse(adapter.areAllItemsEnabled());
+            assertFalse(adapter.isEnabled(3));
+            adapter.getView(3, row, list);
+            assertTrue(row.getContentDescription().toString().contains("1000"));
+            moves.subList(0, 2).clear();
+            moves.add(new OpeningExplorer.ExplorerMove("a2a4", "a4", 0, 0, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 0, 0, 0, moves));
+            assertEquals(2, adapter.getCount());
+        });
+    }
+
     @Test public void importedTranspositionsKeepEachMoveResultIndependent() throws Exception {
         File source = pgn(GAMES);
         try {

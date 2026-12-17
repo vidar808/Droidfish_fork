@@ -28,6 +28,10 @@
 
             <LinearLayout
                 android:id="@+id/explorerLine"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -69,6 +73,7 @@
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="48dp"
+            android:id="@+id/sourceScroll"
             android:fillViewport="true"
             android:background="#FF2B2926">
 
@@ -116,7 +121,6 @@
                 android:layout_weight="1"
                 android:paddingLeft="4dp"
                 android:paddingRight="4dp"
-                android:textSize="11sp"
                 android:text="@string/explorer_info" />
 
             <Button
@@ -132,40 +136,29 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="24dp"
-            android:gravity="center_vertical"
-            android:paddingLeft="7dp"
-            android:paddingRight="7dp"
+            android:id="@+id/explorerColumns"
+            android:layout_height="30dp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
             android:background="#FF2B2926">
 
             <TextView
-                android:layout_width="61dp"
-                android:layout_height="wrap_content"
-                android:text="@string/explorer_hdr_move"
-                android:includeFontPadding="false"
-                android:textSize="11sp"
-                android:textColor="#FFBAB6AD" />
+                style="@style/ExplorerColumn"
+                android:layout_width="58dp"
+                android:layout_weight="0"
+                android:paddingLeft="0dp"
+                android:gravity="start|center_vertical"
+                android:text="@string/explorer_hdr_move" />
 
             <TextView
-                android:layout_width="114dp"
-                android:layout_height="wrap_content"
-                android:text="@string/explorer_hdr_games"
-                android:includeFontPadding="false"
-                android:textSize="11sp"
-                android:textColor="#FFBAB6AD"
-                android:gravity="end"
-                android:paddingRight="6dp" />
+                style="@style/ExplorerColumn"
+                android:layout_width="74dp"
+                android:layout_weight="0"
+                android:text="@string/explorer_hdr_games" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/explorer_hdr_wdb"
-                android:includeFontPadding="false"
-                android:textSize="11sp"
-                android:textColor="#FFBAB6AD"
-                android:gravity="center" />
+            <TextView style="@style/ExplorerColumn" android:text="@string/white" />
+            <TextView style="@style/ExplorerColumn" android:text="@string/explorer_draw" />
+            <TextView style="@style/ExplorerColumn" android:text="@string/black" />
         </LinearLayout>
 
         <ListView

@@ -20,8 +20,8 @@ package org.petero.droidfish.activities;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.preference.PreferenceManager;
-import org.petero.droidfish.ColorTheme;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -35,6 +35,8 @@ import android.widget.Button;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import org.petero.droidfish.ColorTheme;
+import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.R;
 import org.petero.droidfish.activities.util.ChessBoardExplorer;
 import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
@@ -100,8 +102,13 @@ public class OpeningExplorerActivity extends Activity {
     private static final float SWIPE_THRESHOLD_DP = 40;
 
     private static final String[] DB_VALUES = {"local", "imported", "masters", "lichess", "player"};
-    private static final int COLOR_TAB_ACTIVE   = 0xFFE8E6E3;
+    private static final int COLOR_TAB_ACTIVE   = 0xFF99DECE;
     private static final int COLOR_TAB_INACTIVE = 0xFFBAB6AD;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(DroidFishApp.setLanguage(base, false));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -327,6 +334,7 @@ public class OpeningExplorerActivity extends Activity {
         selectedDbIndex = index;
         updateTabAppearance();
         setupExplorerOptions(DB_VALUES[index]);
+        moveListView.setSelection(0);
         refreshExplorer();
     }
 
@@ -342,6 +350,9 @@ public class OpeningExplorerActivity extends Activity {
                 tabs[i].setTypeface(null, Typeface.NORMAL);
             }
         }
+        TextView selected = tabs[selectedDbIndex];
+        selected.post(() -> selected.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, selected.getWidth(), selected.getHeight()), true));
     }
 
     private void setupExplorerOptions(String db) {
@@ -425,86 +436,59 @@ public class OpeningExplorerActivity extends Activity {
 
     private void refreshExplorer() {
         updatePlayButton();
+        updateNavButtons();
         if (selectedDbIndex >= 2)
             sourceInfo = getString(R.string.explorer_online_description);
         if (selectedDbIndex >= 2 && apiToken.isEmpty()) {
-            statusText.setText(R.string.explorer_api_token_required);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
-            adapter.updateMoves(null);
-            updateNavButtons();
+            showStatus(getString(R.string.explorer_api_token_required));
             return;
         }
         if (selectedDbIndex == 1 && !LocalBookDatabase.importedFile(this).isFile()) {
-            statusText.setText(R.string.explorer_import_help);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
-            adapter.updateMoves(null);
             sourceInfo = getString(R.string.explorer_import_help);
-            updateNavButtons();
+            showStatus(sourceInfo);
             return;
         }
         if (DB_VALUES[selectedDbIndex].equals("player") && playerName.isEmpty()) {
-            showPlayerNameRequired();
-            updateNavButtons();
+            showStatus(getString(R.string.explorer_player_name_required));
             return;
         }
-        Position pos = currentPos();
         OpeningExplorer provider = selectedDbIndex == 0 ? localBook : selectedDbIndex == 1 ? importedBook : explorerBook;
-        ExplorerResult result = provider.getExplorerResult(pos);
+        ExplorerResult result = provider.getExplorerResult(currentPos());
         if (selectedDbIndex < 2) {
             LocalExplorerBook selected = selectedDbIndex == 0 ? localBook : importedBook;
             String detail = getString(selectedDbIndex == 0 ? R.string.explorer_local_description
                     : R.string.explorer_imported_description);
             sourceInfo = selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail;
             if (!selected.getError().isEmpty()) {
-                statusText.setText(getString(R.string.explorer_book_error, selected.getError()));
-                statusText.setVisibility(View.VISIBLE);
-                moveListView.setVisibility(View.GONE);
-                board.setMoveHints(null);
-                adapter.updateMoves(null);
-                updateNavButtons();
+                showStatus(getString(R.string.explorer_book_error, selected.getError()));
                 return;
             }
         }
-
-        if (result != null) {
-            showResult(result);
-        } else {
-            showLoading();
+        if (result == null) {
+            showStatus(getString(R.string.explorer_loading));
+            return;
         }
-        updateNavButtons();
-    }
-
-    private void showPlayerNameRequired() {
-        statusText.setText(R.string.explorer_player_name_required);
-        statusText.setVisibility(View.VISIBLE);
-        moveListView.setVisibility(View.GONE);
-        board.setMoveHints(null);
-        adapter.updateMoves(null);
-    }
-
-    private void showResult(ExplorerResult result) {
-        statusText.setVisibility(View.GONE);
-        moveListView.setVisibility(View.VISIBLE);
-        adapter.updateMoves(result);
-
-        if (result.opening != null && !result.opening.isEmpty()) {
-            openingNameView.setText(result.opening);
-        } else {
-            openingNameView.setText(R.string.opening_explorer_title);
-        }
-
         if (result.moves.isEmpty()) {
-            statusText.setText(selectedDbIndex < 2 ? R.string.explorer_local_no_data : R.string.explorer_no_data);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
+            showStatus(getString(selectedDbIndex < 2 ? R.string.explorer_local_no_data : R.string.explorer_no_data));
         } else {
+            statusText.setVisibility(View.GONE);
+            moveListView.setVisibility(View.VISIBLE);
+            findViewById(R.id.explorerColumns).setVisibility(View.VISIBLE);
+            adapter.updateMoves(result);
             updateMoveArrows(result);
         }
+        openingNameView.setText(result.opening != null && !result.opening.isEmpty() ?
+                result.opening : getString(R.string.opening_explorer_title));
+    }
+
+    private void showStatus(String message) {
+        openingNameView.setText(R.string.opening_explorer_title);
+        statusText.setText(message);
+        statusText.setVisibility(View.VISIBLE);
+        findViewById(R.id.explorerColumns).setVisibility(View.GONE);
+        moveListView.setVisibility(View.GONE);
+        adapter.updateMoves(null);
+        board.setMoveHints(null);
     }
 
     private void updateMoveArrows(ExplorerResult result) {
@@ -530,13 +514,6 @@ public class OpeningExplorerActivity extends Activity {
         int[] hintTypes = new int[types.size()];
         for (int i = 0; i < types.size(); i++) hintTypes[i] = types.get(i);
         board.setMoveHints(hints.isEmpty() ? null : hints, hintTypes);
-    }
-
-    private void showLoading() {
-        statusText.setText(R.string.explorer_loading);
-        statusText.setVisibility(View.VISIBLE);
-        moveListView.setVisibility(View.GONE);
-        board.setMoveHints(null);
     }
 
     private void onMoveRowClick(int position) {
@@ -581,6 +558,7 @@ public class OpeningExplorerActivity extends Activity {
 
     private void updateBoard() {
         board.setPosition(currentPos());
+        moveListView.setSelection(0);
         if (currentIndex > 0 && currentIndex - 1 < moveHistory.size()) {
             board.setSelection(moveHistory.get(currentIndex - 1).to);
             board.userSelectedSquare = false;
