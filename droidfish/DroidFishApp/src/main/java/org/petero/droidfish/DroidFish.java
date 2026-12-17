@@ -688,27 +688,13 @@ public class DroidFish extends AppCompatActivity
     /** Show crash log from a previous run, if one exists. */
     private void showCrashLogIfExists() {
         try {
-            java.io.File crashFile = new java.io.File(getFilesDir(), "crash_log.txt");
-            if (crashFile.exists()) {
-                java.io.BufferedReader br = new java.io.BufferedReader(
-                    new java.io.FileReader(crashFile));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                int lines = 0;
-                while ((line = br.readLine()) != null && lines < 40) {
-                    sb.append(line).append('\n');
-                    lines++;
-                }
-                br.close();
-                crashFile.delete();
-                String trace = sb.toString();
-                new AlertDialog.Builder(this)
-                    .setTitle("Previous Crash Report")
-                    .setMessage(trace)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show();
-            }
-        } catch (Exception ignore) {
+            CrashReport.showPending(getNoBackupFilesDir(), getFilesDir(), getExternalFilesDir(null),
+                    trace -> new AlertDialog.Builder(this)
+                            .setTitle("Previous Crash Report")
+                            .setMessage(trace)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show());
+        } catch (IOException ignore) {
         }
     }
 
