@@ -90,7 +90,6 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -200,6 +199,7 @@ public class DroidFish extends AppCompatActivity
     private SharedPreferences settings;
     private ObjectCache cache;
     private GameStateStore gameState;
+    private PgnDocuments documents;
 
     boolean dragMoveEnabled;
     float scrollSensitivity;
@@ -558,6 +558,8 @@ public class DroidFish extends AppCompatActivity
         settings = PreferenceManager.getDefaultSharedPreferences(this);
         cache = new ObjectCache();
         gameState = new GameStateStore(settings, cache);
+        documents = new PgnDocuments(this, savedInstanceState, () -> ctrl.getPGN(),
+                () -> reShowDialog(SELECT_PGN_FILE_DIALOG));
 
         setWakeLock(false);
 
@@ -776,15 +778,10 @@ public class DroidFish extends AppCompatActivity
                 }
                 if ((filename == null) &&
                     ("content".equals(scheme) || "file".equals(scheme))) {
-                    ContentResolver resolver = getContentResolver();
                     String sep = File.separator;
                     String fn = FileUtil.storageRoot() + sep +
                                 pgnDir + sep + ".sharedfile.pgn";
-                    try (InputStream in = resolver.openInputStream(data)) {
-                        if (in == null)
-                            throw new IOException("No input stream");
-                        FileUtil.writeFile(in, fn);
-                    }
+                    StorageImport.copy(this, data, new File(fn), false);
                     PGNFile pgnFile = new PGNFile(fn);
                     long fileLen = FileUtil.getFileLength(fn);
                     boolean moreThanOneGame = false;
@@ -802,10 +799,8 @@ public class DroidFish extends AppCompatActivity
                     }
                 }
             }
-        } catch (IOException e) {
-            DroidFishApp.toast(R.string.failed_to_read_pgn_data, Toast.LENGTH_SHORT);
-        } catch (SecurityException|IllegalArgumentException e) {
-            DroidFishApp.toast(e.getMessage(), Toast.LENGTH_LONG);
+        } catch (IOException | RuntimeException e) {
+            DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG);
         }
         return new Pair<>(pgnOrFen,filename);
     }
@@ -1007,6 +1002,7 @@ public class DroidFish extends AppCompatActivity
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        documents.saveState(outState);
         if (ctrl != null) {
             byte[] data = ctrl.toByteArray();
             if (data != null) {
@@ -1590,8 +1586,6 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_EDITOPTIONS = 10;
     static private final int RESULT_SCAN_QR     = 11;
     static private final int RESULT_NETWORK_CONFIG = 12;
-    static private final int RESULT_IMPORT_FILES = 13;
-    static private final int RESULT_EXPORT_PGN = 14;
     private static final int PERMISSION_REQUEST_CAMERA = 101;
     private static final int PERMISSION_REQUEST_NOTIFICATIONS = 102;
 
@@ -1663,19 +1657,21 @@ public class DroidFish extends AppCompatActivity
             }
             break;
         case RESULT_OI_PGN_LOAD:
-            if (resultCode == RESULT_OK) {
-                String pathName = FileUtil.getFilePathFromUri(data.getData());
-                if (pathName != null)
-                    loadPGNFromFile(pathName);
-            }
-            break;
         case RESULT_OI_PGN_SAVE:
             if (resultCode == RESULT_OK) {
-                String pathName = FileUtil.getFilePathFromUri(data.getData());
-                if (pathName != null) {
-                    if ((pathName.length() > 0) && !pathName.contains("."))
-                        pathName += ".pgn";
-                    savePGNToFile(pathName);
+                Uri uri = data == null ? null : data.getData();
+                boolean load = requestCode == RESULT_OI_PGN_LOAD;
+                if (uri == null || "content".equals(uri.getScheme())) {
+                    documents.result(load ? PgnDocuments.IMPORT : PgnDocuments.EXPORT_GAME,
+                            resultCode, data);
+                    break;
+                }
+                String pathName = FileUtil.getFilePathFromUri(uri);
+                if (pathName != null && !pathName.isEmpty()) {
+                    if (load)
+                        loadPGNFromFile(pathName);
+                    else
+                        savePGNToFile(pathName.contains(".") ? pathName : pathName + ".pgn");
                 }
             }
             break;
@@ -1713,20 +1709,10 @@ public class DroidFish extends AppCompatActivity
         case RESULT_SCAN_QR:
             // QR scanning is now handled inside NetworkEngineConfig Activity
             break;
-        case RESULT_IMPORT_FILES:
-            if (resultCode == RESULT_OK && data != null)
-                importFiles(data);
-            break;
-        case RESULT_EXPORT_PGN:
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                try {
-                    StorageImport.writeText(this, data.getData(), ctrl.getPGN());
-                    DroidFishApp.toast(R.string.game_exported, Toast.LENGTH_SHORT);
-                } catch (IOException e) {
-                    DroidFishApp.toast(getString(R.string.export_failed) + ": " + e.getMessage(),
-                                       Toast.LENGTH_LONG);
-                }
-            }
+        case PgnDocuments.IMPORT:
+        case PgnDocuments.EXPORT_GAME:
+        case PgnDocuments.EXPORT_FILE:
+            documents.result(requestCode, resultCode, data);
             break;
         case RESULT_NETWORK_CONFIG:
             if (resultCode == NetworkEngineConfig.RESULT_DELETED) {
@@ -2469,9 +2455,9 @@ public class DroidFish extends AppCompatActivity
                             String sep = File.separator;
                             String fn = FileUtil.storageRoot() + sep +
                                         pgnDir + sep + ".sharedfile.pgn";
-                            try (FileOutputStream writer = new FileOutputStream(fn)) {
-                                writer.write(fenPgnData.getBytes());
-                                writer.close();
+                            try {
+                                FileReplacement.write(new File(fn), out ->
+                                        out.write(fenPgnData.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                                 loadPGNFromFile(fn);
                             } catch (IOException ex) {
                                 ctrl.setFENOrPGN(fenPgnData, true);
@@ -2609,36 +2595,6 @@ public class DroidFish extends AppCompatActivity
         }
     }
 
-    private void startActivityForResultSafe(Intent i, int code) {
-        try {
-            startActivityForResult(i, code);
-        } catch (ActivityNotFoundException e) {
-            DroidFishApp.toast(R.string.no_file_picker, Toast.LENGTH_LONG);
-        }
-    }
-
-    /** Copy picked files into the DroidFish folders, off the UI thread. */
-    private void importFiles(Intent data) {
-        final List<Uri> uris = new ArrayList<>();
-        if (data.getClipData() != null) {
-            for (int i = 0; i < data.getClipData().getItemCount(); i++)
-                uris.add(data.getClipData().getItemAt(i).getUri());
-        } else if (data.getData() != null) {
-            uris.add(data.getData());
-        }
-        final Context app = getApplicationContext();
-        new Thread(() -> {
-            StorageImport.Result r = StorageImport.importAll(app, uris);
-            String msg = getString(R.string.files_imported, r.imported);
-            if (r.skipped > 0)
-                msg += "\n" + getString(R.string.files_skipped, r.skipped);
-            if (r.failed > 0)
-                msg += "\n" + getString(R.string.export_failed) + ": " + r.lastError;
-            final String text = msg;
-            runOnUiThread(() -> DroidFishApp.toast(text, Toast.LENGTH_LONG));
-        }, "StorageImport").start();
-    }
-
     /** Ask for all-files access so the shared /sdcard/DroidFish folder is used. */
     @SuppressLint("InlinedApi")
     private void requestAllFilesAccess() {
@@ -2663,6 +2619,7 @@ public class DroidFish extends AppCompatActivity
         final int IMPORT_FILES      = 6;
         final int EXPORT_GAME       = 7;
         final int SHARED_FOLDER     = 8;
+        final int EXPORT_FILE       = 9;
 
         setAutoMode(AutoMode.OFF);
         List<String> lst = new ArrayList<>();
@@ -2681,6 +2638,7 @@ public class DroidFish extends AppCompatActivity
         lst.add(getString(R.string.save_game));     actions.add(SAVE_GAME);
         lst.add(getString(R.string.import_files));  actions.add(IMPORT_FILES);
         lst.add(getString(R.string.export_game));   actions.add(EXPORT_GAME);
+        lst.add(getString(R.string.pgn_export_file)); actions.add(EXPORT_FILE);
         if (!FileUtil.sharedStorageAvailable() && FileUtil.allFilesAccessDeclared(this)) {
             lst.add(getString(R.string.use_shared_folder)); actions.add(SHARED_FOLDER);
         }
@@ -2709,22 +2667,16 @@ public class DroidFish extends AppCompatActivity
             case LOAD_DELETED_GAME:
                 loadPGNFromFile(getAutoSaveFile(), false);
                 break;
-            case IMPORT_FILES: {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResultSafe(i, RESULT_IMPORT_FILES);
+            case IMPORT_FILES:
+                documents.pickImports();
                 break;
-            }
-            case EXPORT_GAME: {
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/x-chess-pgn");
-                i.putExtra(Intent.EXTRA_TITLE, "game.pgn");
-                startActivityForResultSafe(i, RESULT_EXPORT_PGN);
+            case EXPORT_GAME:
+                documents.chooseExport(null);
                 break;
-            }
+            case EXPORT_FILE:
+                selectFileDialog(pgnDir, R.string.pgn_export_file, R.string.no_pgn_files,
+                        "currentPGNFile", documents::chooseExport).show();
+                break;
             case SHARED_FOLDER:
                 requestAllFilesAccess();
                 break;
