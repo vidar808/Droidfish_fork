@@ -235,6 +235,10 @@
     <string name="uci_protocol_error">Ошибка UCI протокола</string>
     <string name="network_engine_config_error">Ошибка конфигурации сетевого движка</string>
     <string name="invalid_network_port">Недопустимый сетевой порт</string>
+    <string name="quick_play">Быстрая игра</string>
+    <string name="start_game">Начать партию</string>
+    <string name="play_as">Играть за</string>
+    <string name="engine_strength">Сила движка</string>
     <string name="start_new_game">Начать новую партию?</string>
     <string name="piece_names">П К С Л Ф Кр</string>
     <string name="highlight_last_move_title">Подсвечивать последний ход</string>

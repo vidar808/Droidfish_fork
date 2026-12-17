@@ -235,6 +235,10 @@ Se você está usando somente a bateria, recomenda-se que você mude as configur
     <string name="uci_protocol_error">Erro de protocolo UCI</string>
     <string name="network_engine_config_error">Erro na configuração da rede do software</string>
     <string name="invalid_network_port">Porto de rede inválido</string>
+    <string name="quick_play">Jogo rápido</string>
+    <string name="start_game">Iniciar partida</string>
+    <string name="play_as">Jogar com</string>
+    <string name="engine_strength">Força do motor</string>
     <string name="start_new_game">Iniciar nova partida?</string>
     <string name="piece_names">P C B T D R</string>
     <string name="highlight_last_move_title">Destacar último lance</string>

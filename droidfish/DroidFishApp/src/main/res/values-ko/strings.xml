@@ -239,6 +239,10 @@ Pawncraft는 백그라운드에 실행 중인 상태에서 다음과 같이 설�
     <string name="uci_protocol_error">UCI 프로토콜 오류</string>
     <string name="network_engine_config_error">네트워크 엔진 구성 오류</string>
     <string name="invalid_network_port">잘못된 네트워크 포트</string>
+    <string name="quick_play">빠른 대국</string>
+    <string name="start_game">대국 시작</string>
+    <string name="play_as">기물 색상</string>
+    <string name="engine_strength">엔진 강도</string>
     <string name="start_new_game">새 게임을 시작할까요?</string>
     <string name="piece_names">P N B R Q K</string>
     <string name="highlight_last_move_title">마지막 이동 강조</string>

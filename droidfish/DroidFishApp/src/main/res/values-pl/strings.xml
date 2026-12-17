@@ -235,6 +235,10 @@ Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzani
     <string name="uci_protocol_error">Błąd potokołu UCI</string>
     <string name="network_engine_config_error">Błąd konfiguracji silnika sieciowego</string>
     <string name="invalid_network_port">Niepoprawny port sieciowy</string>
+    <string name="quick_play">Szybka gra</string>
+    <string name="start_game">Rozpocznij grę</string>
+    <string name="play_as">Graj jako</string>
+    <string name="engine_strength">Siła silnika</string>
     <string name="start_new_game">Rozpocząć nową partię?</string>
     <string name="piece_names">P S G W H K</string>
     <string name="highlight_last_move_title">Zaznacz ostatnie posunięcie</string>

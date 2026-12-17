@@ -235,6 +235,10 @@
     <string name="uci_protocol_error">Абмыла UCI пратакола</string>
     <string name="network_engine_config_error">Абмыла канфігурацыі сеткавага рухавічка</string>
     <string name="invalid_network_port">Недапушчальны сеткавы порт</string>
+    <string name="quick_play">Хуткая гульня</string>
+    <string name="start_game">Пачаць гульню</string>
+    <string name="play_as">Гуляць за</string>
+    <string name="engine_strength">Сіла рухавіка</string>
     <string name="start_new_game">Пачаць новую партыю?</string>
     <string name="piece_names">П К А Л Ф Кр</string>
     <string name="highlight_last_move_title">Падсвятляць апошні ход</string>

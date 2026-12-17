@@ -235,6 +235,10 @@ Se l\'alimentazione è a batteria, è consigliabile modificare le impostazioni p
     <string name="uci_protocol_error">Errore di protocollo UCI</string>
     <string name="network_engine_config_error">Errore di configurazione del Motore di Rete</string>
     <string name="invalid_network_port">Porta di rete non valida</string>
+    <string name="quick_play">Gioco rapido</string>
+    <string name="start_game">Inizia partita</string>
+    <string name="play_as">Gioca con</string>
+    <string name="engine_strength">Forza del motore</string>
     <string name="start_new_game">Iniziare una nuova partita?</string>
     <string name="piece_names">P C A T D R</string>
     <string name="highlight_last_move_title">Evidenziare l\'ultima mossa</string>

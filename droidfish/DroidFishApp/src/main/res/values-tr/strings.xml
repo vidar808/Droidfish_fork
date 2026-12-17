@@ -235,6 +235,10 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
     <string name="uci_protocol_error">UCI protokol hatası</string>
     <string name="network_engine_config_error">Ağ motoru ayarlama hatası</string>
     <string name="invalid_network_port">Geçersiz ağ portu</string>
+    <string name="quick_play">Hızlı oyun</string>
+    <string name="start_game">Oyunu başlat</string>
+    <string name="play_as">Renk seçimi</string>
+    <string name="engine_strength">Motor gücü</string>
     <string name="start_new_game">Yeni oyun başlat</string>
     <string name="piece_names">P A F K V Ş</string>
     <string name="highlight_last_move_title">Son hareketi vurgula</string>

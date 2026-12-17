@@ -235,6 +235,10 @@ Lorsque que vous êtes sur batterie, il est recommandé de changer les paramètr
     <string name="uci_protocol_error">Erreur du protocole UCI</string>
     <string name="network_engine_config_error">Erreur de configuration du module réseau</string>
     <string name="invalid_network_port">Port réseau invalide</string>
+    <string name="quick_play">Jeu rapide</string>
+    <string name="start_game">Commencer</string>
+    <string name="play_as">Jouer avec</string>
+    <string name="engine_strength">Force du moteur</string>
     <string name="start_new_game">Commencer une nouvelle partie?</string>
     <string name="piece_names">P C F T D R</string>
     <string name="highlight_last_move_title">Mettre en surbrillance le dernier coup</string>

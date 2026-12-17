@@ -235,6 +235,10 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
     <string name="uci_protocol_error">UCI protocol fout</string>
     <string name="network_engine_config_error">Netwerk engine configuratie fout</string>
     <string name="invalid_network_port">Ongeldige netwerk poort</string>
+    <string name="quick_play">Snel spelen</string>
+    <string name="start_game">Partij starten</string>
+    <string name="play_as">Spelen met</string>
+    <string name="engine_strength">Speelsterkte</string>
     <string name="start_new_game">Nieuwe partij?</string>
     <string name="piece_names">pi P L T D K</string>
     <string name="highlight_last_move_title">Laatste zet markeren</string>

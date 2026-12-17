@@ -235,6 +235,10 @@
     <string name="uci_protocol_error">Помилка UCI протоколу</string>
     <string name="network_engine_config_error">Помилка конфігурації мережевого рушія</string>
     <string name="invalid_network_port">Неприпустимий мережевий порт</string>
+    <string name="quick_play">Швидка гра</string>
+    <string name="start_game">Почати партію</string>
+    <string name="play_as">Грати за</string>
+    <string name="engine_strength">Сила рушія</string>
     <string name="start_new_game">Розпочати нову партію?</string>
     <string name="piece_names">П К С Т Ф Кр</string>
     <string name="highlight_last_move_title">Підсвічувати останній хід</string>

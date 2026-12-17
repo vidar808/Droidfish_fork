@@ -235,6 +235,10 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="uci_protocol_error">UCI-Protokollfehler</string>
     <string name="network_engine_config_error">Fehler bei der Konfiguration der Netzserver-Engine</string>
     <string name="invalid_network_port">Ungültiger Netzwerkport</string>
+    <string name="quick_play">Schnell spielen</string>
+    <string name="start_game">Partie starten</string>
+    <string name="play_as">Spielen als</string>
+    <string name="engine_strength">Spielstärke</string>
     <string name="start_new_game">Neue Partie starten?</string>
     <string name="piece_names">B S L T D K</string>
     <string name="highlight_last_move_title">Letzten Zug hervorheben</string>
