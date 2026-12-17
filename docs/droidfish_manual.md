@@ -87,7 +87,7 @@ Additional engines *Rodent IV* and *Patricia* are also bundled, providing differ
 
 The `DroidFish` directory holds opening books, PGN files, FEN/EPD files, third party chess engines and tablebase files, and some settings such as UCI parameter values.
 
-*DroidFish* works without any storage permission. On Android 11 and above the `DroidFish` directory is then kept in the app's own storage (`Android/data/org.petero.droidfish.custom/files/DroidFish`), and files get there through *Left drawer menu -> File -> Import files…* (see [10.7](#107-importing-and-exporting-files)). Games can be written anywhere with *Export game…*.
+*DroidFish* works without any storage permission. On Android 11 and above the `DroidFish` directory is then kept in the app's own storage (`Android/data/app.pawncraft/files/DroidFish`), and files get there through *Left drawer menu -> File -> Import files…* (see [10.7](#107-importing-and-exporting-files)). Games can be written anywhere with *Export game…*.
 
 If you prefer the shared `/sdcard/DroidFish` folder used by earlier versions (for example, to manage files with a file manager or over USB), choose *Left drawer menu -> File -> Use shared DroidFish folder…* and allow *All files access*. This option is not offered in the Google Play build, which does not request that permission. On Android 10 and older, *DroidFish* asks for the standard *Storage* permission at first start; if you decline, it uses its own storage in the same way.
 
