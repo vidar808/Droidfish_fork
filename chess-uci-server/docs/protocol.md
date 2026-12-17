@@ -73,6 +73,21 @@ In single-port mode an auth-disabled server sends
 command. Clients may ignore the UCI informational greeting. Older servers
 may wait silently for the first command.
 
+## Refused Connections
+
+A server that does not accept a client closes the connection. If the client is
+on a private network (home network, Tailscale) or connected through the relay,
+the server first sends the reason, so that the app can show it:
+
+```
+Server → Client: info string Chess-UCI-Server refused address\n   (address not allowed)
+                  info string Chess-UCI-Server refused full\n      (max_connections reached)
+```
+
+`address` comes instead of `AUTH_REQUIRED`; `full` comes after login, or after
+`ENGINE_SELECTED`. Clients on the internet get no reason. The line is a valid
+UCI informational message, so other UCI clients ignore it.
+
 ## Engine Selection (Single-Port Mode)
 
 When `enable_single_port` is `true`, all engines are multiplexed on one port. After authentication, clients can list and select engines.

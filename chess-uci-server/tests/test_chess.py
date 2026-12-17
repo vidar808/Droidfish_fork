@@ -694,20 +694,24 @@ class TestClientHandlerIntegration:
         minimal_config["enable_auto_trust"] = False
         minimal_config["Log_untrusted_connection_attempts"] = False
 
-        reader = AsyncMock()
-        writer = MagicMock()
-        writer.get_extra_info = MagicMock(return_value=("10.0.0.99", 12345))
-        writer.close = MagicMock()
-        writer.is_closing = MagicMock(return_value=True)
-
         firewall = chess.NoopFirewall()
-
-        await chess.client_handler(
-            reader, writer, "/bin/false", "/dev/null", "TestEngine",
-            minimal_config, firewall,
-        )
-
-        writer.close.assert_called()
+        # The app shows the reason. Scanners on the internet get none.
+        for ip, reason in (("10.0.0.99", [b"info string Chess-UCI-Server refused address\n"]),
+                           ("fe80::1%eth0", [b"info string Chess-UCI-Server refused address\n"]),
+                           ("8.8.8.8", [])):
+            for handler in ("client_handler", "multiplex_handler"):
+                reader = AsyncMock()
+                writer = MagicMock()
+                writer.drain = AsyncMock()
+                writer.get_extra_info = MagicMock(return_value=(ip, 12345))
+                if handler == "client_handler":
+                    await chess.client_handler(
+                        reader, writer, "/bin/false", "/dev/null", "TestEngine",
+                        minimal_config, firewall)
+                else:
+                    await chess.multiplex_handler(reader, writer, minimal_config, firewall)
+                assert [c.args[0] for c in writer.write.call_args_list] == reason, (ip, handler)
+                writer.close.assert_called()
 
     @pytest.mark.asyncio
     async def test_trusted_client_accepted(self, minimal_config):
@@ -2724,6 +2728,16 @@ class TestMultiplexHandler:
                 assert mock_ch.call_args[0][4] == "Dragon"
 
     @pytest.mark.asyncio
+    async def test_quit_after_the_list_starts_no_engine(self):
+        reader, writer = AsyncMock(), AsyncMock()
+        writer.get_extra_info = MagicMock(return_value=("127.0.0.1", 12345))
+        reader.readline = AsyncMock(side_effect=[b"ENGINE_LIST\n", b"quit\n"])
+        with patch("chess.client_handler", new_callable=AsyncMock) as mock_ch:
+            await chess.multiplex_handler(reader, writer, self._make_config(), chess.NoopFirewall())
+        assert not mock_ch.called
+        assert writer.close.called
+
+    @pytest.mark.asyncio
     async def test_multiple_engines_sorted(self):
         """ENGINE_LIST returns engines in sorted order."""
         cfg = self._make_config()
@@ -3332,6 +3346,8 @@ class TestMaxConnections:
             c1 = await _Client.connect(port)
             await c1.handshake()
             c2 = await _Client.connect(port)
+            lines = await c2.read_until(lambda l: "refused" in l)
+            assert lines == ["info string Chess-UCI-Server refused full"]
             assert await c2.is_eof()
             await c1.close()
             await asyncio.sleep(0.5)

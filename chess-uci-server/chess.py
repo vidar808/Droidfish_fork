@@ -2169,6 +2169,24 @@ def record_client(writer, config, result, engine=""):
         logging.debug(f"Could not save the list of clients: {e}")
 
 
+async def refuse_client(writer, config, result, word):
+    """Turn a client away: remember why, tell the client, and close.
+
+    The app shows the reason to the user. Other clients ignore the line, which
+    is valid UCI. Clients on the internet get no answer, so that a scan does
+    not find out what runs here.
+    """
+    record_client(writer, config, result)
+    peer = writer.get_extra_info("peername")
+    if config.get("_via_relay") or (peer and _is_private_network(peer[0].split("%")[0])):
+        try:
+            writer.write(f"info string Chess-UCI-Server refused {word}\n".encode())
+            await asyncio.wait_for(writer.drain(), 5)
+        except (OSError, asyncio.TimeoutError):
+            pass
+    writer.close()
+
+
 async def client_handler(reader, writer, engine_path, log_file, engine_name,
                          config, firewall):
     """Handle a single client connection."""
@@ -2185,9 +2203,8 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                 await handle_auto_trust(client_ip, config)
             else:
                 logging.warning(f"Rejected untrusted connection from {client_ip}")
-                record_client(writer, config, "address not allowed")
+                await refuse_client(writer, config, "address not allowed", "address")
                 await check_connection_attempts(client_ip, config, firewall)
-                writer.close()
                 return
 
     # Authentication (after trust check, before engine spawn)
@@ -2204,8 +2221,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
     if active_engine_clients >= MAX_CONNECTIONS:
         logging.warning(f"Rejected {client_ip}: max_connections "
                         f"({MAX_CONNECTIONS}) reached")
-        record_client(writer, config, "too many clients (max_connections)")
-        writer.close()
+        await refuse_client(writer, config, "too many clients (max_connections)", "full")
         return
     active_engine_clients += 1
     detect_vanished_client(writer)
@@ -2603,9 +2619,8 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
                 await handle_auto_trust(client_ip, config)
             else:
                 logging.warning(f"Multiplex: Rejected untrusted connection from {client_ip}")
-                record_client(writer, config, "address not allowed")
+                await refuse_client(writer, config, "address not allowed", "address")
                 await check_connection_attempts(client_ip, config, firewall)
-                writer.close()
                 return
 
     # Authentication
@@ -2669,6 +2684,9 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
                 logging.warning(f"Multiplex: {client_ip} requested unknown engine '{requested}'")
                 writer.close()
                 return
+        elif sel_line == "quit":
+            writer.close()  # The client only wanted the list
+            return
         else:
             # Not a SELECT_ENGINE command — treat as default engine + first UCI command
             # We consumed the line, but client_handler sends its own 'uci' at line 1125
