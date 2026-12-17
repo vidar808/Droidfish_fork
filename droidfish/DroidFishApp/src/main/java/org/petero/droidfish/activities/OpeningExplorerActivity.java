@@ -401,13 +401,14 @@ public class OpeningExplorerActivity extends Activity {
 
     private void refreshExplorer() {
         updatePlayButton();
+        if (selectedDbIndex >= 2)
+            sourceInfo = getString(R.string.explorer_online_description);
         if (selectedDbIndex >= 2 && apiToken.isEmpty()) {
             statusText.setText(R.string.explorer_api_token_required);
             statusText.setVisibility(View.VISIBLE);
             moveListView.setVisibility(View.GONE);
             board.setMoveHints(null);
             adapter.updateMoves(null);
-            sourceInfo = getString(R.string.explorer_online_description);
             updateNavButtons();
             return;
         }
@@ -443,7 +444,7 @@ public class OpeningExplorerActivity extends Activity {
                 updateNavButtons();
                 return;
             }
-        } else sourceInfo = getString(R.string.explorer_online_description);
+        }
 
         if (result != null) {
             showResult(result);

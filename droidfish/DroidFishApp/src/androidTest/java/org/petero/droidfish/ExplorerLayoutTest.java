@@ -1,8 +1,11 @@
 package org.petero.droidfish;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -20,13 +23,25 @@ public class ExplorerLayoutTest {
     @Test public void compactBoardLeavesRoomForControlsAndAMoveAcrossResize() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-            View root = View.inflate(context, R.layout.activity_opening_explorer, null);
-            TextView path = root.findViewById(R.id.movePath);
-            path.setText("1. d4 d5 2. Nf3 Nf6 3. c4");
-            path.setVisibility(View.VISIBLE);
-            checkLayout(root, 320, 496);
-            checkLayout(root, 520, 272);
-            checkLayout(root, 320, 496);
+            for (float scale : new float[]{1f, 2f}) {
+                Configuration config = new Configuration(context.getResources().getConfiguration());
+                config.fontScale = scale;
+                Context scaled = context.createConfigurationContext(config);
+                View root = View.inflate(scaled, R.layout.activity_opening_explorer, null);
+                TextView path = root.findViewById(R.id.movePath);
+                path.setText("1. d4 d5 2. Nf3 Nf6 3. c4");
+                path.setVisibility(View.VISIBLE);
+                ListView moves = root.findViewById(R.id.moveList);
+                moves.setAdapter(new ArrayAdapter<>(scaled, R.layout.explorer_move_row, R.id.moveSan,
+                        new String[]{"e4", "d4", "Nf3"}));
+                checkLayout(root, 320, 520);
+                checkLayout(root, 568, 272);
+                checkLayout(root, 393, 803);
+                checkLayout(root, 851, 345);
+                checkLayout(root, 800, 1232);
+                checkLayout(root, 1280, 752);
+                checkLayout(root, 320, 520);
+            }
         });
     }
 
@@ -35,6 +50,7 @@ public class ExplorerLayoutTest {
         int w = Math.round(width * density), h = Math.round(height * density);
         root.measure(makeMeasureSpec(w, EXACTLY), makeMeasureSpec(h, EXACTLY));
         root.layout(0, 0, w, h);
+        String size = width + "x" + height + " at " + root.getResources().getConfiguration().fontScale;
         View board = root.findViewById(R.id.explorerBoard);
         assertTrue(Math.min(board.getWidth(), board.getHeight()) >= 220 * density);
         Rect boardBounds = new Rect();
@@ -43,11 +59,18 @@ public class ExplorerLayoutTest {
                 R.id.btnImportBook, R.id.explorerSource, R.id.moveList }) {
             View view = root.findViewById(id);
             Rect bounds = new Rect();
-            String name = root.getResources().getResourceEntryName(id);
+            String name = size + " " + root.getResources().getResourceEntryName(id);
             assertTrue(name, view.getGlobalVisibleRect(bounds));
             assertFalse(name, Rect.intersects(boardBounds, bounds));
             assertTrue(name, bounds.height() >= Math.round(40 * density));
             assertTrue(name, bounds.width() >= Math.round(48 * density));
+        }
+        ListView list = root.findViewById(R.id.moveList);
+        assertTrue(size, list.getChildCount() > 0);
+        assertTrue(size, list.getChildAt(0).getBottom() <= list.getHeight());
+        for (int id : new int[]{R.id.tabLocal, R.id.tabImported, R.id.tabMasters, R.id.tabLichess, R.id.tabPlayer}) {
+            TextView tab = root.findViewById(id);
+            assertEquals(size, 1, tab.getLineCount());
         }
     }
 }
