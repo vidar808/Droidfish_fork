@@ -3877,6 +3877,45 @@ class TestTLSFailClosed:
         ssl_ctx = mocks["start_server"].call_args.args[-1]
         assert isinstance(ssl_ctx, ssl.SSLContext)
 
+    @pytest.mark.asyncio
+    async def test_exits_when_no_port_could_be_opened(self, tmp_path, monkeypatch,
+                                                      server_env):
+        """It used to keep running, so systemd never restarted it."""
+        cfg = self._config(tmp_path, valid_cert=True, enable_single_port=False)
+        mocks = self._patch_listeners(monkeypatch, cfg)  # Return at once
+        mocks["get_firewall_backend"].return_value = chess.NoopFirewall()
+        monkeypatch.setattr(chess, "resolve_ports", lambda host, c: None)
+        monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        monkeypatch.setattr(chess.signal, "signal", lambda *a: None)
+        assert await asyncio.wait_for(chess.main(), 10) == 1
+        assert not os.path.exists(cfg["pid_file"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("single_port", [False, True])
+    async def test_mdns_does_not_run_on_the_event_loop(self, tmp_path, monkeypatch,
+                                                       server_env, single_port):
+        """Zeroconf called from the event loop waited for that loop: the server
+        froze for 10 s per service and was not advertised."""
+        import threading
+        cfg = self._config(tmp_path, valid_cert=True, enable_single_port=single_port,
+                           enable_mdns=True)
+        mocks = self._patch_listeners(monkeypatch, cfg)
+        mocks["get_firewall_backend"].return_value = chess.NoopFirewall()
+        monkeypatch.setattr(chess, "resolve_ports", lambda host, c: None)
+        monkeypatch.setattr(chess, "get_wan_ip", lambda: None)
+        monkeypatch.setattr(chess.signal, "signal", lambda *a: None)
+        threads = []
+
+        def record(*args):
+            threads.append(threading.current_thread())
+            return None, []
+        for name in ("start_mdns_advertisement", "start_mdns_advertisement_single",
+                     "stop_mdns_advertisement"):
+            monkeypatch.setattr(chess, name, record)
+        await asyncio.wait_for(chess.main(), 10)
+        assert len(threads) == 2
+        assert threading.main_thread() not in threads
+
     def test_server_process_exits_nonzero(self, tmp_path):
         """End to end: `python chess.py` refuses to run and opens no port."""
         import subprocess
@@ -3906,6 +3945,73 @@ class TestTLSFailClosed:
         with socket.socket() as s:
             assert s.connect_ex(("127.0.0.1", port)) != 0
         assert not os.path.exists(cfg["pid_file"])
+
+
+class TestPairingWhileServerRuns:
+    """--pair-only and --connection-file saw the running server's own port as
+    occupied and told clients to use the next one, where nothing listens."""
+
+    SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "chess.py")
+
+    @pytest.mark.parametrize("single_port", [True, False])
+    @pytest.mark.parametrize("preferred_port_is_taken", [False, True])
+    def test_connection_file_has_the_port_in_use(self, tmp_path, fake_engine, single_port,
+                                                 preferred_port_is_taken):
+        import subprocess
+        blocker = socket.socket()
+        blocker.bind(("127.0.0.1", 0))
+        port = blocker.getsockname()[1]
+        if preferred_port_is_taken:
+            blocker.listen()
+        else:
+            blocker.close()
+        cfg = _minimal_config()
+        cfg.update(host="127.0.0.1", base_port=port, enable_single_port=single_port,
+                   enable_mdns=False, enable_tailscale=False,
+                   engines={"Fake": {"path": fake_engine, "port": port}})
+        cfg.pop("pid_file", None)
+        (tmp_path / "config.json").write_text(json.dumps(cfg))
+        log = open(tmp_path / "out.txt", "w")
+        server = subprocess.Popen([sys.executable, self.SCRIPT], cwd=tmp_path,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.time() + 20
+            actual = None
+            while actual is None and time.time() < deadline:
+                time.sleep(0.2)
+                record = chess.read_pid_record(str(tmp_path / "chess-uci-server.pid"))
+                ports = (record or {}).get("ports")
+                if ports:
+                    candidate = ports["base_port"] if single_port else ports["engines"]["Fake"]
+                    with socket.socket() as s:
+                        if s.connect_ex(("127.0.0.1", candidate)) == 0:
+                            actual = candidate
+            assert actual, (tmp_path / "out.txt").read_text()
+            assert (actual != port) == preferred_port_is_taken
+            subprocess.run([sys.executable, self.SCRIPT, "--connection-file"], cwd=tmp_path,
+                           check=True, timeout=30, stdout=log, stderr=subprocess.STDOUT)
+            connection = json.loads((tmp_path / "connection.chessuci").read_text())
+            assert connection["engines"][0]["endpoints"]["lan"]["port"] == actual
+        finally:
+            server.terminate()
+            server.wait(20)
+            log.close()
+            blocker.close()
+
+    def test_stale_record_is_ignored(self, tmp_path, monkeypatch):
+        path = tmp_path / "pid"
+        path.write_text(json.dumps({"pid": os.getpid(), "identity": "earlier-process",
+                                    "ports": {"base_port": 1234}}))
+        cfg = _minimal_config()
+        cfg.update(pid_file=str(path), enable_single_port=True, base_port=9998)
+        monkeypatch.setattr(chess, "config", cfg)
+        monkeypatch.setattr(chess, "build_engine_registry", lambda c: None)
+        resolve = MagicMock()
+        monkeypatch.setattr(chess, "resolve_ports", resolve)
+        chess._prepare_engine_registry()
+        resolve.assert_called_once()
+        assert cfg["base_port"] == 9998
 
 
 # ===========================================================================

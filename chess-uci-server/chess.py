@@ -601,9 +601,11 @@ def process_identity(pid):
         return None
 
 
-def write_pid_file(path):
+def write_pid_file(path, ports=None):
     pid = os.getpid()
     record = {"pid": pid, "identity": process_identity(pid)}
+    if ports is not None:
+        record["ports"] = ports
     write_private_json(record, path)
     return record
 
@@ -625,6 +627,15 @@ def read_pid_record(path):
 def read_pid_file(path):
     record = read_pid_record(path)
     return record["pid"] if record is not None else None
+
+
+def record_is_running(record):
+    """True if the server in a PID record runs. A live legacy PID counts too."""
+    expected = record.get("identity")
+    actual = process_identity(record["pid"])
+    if expected and actual and expected != actual:
+        return False  # The PID now belongs to another process
+    return is_process_alive(record["pid"])
 
 
 def remove_pid_file(path):
@@ -842,10 +853,31 @@ def resolve_ports(host, config):
             claimed.add(actual)
 
 
+def current_ports(config):
+    """The ports in use, as stored in the PID file for other commands."""
+    if config.get("enable_single_port", False):
+        return {"base_port": config.get("base_port", 9998)}
+    return {"engines": {name: details["port"] for name, details in ALL_ENGINES.items()
+                        if isinstance(details, dict) and "port" in details}}
+
+
 def _prepare_engine_registry():
     """Build engine registry and resolve ports for CLI commands."""
     build_engine_registry(config)
-    resolve_ports(HOST, config)
+    record = read_pid_record(config.get("pid_file", "chess-uci-server.pid"))
+    if record is None or not record_is_running(record):
+        resolve_ports(HOST, config)
+        return
+    # The running server occupies its ports, so looking for free ones would
+    # give every client a port where nothing listens.
+    ports = record.get("ports")
+    if not isinstance(ports, dict):
+        return  # Started by an older version: assume the configured ports
+    if "base_port" in ports:
+        config["base_port"] = ports["base_port"]
+    for name, port in ports.get("engines", {}).items():
+        if name in ALL_ENGINES:
+            ALL_ENGINES[name]["port"] = port
 
 
 # ---------------------------------------------------------------------------
@@ -2717,11 +2749,7 @@ async def main():
     previous = read_pid_record(pid_path)
     if previous is not None:
         previous_pid = previous["pid"]
-        expected = previous.get("identity")
-        actual = process_identity(previous_pid)
-        different_lifetime = expected and actual and expected != actual
-        # Treat a live legacy PID conservatively until that server exits.
-        if previous_pid != os.getpid() and not different_lifetime and is_process_alive(previous_pid):
+        if previous_pid != os.getpid() and record_is_running(previous):
             logging.error(f"Server already running (PID {previous_pid}). Use --stop if verified.")
             return 1
         logging.info(f"Replacing stale PID file (PID {previous_pid})")
@@ -2755,6 +2783,7 @@ async def main():
     # Resolve ports to available ones (auto-adjusts if occupied)
     resolve_ports(HOST, config)
     base_port = config.get("base_port", 9998)
+    own_record = write_pid_file(pid_path, current_ports(config))
 
     # Tailscale
     ts_info = get_tailscale_info(config)
@@ -2767,10 +2796,13 @@ async def main():
     # mDNS advertisement
     zc, mdns_services = None, []
     if config.get("enable_mdns", False):
+        # In a thread: zeroconf waits for the network, and called from the
+        # event loop it waits for that same loop until it gives up.
         if single_port:
-            zc, mdns_services = start_mdns_advertisement_single(config, base_port)
+            zc, mdns_services = await asyncio.to_thread(
+                start_mdns_advertisement_single, config, base_port)
         else:
-            zc, mdns_services = start_mdns_advertisement(config)
+            zc, mdns_services = await asyncio.to_thread(start_mdns_advertisement, config)
 
     # UPnP port mapping
     upnp_results = {}
@@ -2889,6 +2921,8 @@ async def main():
                             f"{relay_url}:{relay_port} (session {relay_sessions[engine_name]})"
                         )
 
+        listeners = list(tasks)  # Everything through which clients can connect
+
         # Start UPnP renewal task
         if upnp_mappings:
             renewal_task = asyncio.create_task(upnp_renewal_task(upnp_mappings, config))
@@ -2911,13 +2945,28 @@ async def main():
         signal.signal(signal.SIGINT, lambda *_: signal_handler())
         signal.signal(signal.SIGTERM, lambda *_: signal_handler())
 
+        # Listeners only end by themselves if they could not open their port.
+        # Exit then, so that systemd sees the failure and restarts the server.
+        exit_code = 0
+
+        async def stop_without_listeners():
+            nonlocal exit_code
+            await asyncio.gather(*listeners, return_exceptions=True)
+            if not shutdown_event.is_set():
+                logging.error("No port could be opened. Stopping the server.")
+                exit_code = 1
+                shutdown_event.set()
+
+        if listeners:
+            tasks.append(asyncio.create_task(stop_without_listeners()))
+
         try:
             await shutdown_event.wait()
         except (KeyboardInterrupt, asyncio.CancelledError):
             logging.info("Server shutdown initiated")
 
         logging.info("Initiating graceful shutdown...")
-        stop_mdns_advertisement(zc, mdns_services)
+        await asyncio.to_thread(stop_mdns_advertisement, zc, mdns_services)
         # Cancelling the server/relay tasks closes their client
         # connections (each handler then releases its engine) ...
         for task in tasks:
@@ -2926,6 +2975,7 @@ async def main():
         # ... then kill every remaining engine (warm sessions + private)
         await session_manager.shutdown_all()
         logging.info("Server shutdown completed")
+        return exit_code
     finally:
         if read_pid_record(pid_path) == own_record:
             remove_pid_file(pid_path)
@@ -3369,7 +3419,7 @@ def start_mdns_advertisement(config):
                 f"mDNS: Registered {engine_name} as {svc_name} on port {port}"
             )
         except Exception as e:
-            logging.error(f"mDNS: Failed to register {engine_name}: {e}")
+            logging.error(f"mDNS: Failed to register {engine_name}: {e!r}")
 
     return zc, services
 
@@ -3421,8 +3471,9 @@ def start_mdns_advertisement_single(config, port):
                      f"with {len(ALL_ENGINES)} engines")
         return zc, [info]
     except Exception as e:
-        logging.warning(f"mDNS: Could not advertise service ({e}). "
+        logging.warning(f"mDNS: Could not advertise service ({e!r}). "
                         "Clients can still connect via QR code or connection file.")
+        zc.close()
         return None, []
 
 
