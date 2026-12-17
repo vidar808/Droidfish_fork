@@ -1577,7 +1577,7 @@ public class DroidFish extends AppCompatActivity
     static private final int RESULT_SETTINGS    =  1;
     static private final int RESULT_LOAD_PGN    =  2;
     static private final int RESULT_LOAD_FEN    =  3;
-    static private final int RESULT_SAVE_PGN    =  4;
+    static final int RESULT_SAVE_PGN = 4;
     static private final int RESULT_SELECT_SCID =  5;
     static private final int RESULT_OI_PGN_SAVE =  6;
     static private final int RESULT_OI_PGN_LOAD =  7;

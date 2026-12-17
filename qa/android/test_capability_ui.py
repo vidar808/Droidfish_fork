@@ -4,7 +4,7 @@ from qa.android.capability_support import instrumentation
 def test_board_accessibility_keyboard_animation_and_final_mate_line():
     classes = ["org.petero.droidfish." + name for name in
                ("BoardAccessibilityTest", "BoardAnimationTest", "MateAnalysisDisplayTest",
-                "GameContinuityTest", "GameRecoveryTest")]
+                "GameContinuityTest", "GameRecoveryTest", "PgnRecoveryTest")]
     receipt = instrumentation("android-ui", classes, timeout=180)
     expected = {
         (classes[0], name) for name in (
@@ -18,5 +18,8 @@ def test_board_accessibility_keyboard_animation_and_final_mate_line():
                  (classes[3], "editorRecreationKeepsInvalidDraftAndTool"),
                  (classes[4], "pausedRestorePreservesExactElapsedTime"),
                  (classes[4], "laterReplySupersedesOnlyItsOwnSnapshot"),
-                 (classes[4], "missingOrTruncatedCacheFallsBackToLastGoodPause")}
+                 (classes[4], "missingOrTruncatedCacheFallsBackToLastGoodPause"),
+                 (classes[5], "canceledPickersDoNotChangeFileGameOrSaveHash"),
+                 (classes[5], "providerFailureOffersNewDestinationWithoutChangingGame"),
+                 (classes[5], "failedLocalSaveReturnsToBoardWithCopyAction")}
     assert expected == {(c["classname"], c["name"]) for c in receipt["cases"]}

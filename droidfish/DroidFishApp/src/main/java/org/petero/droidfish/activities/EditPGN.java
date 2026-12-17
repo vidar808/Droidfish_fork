@@ -540,6 +540,8 @@ public abstract class EditPGN extends AppCompatActivity {
             createAdapter();
             String s = binding.selectGameFilter.getText().toString();
             setFilterString(s);
+        } else {
+            DroidFishApp.toast(R.string.pgn_delete_failed, Toast.LENGTH_LONG);
         }
     }
 

@@ -547,9 +547,8 @@ public class PGNFile {
             }
             return true;
         } catch (IOException | SecurityException e) {
-            DroidFishApp.toast(R.string.failed_to_delete_game, Toast.LENGTH_SHORT);
+            return false;
         }
-        return false;
     }
 
     /** Replace one game, or insert before gi.startPos if gi is a null game.
