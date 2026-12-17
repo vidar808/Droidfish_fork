@@ -61,6 +61,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Engine running on a different computer. */
 public class NetworkEngine extends UCIEngineBase {
+    private static final String NO_AUTH_GREETING = "info string Chess-UCI-Server auth disabled";
     private static final String TAG = "NetworkEngine";
 
     protected final Context context;
@@ -443,6 +444,8 @@ public class NetworkEngine extends UCIEngineBase {
             return false;
 
         String trimmed = line.trim();
+        if (NO_AUTH_GREETING.equals(trimmed))
+            return true;
         if (trimmed.startsWith("AUTH_REQUIRED")) {
             // Send appropriate auth command based on configured method
             String authCmd;
@@ -960,6 +963,8 @@ public class NetworkEngine extends UCIEngineBase {
                 while ((line = br.readLine()) != null) {
                     if (Thread.currentThread().isInterrupted())
                         return;
+                    if (first && NO_AUTH_GREETING.equals(line.trim()))
+                        continue;
                     // Detect auth mismatch: server requires auth but client skipped it
                     if (first && line.trim().startsWith("AUTH_REQUIRED")) {
                         fileLog.e(TAG, "Server requires auth but client has authMethod="

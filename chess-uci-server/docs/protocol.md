@@ -68,6 +68,11 @@ The `AUTH_REQUIRED` header lists available methods. Clients choose one.
 
 The server uses the configured method for both the greeting and credential checks. In `"both"` mode the client can use either credential. With `"none"`, or the default token configuration with both credentials empty, the server proceeds directly to UCI or engine selection. Legacy configurations that omit `auth_method` retain the methods implied by their credentials.
 
+In single-port mode an auth-disabled server sends
+`info string Chess-UCI-Server auth disabled` before waiting for the first
+command. Clients may ignore the UCI informational greeting. Older servers
+may wait silently for the first command.
+
 ## Engine Selection (Single-Port Mode)
 
 When `enable_single_port` is `true`, all engines are multiplexed on one port. After authentication, clients can list and select engines.

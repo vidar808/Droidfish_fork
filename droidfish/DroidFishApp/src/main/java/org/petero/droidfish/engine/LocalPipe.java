@@ -73,6 +73,7 @@ public class LocalPipe {
             notifyAll();
             return ret;
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return null;
         }
     }

@@ -9,6 +9,18 @@ import java.util.concurrent.atomic.AtomicReference;
 public class LocalPipeTest {
 
     @Test
+    public void readKeepsInterruptStatus() {
+        LocalPipe pipe = new LocalPipe();
+        Thread.currentThread().interrupt();
+        try {
+            assertNull(pipe.readLine());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     public void testBasicReadWrite() {
         LocalPipe pipe = new LocalPipe();
         pipe.addLine("hello");
