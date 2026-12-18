@@ -20,7 +20,10 @@ package org.petero.droidfish;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.SystemClock;
+import android.view.View;
 
 import androidx.test.espresso.NoMatchingRootException;
 import androidx.test.espresso.NoMatchingViewException;
@@ -44,6 +47,45 @@ final class TestWindows {
                 throw new AssertionError(activity.getClass().getSimpleName() + " window never got focus");
             SystemClock.sleep(50);
         }
+    }
+
+    /** Close the on-screen keyboard if it is open: it can cover the dialog's buttons.
+     *  Espresso reports an error when Android does not confirm the request in time,
+     *  which happens on Android 16 when no keyboard was open. That is not a failure
+     *  of the test: a keyboard that stays in the way fails the next tap. */
+    static void hideKeyboard() {
+        try {
+            androidx.test.espresso.Espresso.closeSoftKeyboard();
+        } catch (androidx.test.espresso.PerformException e) {
+            android.util.Log.w("TestWindows", "The keyboard did not confirm closing", e);
+        }
+    }
+
+    /** The largest text size the system settings offer: 200 % from Android 14,
+     *  130 % before. Text is also wider at the same size up to Android 11, so a
+     *  layout checked at 200 % there fails for a size no user can choose. */
+    static float largestTextScale() {
+        return android.os.Build.VERSION.SDK_INT >= 34 ? 2f : 1.3f;
+    }
+
+    /** The visible part of "view" in the coordinates of its outermost parent, as
+     *  View.getGlobalVisibleRect gives it. For a layout that is measured without
+     *  being in a window, Android 5 leaves out the position inside the outermost
+     *  parent there, so views below one another seem to overlap.
+     *  @return false if nothing of the view is visible */
+    static boolean visibleBounds(View view, Rect out) {
+        if (view.getWidth() <= 0 || view.getHeight() <= 0)
+            return false;
+        RectF r = new RectF(0, 0, view.getWidth(), view.getHeight());
+        for (View v = view; v.getParent() instanceof View; ) {
+            View parent = (View)v.getParent();
+            r.offset(v.getLeft() - parent.getScrollX(), v.getTop() - parent.getScrollY());
+            if (!r.intersect(0, 0, parent.getWidth(), parent.getHeight()))
+                return false;
+            v = parent;
+        }
+        out.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
+        return true;
     }
 
     /** Finish "activity" and wait until it is destroyed. */

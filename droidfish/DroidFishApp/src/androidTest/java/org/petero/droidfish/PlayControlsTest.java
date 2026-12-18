@@ -98,7 +98,7 @@ public class PlayControlsTest extends BoardTestFixture {
                 config.screenWidthDp = landscape ? 568 : 320;
                 config.orientation = landscape ? Configuration.ORIENTATION_LANDSCAPE
                                                : Configuration.ORIENTATION_PORTRAIT;
-                config.fontScale = 2f;
+                config.fontScale = TestWindows.largestTextScale();
                 Context context = new ContextThemeWrapper(activity.createConfigurationContext(config),
                                                           R.style.MainActivityTheme);
                 int layout = scenario == 2 ? R.layout.main_left_handed : R.layout.main;

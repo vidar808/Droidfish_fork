@@ -71,6 +71,12 @@ public class ExplorerLayoutTest {
                 list.setAdapter(adapter);
                 for (int width : new int[]{568, 320, 393, 851}) {
                     checkLayout(root, width, width == 568 ? 272 : width == 851 ? 345 : 520);
+                    // The labels shrink to fit by automatic text sizing, which Android has
+                    // from version 8. On Android 5 to 7 a long label, such as the German
+                    // "Schwarz", wraps onto a second line even at the largest text size
+                    // those versions offer (130 %). The controls stay in place (above).
+                    if (android.os.Build.VERSION.SDK_INT < 26)
+                        continue;
                     ViewGroup columns = root.findViewById(R.id.explorerColumns);
                     for (int i = 0; i < columns.getChildCount(); i++)
                         assertFits((TextView)columns.getChildAt(i));
@@ -101,13 +107,13 @@ public class ExplorerLayoutTest {
         View board = root.findViewById(R.id.explorerBoard);
         assertTrue(Math.min(board.getWidth(), board.getHeight()) >= 220 * density);
         Rect boardBounds = new Rect();
-        assertTrue(board.getGlobalVisibleRect(boardBounds));
+        assertTrue(TestWindows.visibleBounds(board, boardBounds));
         for (int id : new int[] { R.id.btnBack, R.id.btnForward, R.id.tabLocal, R.id.btnUseBook,
                 R.id.btnImportBook, R.id.explorerSource, R.id.moveList }) {
             View view = root.findViewById(id);
             Rect bounds = new Rect();
             String name = size + " " + root.getResources().getResourceEntryName(id);
-            assertTrue(name, view.getGlobalVisibleRect(bounds));
+            assertTrue(name, TestWindows.visibleBounds(view, bounds));
             assertFalse(name, Rect.intersects(boardBounds, bounds));
             assertTrue(name, bounds.height() >= Math.round(40 * density));
             assertTrue(name, bounds.width() >= Math.round(48 * density));

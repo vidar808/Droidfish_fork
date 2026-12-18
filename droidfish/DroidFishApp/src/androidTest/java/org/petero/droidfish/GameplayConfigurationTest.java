@@ -166,6 +166,21 @@ public class GameplayConfigurationTest {
         assertArrayEquals(new int[]{300000,0}, result.get());
     }
 
+    /** Open the list of time controls and tap an entry. On a slow device the tap that
+     *  opens the list can get lost (seen on Android 5): then the list is opened again. */
+    private void chooseTime(int preset) {
+        for (int attempt = 1; ; attempt++) {
+            TestWindows.retry(() -> onView(withId(R.id.quick_play_time)).perform(click()));
+            try {
+                TestWindows.retry(() -> onData(anything()).inRoot(isPlatformPopup()).atPosition(preset).perform(click()));
+                return;
+            } catch (androidx.test.espresso.NoMatchingRootException e) {
+                if (attempt == 3)
+                    throw e;
+            }
+        }
+    }
+
     private void clockApplied(boolean black, int preset, int[] expected) {
         // Each click opens a menu, dialog or popup: retry the next lookup until it is up.
         // A tap that arrives late on a busy device counts as a long press, which opens
@@ -173,8 +188,7 @@ public class GameplayConfigurationTest {
         TestWindows.retry(() -> onView(withId(R.id.modeButton)).perform(click(pressBack())));
         TestWindows.retry(() -> onView(withText(R.string.quick_play)).perform(click()));
         TestWindows.retry(() -> onView(withId(black ? R.id.quick_play_black : R.id.quick_play_white)).perform(click()));
-        TestWindows.retry(() -> onView(withId(R.id.quick_play_time)).perform(click()));
-        TestWindows.retry(() -> onData(anything()).inRoot(isPlatformPopup()).atPosition(preset).perform(click()));
+        chooseTime(preset);
         TestWindows.retry(() -> onView(withText(R.string.start_game)).perform(click()));
         AtomicReference<int[]> actual = new AtomicReference<>();
         instrumentation.runOnMainSync(() -> actual.set(activity.ctrl.getTimeLimit()));

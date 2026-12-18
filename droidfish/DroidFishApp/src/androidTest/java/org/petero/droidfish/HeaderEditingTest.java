@@ -52,6 +52,8 @@ public class HeaderEditingTest extends BoardTestFixture {
     }
 
     private void finish(int button) {
+        // While the on-screen keyboard slides in, the buttons move and a tap can miss them.
+        TestWindows.hideKeyboard();
         onView(withId(button)).inRoot(isDialog()).perform(click());
         TestWindows.awaitFocus(instrumentation, activity);
     }
@@ -60,9 +62,19 @@ public class HeaderEditingTest extends BoardTestFixture {
         onView(withId(id)).inRoot(isDialog()).perform(scrollTo(), replaceText(text));
     }
 
+    /** Choose a result in the list. While the dialog is still settling, the tap that
+     *  opens the list can miss (seen on Android 8): then the list is opened again. */
     private void pick(int label) {
-        onView(withId(R.id.ed_game_result)).inRoot(isDialog()).perform(scrollTo(), click());
-        TestWindows.retry(() -> onView(withText(label)).inRoot(isPlatformPopup()).perform(click()));
+        for (int attempt = 1; ; attempt++) {
+            onView(withId(R.id.ed_game_result)).inRoot(isDialog()).perform(scrollTo(), click());
+            try {
+                TestWindows.retry(() -> onView(withText(label)).inRoot(isPlatformPopup()).perform(click()));
+                break;
+            } catch (androidx.test.espresso.NoMatchingRootException e) {
+                if (attempt == 3)
+                    throw e;
+            }
+        }
         onView(withText(label)).inRoot(isDialog()).check(matches(isDisplayed()));
     }
 
@@ -190,6 +202,8 @@ public class HeaderEditingTest extends BoardTestFixture {
         assertEquals(pgn, activity.ctrl.getPGN());
         open();
         pick(R.string.header_white_wins);
+        // With the on-screen keyboard open, as on Android 5, Back closes the keyboard first.
+        TestWindows.hideKeyboard();
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         TestWindows.awaitFocus(instrumentation, activity);
         assertEquals(pgn, activity.ctrl.getPGN());

@@ -215,7 +215,15 @@ public class BookChooserTest extends BoardTestFixture {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MENU);
         onView(withId(R.id.left_drawer)).check(matches(isDisplayed()));
         ListView list = activity.findViewById(R.id.left_drawer);
-        main(() -> assertTrue("The drawer should receive navigation keys", list.hasFocus()));
+        // The drawer takes the focus when it has slid in, which Espresso does not wait for.
+        boolean[] focused = new boolean[1];
+        for (long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+                !focused[0] && android.os.SystemClock.uptimeMillis() < deadline; ) {
+            main(() -> focused[0] = list.hasFocus());
+            if (!focused[0])
+                android.os.SystemClock.sleep(50);
+        }
+        assertTrue("The drawer should receive navigation keys", focused[0]);
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MOVE_HOME);
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
         main(() -> assertEquals(1, list.getSelectedItemPosition()));

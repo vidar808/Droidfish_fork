@@ -12,6 +12,7 @@ import org.petero.droidfish.gamelogic.GameTree.Node;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
@@ -60,10 +61,13 @@ public class GameEditingTest extends BoardTestFixture {
     }
 
     private void write(int field, String value) {
-        onView(withId(field)).inRoot(isDialog()).perform(scrollTo(), replaceText(value));
+        // On some Android versions the text field brings up the on-screen keyboard,
+        // which then covers the dialog's buttons: a tap on them would go to the keyboard.
+        onView(withId(field)).inRoot(isDialog()).perform(scrollTo(), replaceText(value), closeSoftKeyboard());
     }
 
     private void finish(int button) {
+        TestWindows.hideKeyboard();
         choose(button);
         TestWindows.awaitFocus(instrumentation, activity);
     }
@@ -118,6 +122,8 @@ public class GameEditingTest extends BoardTestFixture {
             if (exit == 0) {
                 finish(R.string.cancel);
             } else if (exit == 1) {
+                // With the on-screen keyboard open, Back closes the keyboard first.
+                TestWindows.hideKeyboard();
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
                 TestWindows.awaitFocus(instrumentation, activity);
             } else {

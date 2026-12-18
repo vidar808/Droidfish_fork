@@ -33,11 +33,14 @@ public class QuickPlayLayoutTest {
             SeekBar strength = dialog.findViewById(R.id.quick_play_elo);
             for (int index : new int[]{0, 1}) {
                 clock.setSelection(index);
-                android.view.accessibility.AccessibilityNodeInfo node = clock.createAccessibilityNodeInfo();
-                String label = node.getContentDescription().toString();
-                assertTrue(label.contains(context.getString(R.string.time_control_label)));
-                assertTrue(label.contains(context.getResources().getStringArray(R.array.quick_play_time_labels)[index]));
-                node.recycle();
+                // Android 5 cannot describe a view that is not in a window: it crashes.
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    android.view.accessibility.AccessibilityNodeInfo node = clock.createAccessibilityNodeInfo();
+                    String label = node.getContentDescription().toString();
+                    assertTrue(label.contains(context.getString(R.string.time_control_label)));
+                    assertTrue(label.contains(context.getResources().getStringArray(R.array.quick_play_time_labels)[index]));
+                    node.recycle();
+                }
                 strength.setProgress(index * strength.getMax());
                 String value = context.getString(R.string.quick_play_elo, index == 0 ? 800 : 2800);
                 if (android.os.Build.VERSION.SDK_INT >= 30)
