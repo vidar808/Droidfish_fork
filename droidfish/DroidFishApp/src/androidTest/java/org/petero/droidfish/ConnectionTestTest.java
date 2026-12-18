@@ -33,6 +33,7 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -104,6 +105,20 @@ public class ConnectionTestTest {
             assertTrue(what, SystemClock.uptimeMillis() < deadline);
             SystemClock.sleep(100);
         }
+    }
+
+    /** Tap "Test" in the message on the board. The message slides in, and a tap
+     *  is refused until its button is in view, so wait for that first. */
+    private static void tapTest() throws Exception {
+        await("message on the board in place", 20, () -> {
+            try {
+                onView(withText(R.string.conn_test_short)).check(matches(isCompletelyDisplayed()));
+                return true;
+            } catch (RuntimeException | AssertionError e) {
+                return false;
+            }
+        });
+        onView(withText(R.string.conn_test_short)).perform(click());
     }
 
     /** Wait until a view shows the text, in the activity in front or a dialog. */
@@ -295,7 +310,7 @@ public class ConnectionTestTest {
                 return false;
             }
         });
-        onView(withText(R.string.conn_test_short)).perform(click());
+        tapTest();
         awaitText(R.string.conn_ready, 40);
     }
 
@@ -305,7 +320,7 @@ public class ConnectionTestTest {
                 .putString("gameMode", Integer.toString(GameMode.ANALYSIS)).commit();
         startApp();
         awaitText(R.string.conn_test_short, 30);
-        onView(withText(R.string.conn_test_short)).perform(click());
+        tapTest();
         awaitText(R.string.conn_failed, 40); // The message on the board has the next text too
         awaitText(R.string.conn_login_failed, 40);
 
