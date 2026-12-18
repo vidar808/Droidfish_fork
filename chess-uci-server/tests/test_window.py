@@ -120,6 +120,22 @@ def test_programs_and_the_tailscale_sign_in(monkeypatch):
 # --- The window --------------------------------------------------------------------
 
 
+def start_xvfb(*options):
+    """Start a virtual screen. Return its process and display number, or (None, "")
+    if it does not come up."""
+    read, write = os.pipe()
+    process = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1200x900x24",
+                                *options], pass_fds=[write], stderr=subprocess.DEVNULL)
+    os.close(write)
+    with os.fdopen(read) as number:
+        display = number.readline().strip()
+    if display:
+        return process, display
+    process.terminate()
+    process.wait()
+    return None, ""
+
+
 @pytest.fixture(scope="session")
 def screen():
     """A virtual screen, so that no windows appear on the real one."""
@@ -128,12 +144,13 @@ def screen():
         return
     if not shutil.which("Xvfb"):
         pytest.skip("needs Xvfb")
-    read, write = os.pipe()
-    process = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1200x900x24"],
-                               pass_fds=[write], stderr=subprocess.DEVNULL)
-    os.close(write)
-    with os.fdopen(read) as number:
-        display = number.readline().strip()
+    process, display = start_xvfb()
+    if not display:
+        # The folder for display sockets cannot be used, as on WSL, which keeps its
+        # own display there. Without it, Xvfb and Tk meet on a socket that has no file.
+        process, display = start_xvfb("-nolisten", "unix")
+    if not display:
+        pytest.skip("Xvfb does not start")
     before = os.environ.get("DISPLAY")
     os.environ["DISPLAY"] = f":{display}"
     yield
