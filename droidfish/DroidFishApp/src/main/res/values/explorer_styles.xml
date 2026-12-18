@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- Automatic text sizing exists from Android 8 (API 26). Older versions ignore
+     these items and show the text at its normal size. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="ExplorerTab">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
@@ -31,10 +33,10 @@
         <item name="android:paddingLeft">4dp</item>
         <item name="android:paddingRight">4dp</item>
         <item name="android:maxLines">1</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">7sp</item>
-        <item name="android:autoSizeMaxTextSize">12sp</item>
-        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:autoSizeTextType" tools:targetApi="26">uniform</item>
+        <item name="android:autoSizeMinTextSize" tools:targetApi="26">7sp</item>
+        <item name="android:autoSizeMaxTextSize" tools:targetApi="26">12sp</item>
+        <item name="android:autoSizeStepGranularity" tools:targetApi="26">1sp</item>
     </style>
     <style name="ExplorerColumn">
         <item name="android:layout_width">0dp</item>
@@ -48,14 +50,14 @@
         <item name="android:paddingLeft">2dp</item>
         <item name="android:paddingRight">2dp</item>
         <item name="android:maxLines">1</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeStepGranularity">1sp</item>
-        <item name="android:autoSizeMinTextSize">7sp</item>
-        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeTextType" tools:targetApi="26">uniform</item>
+        <item name="android:autoSizeStepGranularity" tools:targetApi="26">1sp</item>
+        <item name="android:autoSizeMinTextSize" tools:targetApi="26">7sp</item>
+        <item name="android:autoSizeMaxTextSize" tools:targetApi="26">12sp</item>
     </style>
     <style name="ExplorerResult" parent="ExplorerColumn">
         <item name="android:textSize">14sp</item>
-        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:autoSizeMaxTextSize" tools:targetApi="26">14sp</item>
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
         <item name="android:textColor">#FFF4F1ED</item>
