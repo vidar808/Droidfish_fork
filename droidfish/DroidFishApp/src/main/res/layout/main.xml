@@ -22,6 +22,17 @@
             android:layout_width="fill_parent"
             android:layout_height="fill_parent" />
 
+        <!-- Evaluation bar: under the board when the phone is held upright,
+             White's part on the left -->
+        <view
+            class="org.petero.droidfish.view.EvalBar"
+            android:id="@+id/evalBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/eval_bar_width"
+            android:layout_marginTop="1dp"
+            android:importantForAccessibility="yes"
+            android:visibility="gone" />
+
         <include layout="@layout/play_controls" />
 
         <view

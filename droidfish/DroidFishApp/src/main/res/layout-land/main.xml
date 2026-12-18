@@ -21,6 +21,15 @@
                 android:layout_width="fill_parent"
                 android:layout_height="fill_parent" />
 
+            <view
+                class="org.petero.droidfish.view.EvalBar"
+                android:id="@+id/evalBar"
+                android:layout_width="@dimen/eval_bar_width"
+                android:layout_height="match_parent"
+                android:layout_marginLeft="1dp"
+                android:importantForAccessibility="yes"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:layout_width="fill_parent"
                 android:layout_height="fill_parent"

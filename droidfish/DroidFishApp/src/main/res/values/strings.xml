@@ -461,6 +461,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="pair_code_unsupported">This server cannot pair by code. Update the server on the computer, or scan its QR code.</string>
     <string name="pair_code_try_again">Try again</string>
     <string name="conn_lost">The connection to the chess server was lost.</string>
+    <string name="engine_recovery_gave_up">The engine was lost several times in a row, so automatic recovery has stopped. Start the search again when the engine or connection is available.</string>
     <string name="conn_play_no_answer">The chess server did not answer.</string>
     <string name="conn_home_only">This works at home only. To play from anywhere, install Tailscale on the computer and on this device, run the server setup again, then scan the new QR code.</string>
     <string name="conn_server_check">The server can check its own side: on the computer, open Chess Server and choose Connection test, or run “python3 chess.py doctor”.</string>
@@ -530,6 +531,17 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_showThinking_summary">Display computer algorithm information during search</string>
     <string name="prefs_whiteBasedScores_title">White-based scores</string>
     <string name="prefs_whiteBasedScores_summary">Positive analysis scores are good for white</string>
+    <string name="prefs_show_wdl_title">Show win/draw/loss</string>
+    <string name="prefs_show_wdl_summary">Show win, draw and loss chances in the analysis lines when the engine reports them</string>
+    <string name="prefs_show_eval_bar_title">Show evaluation bar</string>
+    <string name="prefs_show_eval_bar_summary">Show a bar next to the board with White\'s winning chance during analysis</string>
+    <!-- Win/draw/loss chances after the score of an analysis line. W, D, L = win, draw, loss; arguments are percentages -->
+    <string name="wdl_text_format">W %1$d%% D %2$d%% L %3$d%%</string>
+    <!-- TalkBack text for the evaluation bar. Argument: score in pawns from White's view, for example +0.8 -->
+    <string name="eval_bar_description">Evaluation: White %1$s</string>
+    <!-- TalkBack text for the evaluation bar. Argument: number of moves to mate -->
+    <string name="eval_bar_description_white_mates">Evaluation: White mates in %1$d</string>
+    <string name="eval_bar_description_black_mates">Evaluation: Black mates in %1$d</string>
     <string name="prefs_bookHints_title">Show Book Hints</string>
     <string name="prefs_bookHints_summary">Display opening book move hints for human player</string>
     <string name="prefs_gambitArrows_title">Gambit Arrow Colors</string>
@@ -1141,6 +1153,21 @@ If you are running on battery power, it is recommended that you change settings 
         <item>Lichess (online games)</item>
         <item>Player (personal repertoire)</item>
     </string-array>
+
+    <!-- Reasons an opening book import fails (shown after "explorer_import_failed") -->
+    <string name="book_import_cannot_open">Cannot open the selected file</string>
+    <string name="book_import_cannot_install">Cannot install the imported book</string>
+    <string name="book_import_game_limit">Import limit: %1$d games. Use a prepared book for larger collections.</string>
+    <string name="book_import_no_games">No legal games or opening lines from the standard starting position were found</string>
+    <string name="book_import_position_limit">Import limit: %1$d positions. Use a prepared book.</string>
+    <string name="book_import_cannot_store">Cannot store an opening position</string>
+    <string name="book_import_cancelled">Opening book import cancelled</string>
+    <string name="book_import_size_limit">Import limit: %1$d MB</string>
+    <string name="book_invalid_version">Unsupported book version</string>
+    <string name="book_not_pawncraft">This file is not a Pawncraft opening book</string>
+    <string name="book_invalid_metadata">The book has missing or invalid coverage or source information</string>
+    <string name="book_damaged">Damaged opening book</string>
+    <string name="book_broken_refs">Damaged opening book (broken references)</string>
 
     <string name="rodent_personality_info_title">Personality Guide</string>
     <string name="rodent_personality_guide">\n--- \u2014 No style: Rodent\'s normal, balanced play.\n\nAlekhine, Fischer, Karpov, Kasparov, Petrosian and the other names of famous players \u2014 Styles modelled on how they played.\n\nAmanda \u2014 Aggressive attacker with high mobility. Prioritizes own attack (150) and mobility (125) over defense.\n\nAmpere \u2014 Strong attacker (160) who values pawn structure. Good at creating and exploiting pawn weaknesses.\n\nCloe \u2014 Positional player who likes closed positions. Reduced mobility emphasis, strong pawn chain play.\n\nDeborah \u2014 Defensive style, prefers bishops. Lower attack initiative (85) but strong counter-play (115).\n\nDefender \u2014 Solid and slightly materialistic (105). Focuses on opponent\'s attack (110) rather than own initiative.\n\nGrumpy \u2014 Aggressive (120 attack) with contempt. Likes blocked positions and restraining the opponent.\n\nMorphy \u2014 Romantic sacrificial style. Low material weight (78), high attack (135) and mobility (100). Inspired by Paul Morphy.\n\nNimzowitsch \u2014 Positional restraint and blockade. Lower priority on opponent threats (90), emphasis on outposts. Inspired by Aron Nimzowitsch.\n\nPartisan \u2014 Extreme attacker (200) with stealthy openings. Very aggressive but uses quiet opening books.\n\nPawnsacker \u2014 Willing to sacrifice pawns. Low material weight (90), balanced attack and defense.\n\nPedrita \u2014 Pawn-focused and defensive. Strong counter-attack awareness (120), values pawn structure highly.\n\nPreston \u2014 Materialistic moderate attacker. Slightly elevated material (110) and attack (105) weights.\n\nSimple \u2014 Simplified evaluation with Fruit-style piece tables. Some advanced features disabled for cleaner play.\n\nSpitfire \u2014 Balanced with strong counter-attack focus. Standard attack but elevated opponent-attack awareness (150).\n\nStrangler \u2014 Extreme aggression (300 attack). Sacrifices material for crushing attacks. Adapted from Rodent III.\n\nTal \u2014 Ultra-aggressive (450 attack). Maximum sacrificial style. Named after Mikhail Tal, the \"Magician from Riga\".\n</string>

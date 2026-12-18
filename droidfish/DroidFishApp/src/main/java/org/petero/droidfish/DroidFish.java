@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -72,8 +73,10 @@ import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 import org.petero.droidfish.gamelogic.TimeControlData;
+import org.petero.droidfish.gamelogic.WinChance;
 import org.petero.droidfish.tb.Probe;
 import org.petero.droidfish.tb.ProbeResult;
+import org.petero.droidfish.view.EvalBar;
 import org.petero.droidfish.view.MoveListView;
 import org.petero.droidfish.view.ChessBoard.SquareDecoration;
 
@@ -156,6 +159,8 @@ public class DroidFish extends AppCompatActivity
     private boolean fullPVLines;
     private int numPV;
     private boolean mWhiteBasedScores;
+    private volatile String mWdlTextFormat; // null = don't show WDL
+    private boolean mShowEvalBar;
     private boolean mShowBookHints;
     private boolean mGambitArrows;
     private int mEcoHints;
@@ -175,6 +180,7 @@ public class DroidFish extends AppCompatActivity
     private MoveListView moveList;
     private View thinkingScroll;
     private TextView thinking;
+    private EvalBar evalBar;
     private TextView modeButton;
     private ButtonActions custom1ButtonActions, custom2ButtonActions, custom3ButtonActions;
     private TextView whiteTitleText, blackTitleText, engineTitleText;
@@ -289,6 +295,7 @@ public class DroidFish extends AppCompatActivity
                     boardFlipped = !cb.flipped;
                     setBooleanPref("boardFlipped", boardFlipped);
                     cb.setFlipped(boardFlipped);
+                    updateEvalBar();
                 }
             });
             addAction(new UIAction() {
@@ -909,6 +916,7 @@ public class DroidFish extends AppCompatActivity
         moveList = findViewById(R.id.moveList);
         thinkingScroll = findViewById(R.id.scrollViewBot);
         thinking = findViewById(R.id.thinking);
+        evalBar = findViewById(R.id.evalBar);
         defaultThinkingListTypeFace = thinking.getTypeface();
         status.setFocusable(false);
         findViewById(R.id.scrollView).setFocusable(false);
@@ -965,6 +973,7 @@ public class DroidFish extends AppCompatActivity
             boardFlipped = !cb.flipped;
             setBooleanPref("boardFlipped", boardFlipped);
             cb.setFlipped(boardFlipped);
+            updateEvalBar();
         });
         modeButton = findViewById(R.id.modeButton);
         modeButton.setVisibility(View.VISIBLE);
@@ -1080,6 +1089,8 @@ public class DroidFish extends AppCompatActivity
         numPV = settings.getInt("numPV", 1);
         ctrl.setMultiPVMode(numPV);
         mWhiteBasedScores = settings.getBoolean("whiteBasedScores", false);
+        mWdlTextFormat = settings.getBoolean("showWdl", true) ? wdlTextFormat(getString(R.string.wdl_text_format)) : null;
+        mShowEvalBar = settings.getBoolean("showEvalBar", true);
         maxNumArrows = getIntSetting("thinkingArrows", 4);
         mShowBookHints = settings.getBoolean("bookHints", true);
         mGambitArrows = settings.getBoolean("gambitArrows", true);
@@ -1951,6 +1962,21 @@ public class DroidFish extends AppCompatActivity
     }
 
     @Override
+    public String wdlTextFormat() {
+        return mWdlTextFormat;
+    }
+
+    /** Return fmt if it formats three ints, else the English default. */
+    private static String wdlTextFormat(String fmt) {
+        try {
+            String.format(Locale.US, fmt, 1, 2, 3);
+            return fmt;
+        } catch (IllegalFormatException e) {
+            return "W %1$d%% D %2$d%% L %3$d%%";
+        }
+    }
+
+    @Override
     public boolean ponderMode() {
         return mPonderMode;
     }
@@ -1993,6 +2019,10 @@ public class DroidFish extends AppCompatActivity
     private ArrayList<Move> bookMoves = null;
     private int[] bookMoveTypes = null;
     private ArrayList<Move> variantMoves = null;
+    private boolean haveFirstScore = false;
+    private int firstScore = 0;
+    private boolean firstScoreIsMate = false;
+    private boolean firstScoreWhiteToMove = true;
 
     @Override
     public void setThinkingInfo(ThinkingInfo ti) {
@@ -2009,6 +2039,10 @@ public class DroidFish extends AppCompatActivity
         pvMoves = ti.pvMoves;
         bookMoves = ti.bookMoves;
         bookMoveTypes = ti.bookMoveTypes;
+        haveFirstScore = ti.haveFirstScore;
+        firstScore = ti.firstScore;
+        firstScoreIsMate = ti.firstScoreIsMate;
+        firstScoreWhiteToMove = ti.firstScoreWhiteToMove;
         updateThinkingInfo();
 
         cpuUsageWarning.onEngineActivity(ctrl.computerBusy());
@@ -2240,6 +2274,43 @@ public class DroidFish extends AppCompatActivity
             }
         }
         cb.setMoveHints(hints, hintTypes);
+        updateEvalBar();
+    }
+
+    /** Show white's winning chance from the first PV line's score, if analysis
+     *  or thinking output is shown and there is a score. */
+    private void updateEvalBar() {
+        if (evalBar == null)
+            return;
+        if (!mShowEvalBar) {
+            evalBar.setVisibility(View.GONE);
+            return;
+        }
+        boolean show = (mShowThinking || gameMode.analysisMode()) && haveFirstScore;
+        if (!show) {
+            // INVISIBLE, not GONE: the board keeps its size when analysis starts or stops
+            evalBar.setVisibility(View.INVISIBLE);
+            evalBar.setContentDescription(null);
+            return;
+        }
+        boolean wasVisible = evalBar.getVisibility() == View.VISIBLE;
+        evalBar.setFlipped(cb.flipped);
+        evalBar.setVisibility(View.VISIBLE);
+        evalBar.setWhitePercent(WinChance.whiteWinPercent(firstScore, firstScoreIsMate,
+                                                          firstScoreWhiteToMove), wasVisible);
+        evalBar.setContentDescription(evalBarDescription());
+    }
+
+    private String evalBarDescription() {
+        if (firstScoreIsMate) {
+            boolean whiteWins = (firstScore > 0) == firstScoreWhiteToMove;
+            int n = Math.abs(firstScore);
+            return getString(whiteWins ? R.string.eval_bar_description_white_mates
+                                       : R.string.eval_bar_description_black_mates, n);
+        }
+        int cp = firstScoreWhiteToMove ? firstScore : -firstScore;
+        return getString(R.string.eval_bar_description,
+                         String.format(Locale.US, "%+.1f", cp / 100.0));
     }
 
     static private final int PROMOTE_DIALOG = 0;
@@ -3962,6 +4033,11 @@ public class DroidFish extends AppCompatActivity
         String msg = String.format(Locale.US, "%s: %s",
                                    getString(R.string.engine_error), errMsg);
         DroidFishApp.toast(msg, Toast.LENGTH_LONG);
+    }
+
+    @Override
+    public void reportEngineRecoveryFailed() {
+        DroidFishApp.toast(R.string.engine_recovery_gave_up, Toast.LENGTH_LONG);
     }
 
     /** Initialize text to speech if enabled in settings. */

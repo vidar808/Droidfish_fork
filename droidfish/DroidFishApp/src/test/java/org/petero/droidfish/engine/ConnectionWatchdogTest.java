@@ -140,4 +140,101 @@ public class ConnectionWatchdogTest {
         assertTrue(receive("readyok"));
         assertEquals(Action.NONE, after(3600));
     }
+
+    // --- A server that answers PING itself ---
+
+    private void pingAnswered() {
+        assertEquals(Action.SEND_PING, w.check(now));
+        assertFalse(w.sending(ServerProtocol.PING, now));
+        assertFalse("the GUI must not see the answer", receive(ServerProtocol.PONG));
+    }
+
+    @Test
+    public void idleConnectionIsPingedAndGoesOnIfAnswered() {
+        w.useServerPing(now);
+        for (int i = 0; i < 100; i++) {
+            assertEquals(Action.NONE, after(14));
+            now += S;
+            pingAnswered();
+        }
+    }
+
+    @Test
+    public void unansweredPingMeansConnectionLost() {
+        w.useServerPing(now);
+        assertEquals(Action.SEND_PING, after(15));
+        assertEquals(Action.NONE, after(29));
+        assertEquals(Action.CONNECTION_LOST, after(1));
+    }
+
+    @Test
+    public void anyLineAnswersAPing() {
+        w.useServerPing(now);
+        send("uci");
+        assertEquals(Action.SEND_PING, after(15));
+        assertTrue(receive("id name Engine"));
+        assertEquals(Action.NONE, after(14));
+        assertEquals(Action.SEND_PING, after(1));
+        assertEquals(Action.NONE, after(29));
+        assertEquals(Action.CONNECTION_LOST, after(1));
+    }
+
+    @Test
+    public void searchIsWatchedByPingAndNotByProbes() {
+        w.useServerPing(now);
+        send("uci");
+        assertTrue(receive("uciok"));
+        assertFalse("no isready during the search", send("go infinite"));
+        for (int i = 0; i < 20; i++) {
+            assertEquals(Action.NONE, after(14));
+            now += S;
+            pingAnswered();
+        }
+        assertTrue(receive("info depth 30"));
+        assertEquals(Action.SEND_PING, after(15));
+        assertEquals(Action.CONNECTION_LOST, after(30));
+    }
+
+    @Test
+    public void engineThatDropsProbesIsStillWatched() {
+        // Rodent IV does not answer "isready" in a search; with PING that does not matter
+        w.useServerPing(now);
+        send("go infinite");
+        assertEquals(Action.SEND_PING, after(15));
+        assertEquals(Action.CONNECTION_LOST, after(30));
+    }
+
+    @Test
+    public void pongDoesNotStandInForTheEngine() {
+        w.useServerPing(now);
+        send("uci");
+        assertTrue(receive("uciok"));
+        send("go infinite");
+        send("stop");
+        Action last = Action.NONE;
+        for (int t = 0; t < 60 && last != Action.CONNECTION_LOST; t++) {
+            last = after(1);
+            if (last == Action.SEND_PING)
+                assertFalse(receive(ServerProtocol.PONG));
+        }
+        assertEquals("the server answers, the engine never sends bestmove",
+                     Action.CONNECTION_LOST, last);
+    }
+
+    @Test
+    public void longPauseOfTheAppIsNotALostConnection() {
+        // Android can keep the app frozen for minutes. The first check after that
+        // sends a PING: the time without a line says nothing yet.
+        w.useServerPing(now);
+        assertEquals(Action.SEND_PING, after(600));
+        assertEquals(Action.NONE, after(1));
+        assertFalse(receive(ServerProtocol.PONG));
+        assertEquals(Action.NONE, after(14));
+    }
+
+    @Test
+    public void pongFromAServerWithoutPingIsAnOrdinaryLine() {
+        assertTrue(receive(ServerProtocol.PONG));
+        assertEquals(Action.NONE, after(600));
+    }
 }

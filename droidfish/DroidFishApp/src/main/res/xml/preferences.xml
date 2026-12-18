@@ -178,6 +178,18 @@
             android:defaultValue="true">
         </CheckBoxPreference>
         <CheckBoxPreference
+            android:key="showWdl"
+            android:title="@string/prefs_show_wdl_title"
+            android:summary="@string/prefs_show_wdl_summary"
+            android:defaultValue="true">
+        </CheckBoxPreference>
+        <CheckBoxPreference
+            android:key="showEvalBar"
+            android:title="@string/prefs_show_eval_bar_title"
+            android:summary="@string/prefs_show_eval_bar_summary"
+            android:defaultValue="true">
+        </CheckBoxPreference>
+        <CheckBoxPreference
             android:key="bookHints"
             android:title="@string/prefs_bookHints_title"
             android:summary="@string/prefs_bookHints_summary"

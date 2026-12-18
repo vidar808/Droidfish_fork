@@ -194,6 +194,9 @@ public class NetworkEngine extends UCIEngineBase {
                 case SEND_PROBE:
                     guiToEngine.addLine(ConnectionWatchdog.PROBE);
                     break;
+                case SEND_PING:
+                    guiToEngine.addLine(ServerProtocol.PING);
+                    break;
                 case CONNECTION_LOST:
                     connectionLost();
                     return;
@@ -210,6 +213,8 @@ public class NetworkEngine extends UCIEngineBase {
                     " " + profile);
             try {
                 connect();
+                if (link.serverCan(ServerProtocol.CAN_PING))
+                    watchdog.useServerPing(monotonicTime());
                 connected = true; // The write thread may send now
                 fileLog.i(TAG, "Connected by " + link.route());
 
@@ -219,6 +224,8 @@ public class NetworkEngine extends UCIEngineBase {
                     if (Thread.currentThread().isInterrupted())
                         return;
                     boolean forward = watchdog.received(line, monotonicTime());
+                    if (line.startsWith(ServerProtocol.NOTICE)) // E.g. a value it lowered
+                        fileLog.i(TAG, "Server: " + line.substring(ServerProtocol.NOTICE.length()));
                     synchronized (engineToGui) {
                         if (forward)
                             engineToGui.addLine(line);

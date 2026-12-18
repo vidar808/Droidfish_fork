@@ -895,6 +895,7 @@ public class DroidChessController {
 
         private void setSearchInfo(final int id) {
             StringBuilder buf = new StringBuilder();
+            String wdlFormat = gui.wdlTextFormat();
             for (int i = 0; i < pvInfoV.size(); i++) {
                 PvInfo pvi = pvInfoV.get(i);
                 if (pvi.depth <= 0)
@@ -912,6 +913,15 @@ public class DroidChessController {
                     buf.append(String.format(Locale.US, "m%d", score));
                 } else {
                     buf.append(String.format(Locale.US, "%.2f", score / 100.0));
+                }
+                if (wdlFormat != null && pvi.wdl != null) {
+                    int[] pct = WinChance.wdlPercent(pvi.wdl[0], pvi.wdl[1], pvi.wdl[2]);
+                    if (pct != null) {
+                        if (negateScore)
+                            pct = WinChance.flipWdl(pct);
+                        buf.append(' ');
+                        buf.append(String.format(Locale.US, wdlFormat, pct[0], pct[1], pct[2]));
+                    }
                 }
 
                 buf.append(pvi.pvStr);
@@ -965,6 +975,13 @@ public class DroidChessController {
             ti.pvMoves = pvMoves;
             ti.bookMoves = bookMoves;
             ti.bookMoveTypes = bookMoveTypes;
+            if (!pvInfoV.isEmpty() && pvInfoV.get(0).depth > 0) {
+                PvInfo first = pvInfoV.get(0);
+                ti.haveFirstScore = true;
+                ti.firstScore = first.score;
+                ti.firstScoreIsMate = first.isMate;
+                ti.firstScoreWhiteToMove = whiteMove;
+            }
             // Lines from a superseded search can still arrive after a restart. They
             // must not replace the current search's info: setThinkingInfo() rejects
             // them, so a pending flush would show nothing and the screen could stay
@@ -1153,8 +1170,11 @@ public class DroidChessController {
         public void notifyEngineLost(final int id) {
             // Engine thread; do not take the controller lock here.
             long delay = engineLossRetries.nextDelay(GameClock.now());
-            if (delay < 0)
-                return; // Too many failures recently: leave it to the user
+            if (delay < 0) {
+                // Too many failures recently: leave it to the user, and say so
+                gui.runOnUIThread(gui::reportEngineRecoveryFailed);
+                return;
+            }
             gui.runOnUIThreadDelayed(() -> restartSearchAfterEngineLoss(id), delay);
         }
 

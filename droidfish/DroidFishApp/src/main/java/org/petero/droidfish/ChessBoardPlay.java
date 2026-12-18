@@ -39,6 +39,7 @@ import android.os.Bundle;
 import android.util.AttributeSet;
 import android.util.Pair;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
@@ -93,7 +94,8 @@ public class ChessBoardPlay extends AccessibleChessBoard {
             return;
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
             // Squarer windows need room beside the board for four targets and Quick Play.
-            int panel = getResources().getDimensionPixelSize(R.dimen.play_panel_width);
+            int panel = getResources().getDimensionPixelSize(R.dimen.play_panel_width)
+                    + evalBarSpace(true);
             int width = MeasureSpec.getSize(widthSpec);
             int available = Math.max(width / 3, width - panel);
             setMeasuredDimension(Math.min(getMeasuredWidth(), available), getMeasuredHeight());
@@ -113,8 +115,20 @@ public class ChessBoardPlay extends AccessibleChessBoard {
         int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
                 + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
         int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
-                - statusHeight - 2 * moves.getLineHeight();
+                - statusHeight - 2 * moves.getLineHeight() - evalBarSpace(false);
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.max(0, Math.min(getMeasuredHeight(), available)));
+    }
+
+    /** The room the evaluation bar takes beside the board (under it in portrait),
+     *  also while it is invisible. None if the bar is turned off. */
+    private int evalBarSpace(boolean beside) {
+        View bar = ((View)getParent()).findViewById(R.id.evalBar);
+        if (bar == null || bar.getVisibility() == GONE
+                || !(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams))
+            return 0;
+        ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams)bar.getLayoutParams();
+        return Math.max(0, beside ? p.width + p.leftMargin + p.rightMargin
+                                  : p.height + p.topMargin + p.bottomMargin);
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {

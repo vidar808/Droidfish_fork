@@ -73,6 +73,15 @@
             </LinearLayout>
 
             <view
+                class="org.petero.droidfish.view.EvalBar"
+                android:id="@+id/evalBar"
+                android:layout_width="@dimen/eval_bar_width"
+                android:layout_height="match_parent"
+                android:layout_marginRight="1dp"
+                android:importantForAccessibility="yes"
+                android:visibility="gone" />
+
+            <view
                 class="org.petero.droidfish.ChessBoardPlay"
                 android:id="@+id/chessboard"
                 android:layout_weight="0"

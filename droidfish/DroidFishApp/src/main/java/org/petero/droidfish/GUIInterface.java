@@ -62,6 +62,14 @@ public interface GUIInterface {
         public int[] bookMoveTypes; // Parallel gambit line type array, or null
         public String eco;
         public int distToEcoTree;
+        /** True if the first PV line has a score: firstScore, firstScoreIsMate and
+         *  firstScoreWhiteToMove are then valid. */
+        public boolean haveFirstScore;
+        /** Score of the first PV line, from the side to move's point of view. */
+        public int firstScore;
+        public boolean firstScoreIsMate;
+        /** True if white is to move in the position the first score refers to. */
+        public boolean firstScoreWhiteToMove;
     }
 
     /** Update the computer thinking information. */
@@ -85,6 +93,9 @@ public interface GUIInterface {
     /** Report UCI engine error message. */
     void reportEngineError(String errMsg);
 
+    /** Report that automatic restarts after engine loss have stopped. */
+    void reportEngineRecoveryFailed();
+
     /** Called when a move is played. GUI can notify user, for example by playing a sound. */
     void movePlayed(Position pos, Move move, boolean computerMove);
 
@@ -105,6 +116,10 @@ public interface GUIInterface {
 
     /** Return true if positive analysis scores means good for white. */
     boolean whiteBasedScores();
+
+    /** Format for win/draw/loss percentages in the thinking text (three int
+     *  arguments: win, draw, loss), or null if WDL is not to be shown. */
+    String wdlTextFormat();
 
     /** Return true if pondering (permanent brain) is enabled. */
     boolean ponderMode();

@@ -77,6 +77,10 @@ public abstract class UCIEngineBase implements UCIEngine {
     @Override
     public void initOptions(EngineOptions engineOptions) {
         isUCI = true;
+        // Ask for win/draw/loss statistics ("info ... wdl W D L") from engines that
+        // declare the standard option. Engines without it are not sent anything.
+        if (options.getOption("UCI_ShowWDL") instanceof UCIOptions.CheckOption)
+            setOption("UCI_ShowWDL", true);
     }
 
     @Override

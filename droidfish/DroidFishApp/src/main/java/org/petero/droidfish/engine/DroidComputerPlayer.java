@@ -38,6 +38,7 @@ import org.petero.droidfish.gamelogic.SearchListener;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.UndoInfo;
 import org.petero.droidfish.gamelogic.SearchListener.PvInfo;
+import org.petero.droidfish.gamelogic.WinChance;
 import org.petero.droidfish.tb.Probe;
 
 /** A computer algorithm player. */
@@ -1010,6 +1011,7 @@ public class DroidComputerPlayer {
     private boolean statIsMate = false;
     private boolean statUpperBound = false;
     private boolean statLowerBound = false;
+    private int[] statWdl = null; // Win/draw/loss for the current score, or null
     private int statTime = 0;
     private long statNodes = 0;
     private long statTBHits = 0;
@@ -1030,6 +1032,7 @@ public class DroidComputerPlayer {
     private void clearInfo() {
         statCurrDepth = statPVDepth = statScore = 0;
         statIsMate = statUpperBound = statLowerBound = false;
+        statWdl = null;
         statTime = 0;
         statNodes = statTBHits = 0;
         statHash = 0;
@@ -1056,7 +1059,27 @@ public class DroidComputerPlayer {
         return timeout;
     }
 
-    private void parseInfoCmd(String[] tokens) {
+    /** Parse the three integers following a "wdl" token at tokens[i].
+     *  Return {win, draw, loss}, or null if they are missing or invalid. */
+    static int[] parseWdl(String[] tokens, int i) {
+        if (i + 2 >= tokens.length)
+            return null;
+        try {
+            int w = Integer.parseInt(tokens[i]);
+            int d = Integer.parseInt(tokens[i + 1]);
+            int l = Integer.parseInt(tokens[i + 2]);
+            return WinChance.validWdl(w, d, l) ? new int[]{ w, d, l } : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Return the PV information parsed so far. For tests. */
+    final ArrayList<PvInfo> getStatPvInfo() {
+        return statPvInfo;
+    }
+
+    void parseInfoCmd(String[] tokens) {
         try {
             boolean havePvData = false;
             int nTokens = tokens.length;
@@ -1064,6 +1087,8 @@ public class DroidComputerPlayer {
             int pvNum = 0;
             while (i < nTokens - 1) {
                 String is = tokens[i++];
+                if (is.equals("string"))
+                    break; // The rest is text for the user, whatever words it has
                 if (is.equals("depth")) {
                     statCurrDepth = Integer.parseInt(tokens[i++]);
                     depthModified = true;
@@ -1108,6 +1133,7 @@ public class DroidComputerPlayer {
                     statScore = Integer.parseInt(tokens[i++]);
                     statUpperBound = false;
                     statLowerBound = false;
+                    statWdl = null; // A "wdl" token, if any, follows the score
                     if (tokens[i].equals("upperbound")) {
                         statUpperBound = true;
                         i++;
@@ -1115,6 +1141,12 @@ public class DroidComputerPlayer {
                         statLowerBound = true;
                         i++;
                     }
+                    pvModified = true;
+                } else if (is.equals("wdl")) {
+                    // "wdl W D L": permille from the side to move's view (UCI_ShowWDL)
+                    statWdl = parseWdl(tokens, i);
+                    if (statWdl != null)
+                        i += 3;
                     pvModified = true;
                 }
             }
@@ -1133,7 +1165,8 @@ public class DroidComputerPlayer {
                 }
                 statPvInfo.set(pvNum, new PvInfo(statPVDepth, statScore, statTime, statNodes, statNps,
                                                  statTBHits, statHash, statSelDepth,
-                                                 statIsMate, statUpperBound, statLowerBound, moves));
+                                                 statIsMate, statUpperBound, statLowerBound, moves,
+                                                 statWdl));
             }
         } catch (NumberFormatException nfe) {
             // Ignore

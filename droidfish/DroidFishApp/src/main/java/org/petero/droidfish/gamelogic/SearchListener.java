@@ -39,9 +39,20 @@ public interface SearchListener {
         boolean lowerBound;
         ArrayList<Move> pv;
         String pvStr = "";
+        /** Win/draw/loss (UCI "wdl", normally permille) from the side to move's
+         *  point of view, or null if the engine did not report it. */
+        int[] wdl;
 
         public PvInfo(int depth, int score, int time, long nodes, int nps, long tbHits, int hash, int seldepth,
                       boolean isMate, boolean upperBound, boolean lowerBound, ArrayList<Move> pv) {
+            this(depth, score, time, nodes, nps, tbHits, hash, seldepth,
+                 isMate, upperBound, lowerBound, pv, null);
+        }
+
+        public PvInfo(int depth, int score, int time, long nodes, int nps, long tbHits, int hash, int seldepth,
+                      boolean isMate, boolean upperBound, boolean lowerBound, ArrayList<Move> pv,
+                      int[] wdl) {
+            this.wdl = wdl;
             this.depth = depth;
             this.score = score;
             this.time = time;
@@ -55,6 +66,14 @@ public interface SearchListener {
             this.lowerBound = lowerBound;
             this.pv = pv;
         }
+
+        public int getDepth() { return depth; }
+        public int getScore() { return score; }
+        public boolean isMate() { return isMate; }
+        public boolean isUpperBound() { return upperBound; }
+        public boolean isLowerBound() { return lowerBound; }
+        /** Return {win, draw, loss} from the side to move's view, or null if unknown. */
+        public int[] getWdl() { return wdl == null ? null : wdl.clone(); }
     }
 
     /** Report current engine search depth. */

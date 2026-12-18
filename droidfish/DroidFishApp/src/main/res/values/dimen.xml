@@ -10,4 +10,6 @@
     <dimen name="fab_actions_spacing">16dp</dimen>
     <dimen name="fab_labels_margin">8dp</dimen>
     <dimen name="play_panel_width">291dp</dimen>
+    <!-- Thickness of the evaluation bar beside or under the board (plus a 1dp gap) -->
+    <dimen name="eval_bar_width">5dp</dimen>
 </resources>

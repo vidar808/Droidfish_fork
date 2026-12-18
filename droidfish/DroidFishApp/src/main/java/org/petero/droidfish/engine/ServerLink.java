@@ -152,6 +152,7 @@ public final class ServerLink implements Closeable {
     private OutputStream out;
     /** The first line of the server has been handled. */
     private boolean greeted;
+    private volatile ServerProtocol.Announcement announced = ServerProtocol.NONE;
     /** A line read by login() that belongs to the engine. */
     private String pushedBack;
 
@@ -532,6 +533,7 @@ public final class ServerLink implements Closeable {
                 pushedBack = line;
             return;
         }
+        announced = ServerProtocol.parse(line);
         boolean psk = profile.hasPsk() && ("psk".equals(profile.authMethod) || !profile.hasToken());
         request(psk ? "PSK_AUTH " + profile.psk : "AUTH " + profile.token);
         String reply = reply();
@@ -550,8 +552,16 @@ public final class ServerLink implements Closeable {
                 return names;
             if (line.startsWith("ENGINE "))
                 names.add(line.substring(7));
+            else if (line.startsWith("SERVER "))
+                announced = ServerProtocol.parse(line);
         }
         throw failure(Problem.NO_ANSWER, null, "No list of engines");
+    }
+
+    /** True if the server announced that it can do this, see ServerProtocol.
+     *  Known after login(), or engines() for a server without login. */
+    boolean serverCan(String capability) {
+        return announced.has(capability);
     }
 
     /** Choose the engine. The server starts it. */
