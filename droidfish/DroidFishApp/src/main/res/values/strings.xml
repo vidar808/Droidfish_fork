@@ -207,10 +207,10 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="fullmove">Fullmove counter:</string>
     <string name="filter_text">Search…</string>
     <string name="value_percent">Value (%):</string>
-    <string name="header_event">Event:</string>
-    <string name="header_site">Site:</string>
-    <string name="header_date">Date:</string>
-    <string name="header_round">Round:</string>
+    <string name="header_event">Event</string>
+    <string name="header_site">Site</string>
+    <string name="header_date">Date</string>
+    <string name="header_round">Round</string>
     <string name="header_result">Result:</string>
     <string name="edit_selected">Edit selected position</string>
     <string name="edit_selected_move">Selected move · %1$s</string>

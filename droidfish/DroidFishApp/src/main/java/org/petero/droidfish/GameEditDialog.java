@@ -9,7 +9,9 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,8 +20,10 @@ import androidx.core.view.ViewCompat;
 import org.petero.droidfish.gamelogic.DroidChessController;
 import org.petero.droidfish.gamelogic.DroidChessController.EditTarget;
 import org.petero.droidfish.gamelogic.Game.CommentInfo;
+import org.petero.droidfish.gamelogic.Game.GameState;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -55,11 +59,11 @@ final class GameEditDialog {
                 context.getString(R.string.edit_selected_move, move));
     }
 
-    Dialog menu(Runnable editHeaders) {
+    Dialog menu(Runnable onHeadersSaved) {
         Map<Integer, Runnable> actions = new LinkedHashMap<>();
         if (ctrl.humansTurn())
             actions.put(R.string.edit_comments, this::comments);
-        actions.put(R.string.edit_headers, editHeaders);
+        actions.put(R.string.edit_headers, () -> headers(onHeadersSaved));
         actions.put(R.string.add_eco, ctrl::addECO);
         if (ctrl.canMoveVariationUp())
             actions.put(R.string.move_var_up, () -> ctrl.moveVariation(-1));
@@ -104,6 +108,92 @@ final class GameEditDialog {
                     else
                         positionChanged();
                 }).show();
+    }
+
+    private void headers(Runnable onSaved) {
+        Map<String, String> original = new LinkedHashMap<>();
+        GameState state = ctrl.getHeaders(original);
+        if (state == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        View form = View.inflate(builder.getContext(), R.layout.edit_headers, null);
+        ViewCompat.setAccessibilityHeading(form.findViewById(R.id.header_heading), true);
+
+        Map<String, EditText> fields = new LinkedHashMap<>();
+        fields.put("Event", form.findViewById(R.id.ed_header_event));
+        fields.put("Site", form.findViewById(R.id.ed_header_site));
+        fields.put("Date", form.findViewById(R.id.ed_header_date));
+        fields.put("Round", form.findViewById(R.id.ed_header_round));
+        fields.put("White", form.findViewById(R.id.ed_header_white));
+        fields.put("Black", form.findViewById(R.id.ed_header_black));
+        for (Map.Entry<String, EditText> field : fields.entrySet())
+            field.getValue().setText(original.get(field.getKey()));
+
+        String[] scores = {"*", "1-0", "1/2-1/2", "0-1"};
+        String[] choices = {context.getString(R.string.header_unfinished),
+                context.getString(R.string.header_white_wins), context.getString(R.string.header_draw),
+                context.getString(R.string.header_black_wins)};
+        int selected = Arrays.asList(scores).indexOf(state.pgnResult);
+        Spinner result = form.findViewById(R.id.ed_game_result);
+        if (state.resultFixed) {
+            result.setVisibility(View.GONE);
+            form.findViewById(R.id.header_result_label).setVisibility(View.GONE);
+            View fixed = form.findViewById(R.id.header_fixed);
+            String reason = context.getString(fixedReason(state));
+            ((TextView) form.findViewById(R.id.header_score)).setText(choices[selected]);
+            ((TextView) form.findViewById(R.id.header_reason)).setText(reason);
+            fixed.setContentDescription(choices[selected] + ". " + reason);
+            fixed.setVisibility(View.VISIBLE);
+        } else {
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(builder.getContext(),
+                    android.R.layout.simple_spinner_item, choices);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            result.setAdapter(adapter);
+            result.setSelection(selected);
+        }
+
+        AlertDialog dialog = builder.setView(form).create();
+        form.findViewById(R.id.header_cancel).setOnClickListener(button -> dialog.cancel());
+        form.findViewById(R.id.header_save).setOnClickListener(button -> {
+            if (!ctrl.isCurrent(target) || state != ctrl.getHeaders(new LinkedHashMap<>())) {
+                positionChanged();
+            } else {
+                // Sending the entire header map can duplicate time controls and rewrite
+                // tags that the editor never displayed.
+                Map<String, String> changes = new LinkedHashMap<>();
+                for (Map.Entry<String, EditText> field : fields.entrySet()) {
+                    String value = field.getValue().getText().toString();
+                    String previous = original.get(field.getKey());
+                    if (previous == null) previous = "";
+                    if (!value.equals(previous) && !value.trim().equals(previous))
+                        changes.put(field.getKey(), value.trim());
+                }
+                int choice = result.getSelectedItemPosition();
+                if (!state.resultFixed && choice >= 0 && choice != selected)
+                    changes.put("Result", scores[choice]);
+                if (!changes.isEmpty()) {
+                    ctrl.setHeaders(changes);
+                    onSaved.run();
+                }
+            }
+            dialog.dismiss();
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
+    }
+
+    private static int fixedReason(GameState state) {
+        switch (state) {
+        case WHITE_MATE:
+        case BLACK_MATE:
+            return R.string.header_checkmate;
+        case WHITE_STALEMATE:
+        case BLACK_STALEMATE:
+            return R.string.header_stalemate;
+        case DRAW_NO_MATE:
+            return R.string.header_material;
+        default:
+            throw new IllegalArgumentException("Editable result: " + state);
+        }
     }
 
     private void comments() {

@@ -532,7 +532,7 @@
     },
     {
       "id": "android-ui",
-      "description": "Board navigation, game recovery, editing and final mate display in separate device runs",
+      "description": "Board navigation, recovery, move and header editing, and final mate display",
       "cwd": "qa",
       "requires": [
         "adb"
@@ -541,7 +541,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 570,
+      "timeout": 690,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",
@@ -565,7 +565,7 @@
     },
     {
       "id": "android-talkback",
-      "description": "Opt-in TalkBack board moves, game editing and opening-book selection",
+      "description": "Opt-in TalkBack board moves, game editing, fixed results and opening-book selection",
       "cwd": "qa",
       "requires": [
         "adb"
@@ -574,7 +574,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 330,
+      "timeout": 450,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",

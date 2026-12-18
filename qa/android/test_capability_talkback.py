@@ -6,6 +6,7 @@ from qa.android.capability_support import adb, grouped_instrumentation
 GROUP_TIMEOUT = 120
 GROUPS = {
     "board": {"TalkBackBoardTest": ["talkBackCanPlayInBothOrientations"]},
+    "headers": {"TalkBackBoardTest": ["talkBackCanExploreTheFixedHeaderResult"]},
     "chooser": {"TalkBackBoardTest": ["talkBackCanChooseOpeningBook"]},
 }
 

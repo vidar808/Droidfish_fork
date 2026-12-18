@@ -754,10 +754,9 @@ public class DroidChessController {
         computerPlayer.shutdownEngine();
     }
 
-    /** Get PGN header tags and values. */
-    public final synchronized void getHeaders(Map<String,String> headers) {
-        if (game != null)
-            game.tree.getHeaders(headers);
+    /** Fill in the PGN headers and return the outcome at the end of the main line. */
+    public final synchronized GameState getHeaders(Map<String,String> headers) {
+        return game == null ? null : game.tree.getHeaders(headers);
     }
 
     /** Set PGN header tags and values. */

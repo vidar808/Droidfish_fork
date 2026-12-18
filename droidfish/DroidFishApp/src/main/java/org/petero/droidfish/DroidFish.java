@@ -27,7 +27,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -139,7 +138,6 @@ import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -3067,62 +3065,9 @@ public class DroidFish extends AppCompatActivity
         if (ctrl == null || moveListMenuDlg != null)
             return;
         setAutoMode(AutoMode.OFF);
-        moveListMenuDlg = new GameEditDialog(this, ctrl).menu(this::editHeaders);
+        moveListMenuDlg = new GameEditDialog(this, ctrl).menu(() -> setBoardFlip(true));
         moveListMenuDlg.setOnDismissListener(dialog -> moveListMenuDlg = null);
         moveListMenuDlg.show();
-    }
-
-    /** Let the user edit the PGN headers. */
-    private void editHeaders() {
-        final TreeMap<String,String> headers = new TreeMap<>();
-        ctrl.getHeaders(headers);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(DroidFish.this);
-        builder.setTitle(R.string.edit_headers);
-        View content = View.inflate(DroidFish.this, R.layout.edit_headers, null);
-        builder.setView(content);
-
-        final TextView event, site, date, round, white, black;
-
-        event = content.findViewById(R.id.ed_header_event);
-        site = content.findViewById(R.id.ed_header_site);
-        date = content.findViewById(R.id.ed_header_date);
-        round = content.findViewById(R.id.ed_header_round);
-        white = content.findViewById(R.id.ed_header_white);
-        black = content.findViewById(R.id.ed_header_black);
-
-        event.setText(headers.get("Event"));
-        site .setText(headers.get("Site"));
-        date .setText(headers.get("Date"));
-        round.setText(headers.get("Round"));
-        white.setText(headers.get("White"));
-        black.setText(headers.get("Black"));
-
-        final Spinner gameResult = content.findViewById(R.id.ed_game_result);
-        final String[] items = new String[]{"1-0", "1/2-1/2", "0-1", "*"};
-        ArrayAdapter<String> adapt =
-                new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
-        adapt.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        gameResult.setAdapter(adapt);
-        gameResult.setSelection(Arrays.asList(items).indexOf(headers.get("Result")));
-
-        builder.setNegativeButton(R.string.cancel, null);
-        builder.setPositiveButton(android.R.string.ok, (dialog, which) -> {
-            headers.put("Event", event.getText().toString().trim());
-            headers.put("Site",  site .getText().toString().trim());
-            headers.put("Date",  date .getText().toString().trim());
-            headers.put("Round", round.getText().toString().trim());
-            headers.put("White", white.getText().toString().trim());
-            headers.put("Black", black.getText().toString().trim());
-            int p = gameResult.getSelectedItemPosition();
-            String res = (p >= 0 && p < items.length) ? items[p] : "";
-            if (!res.isEmpty())
-                headers.put("Result", res);
-            ctrl.setHeaders(headers);
-            setBoardFlip(true);
-        });
-
-        builder.show();
     }
 
     private Dialog thinkingMenuDialog() {

@@ -74,6 +74,58 @@ public class TalkBackBoardTest extends BoardTestFixture {
         });
     }
 
+    @Test public void talkBackCanExploreTheFixedHeaderResult() throws Exception {
+        withTalkBack(() -> {
+            main(() -> {
+                try {
+                    activity.ctrl.setFENOrPGN("1. f3 e5 2. g4 Qh4# 0-1", true);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+            awaitWindow(board);
+            openGameActions();
+            awaitWindow(board);
+            activateText(R.string.edit_game, R.id.right_drawer);
+            activateText(R.string.edit_headers, 0);
+            String label = activity.getString(R.string.header_black_wins) + ". " +
+                    activity.getString(R.string.header_checkmate);
+            exploreHeaderResult(label);
+            trace("TalkBack focused the fixed result and checkmate explanation");
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            awaitWindow(board);
+        });
+    }
+
+    private void exploreHeaderResult(String label) {
+        int boardWindow = windowId(board);
+        long deadline = SystemClock.uptimeMillis() + 6000;
+        do {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            int window = root == null ? -1 : root.getWindowId();
+            Rect bounds = new Rect();
+            if (root != null) {
+                if (window != boardWindow && activity.getPackageName().equals(root.getPackageName())) {
+                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+                        if (node.isVisibleToUser() && label.equals(node.getContentDescription())) {
+                            assertFalse(node.isClickable());
+                            node.getBoundsInScreen(bounds);
+                        }
+                        node.recycle();
+                    }
+                }
+                root.recycle();
+            }
+            if (!bounds.isEmpty()) {
+                awaitInitialFocus(window);
+                explore(window, bounds, label);
+                return;
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("The fixed score and reason were missing from Edit Headers");
+    }
+
     // Keep the transition evidence in am instrument output even when logcat wraps.
     private void trace(String message) {
         android.util.Log.i("BoardGesture", message);
@@ -250,7 +302,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private Rect actionBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
-                              String label, StringBuilder state) {
+                              String label, boolean uncheckedChoice, StringBuilder state) {
         AccessibilityNodeInfo focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
         try {
             state.append(", focus ").append(focus == null ? "absent" : "in " + focus.getWindowId());
@@ -269,7 +321,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 if (!node.isVisibleToUser() || !node.isEnabled() || !label.contentEquals(node.getText())
                         || !inDrawer(node, drawer)) continue;
                 assertNull("Ambiguous visible action " + label, bounds);
-                if (drawer == null) {
+                if (uncheckedChoice) {
                     assertTrue(node.isCheckable());
                     assertFalse(node.isChecked());
                 }
@@ -304,7 +356,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 if (root != null) {
                     try {
                         if (dialog == (window != boardWindow) && activity.getPackageName().equals(root.getPackageName()))
-                            bounds = actionBounds(root, drawer[0], label, last);
+                            bounds = actionBounds(root, drawer[0], label, text == R.string.eco_book, last);
                     } finally {
                         root.recycle();
                     }

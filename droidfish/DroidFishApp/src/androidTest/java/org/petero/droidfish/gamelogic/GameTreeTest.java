@@ -853,11 +853,130 @@ public class GameTreeTest extends TestCase {
             for (String r : new String[]{"1-0", "1/2-1/2", "0-1", "*"}) {
                 headers.clear();
                 headers.put("Result", r);
-                gt.setHeaders(headers);
+                assertFalse("Checkmate cannot be changed to " + r, gt.setHeaders(headers));
                 headers.clear();
                 gt.getHeaders(headers);
                 assertEquals("0-1", headers.get("Result"));
             }
         }
+    }
+
+    public final void testForcedHeaderResults() throws ChessParseError {
+        PGNOptions options = new PGNOptions();
+        GameTree gt = new GameTree(null);
+        assertTrue(gt.readPGN("1. f3 e5 2. g4 Qh4# 0-1", options));
+        checkFixed(gt, GameState.BLACK_MATE, "0-1");
+        assertTrue(gt.readPGN("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", options));
+        checkFixed(gt, GameState.WHITE_MATE, "1-0");
+        gt.setStartPos(TextIO.readFEN("7k/5K2/6Q1/8/8/8/8/8 b - - 0 1"));
+        checkFixed(gt, GameState.BLACK_STALEMATE, "1/2-1/2");
+        gt.setStartPos(TextIO.readFEN("8/8/8/8/8/6q1/5k2/7K w - - 0 1"));
+        checkFixed(gt, GameState.WHITE_STALEMATE, "1/2-1/2");
+        gt.setStartPos(TextIO.readFEN("7k/8/8/8/8/8/2B5/K7 w - - 0 1"));
+        checkFixed(gt, GameState.DRAW_NO_MATE, "1/2-1/2");
+    }
+
+    private void checkFixed(GameTree gt, GameState end, String score) {
+        Node selected = gt.currentNode;
+        Map<String, String> headers = new TreeMap<>();
+        assertSame(end, gt.getHeaders(headers));
+        assertTrue(end.resultFixed);
+        assertEquals(score, headers.get("Result"));
+        for (String result : new String[]{"*", "1-0", "0-1", "1/2-1/2"}) {
+            headers.clear();
+            headers.put("Result", result);
+            headers.put("Site", "Club");
+            assertFalse(gt.setHeaders(headers));
+            assertSame(end, gt.getHeaders(headers));
+            assertSame(selected, gt.currentNode);
+            assertEquals(score, headers.get("Result"));
+            assertEquals("Club", headers.get("Site"));
+        }
+    }
+
+    public final void testMainLineResultDoesNotFollowSelectedVariation() throws ChessParseError {
+        PGNOptions options = new PGNOptions();
+        options.imp.variations = options.exp.variations = true;
+        options.imp.comments = options.exp.comments = true;
+        options.imp.nag = options.exp.nag = true;
+        GameTree gt = new GameTree(null);
+        assertTrue(gt.readPGN("1. f3 e5 2. e4 (2. g4 $4 {Mistake} Qh4#) *", options));
+        for (int child : new int[]{0, 0, 1, 0}) gt.goForward(child);
+        assertSame(GameState.BLACK_MATE, gt.getGameState());
+        Node selected = gt.currentNode;
+        String fen = TextIO.toFEN(gt.currentPos);
+        Map<String, String> tags = new TreeMap<>();
+        assertSame(GameState.ALIVE, gt.getHeaders(tags));
+        for (String result : new String[]{"1/2-1/2", "1-0", "0-1", "*"}) {
+            tags.clear();
+            tags.put("Result", result);
+            assertTrue(gt.setHeaders(tags));
+            assertFalse(gt.setHeaders(tags));
+            assertFalse(gt.getHeaders(tags).resultFixed);
+            assertEquals(result, tags.get("Result"));
+            assertSame(selected, gt.currentNode);
+            assertEquals(fen, TextIO.toFEN(gt.currentPos));
+            String pgn = gt.toPGN(options);
+            assertTrue(pgn, pgn.contains("$4") && pgn.contains("Mistake") && pgn.contains("Qh4#"));
+            GameTree copy = new GameTree(null);
+            assertTrue(copy.readPGN(pgn, options));
+            assertEquals(result, copy.getPGNResultStringMainLine());
+        }
+    }
+
+    public final void testReplaceTerminalResultBesideALine() throws ChessParseError {
+        GameTree gt = new GameTree(null);
+        gt.goForward(addStdMove(gt, "e4"));
+        gt.addMove("--", "resign", 0, "", "");
+        gt.goForward(gt.addMove("e5", "", 1, "", "Keep this reply"));
+        Node selected = gt.currentNode;
+        assertEquals("1-0", gt.getPGNResultStringMainLine());
+        Map<String, String> tags = new TreeMap<>();
+        for (String score : new String[]{"1/2-1/2", "0-1", "*", "1-0"}) {
+            tags.put("Result", score);
+            assertTrue(gt.setHeaders(tags));
+            assertEquals(score, gt.getPGNResultStringMainLine());
+            assertSame(selected, gt.currentNode);
+            assertEquals(1, selected.getChildNo());
+            assertEquals("Keep this reply", selected.postComment);
+            GameTree copy = copyWithAnnotations(gt);
+            assertEquals(score, copy.getPGNResultStringMainLine());
+            copy.goForward(0);
+            assertEquals(2, copy.variations().size());
+            copy.goForward(1);
+            assertEquals("Keep this reply", copy.currentNode.postComment);
+            assertEquals(1, copy.currentNode.nag);
+        }
+    }
+
+    public final void testResultEditKeepsAuthoredNullMove() throws ChessParseError {
+        GameTree gt = new GameTree(null);
+        gt.goForward(gt.addMove("--", "", 1, "", "Analysis"));
+        Node selected = gt.currentNode;
+        Map<String, String> tags = new TreeMap<>();
+        for (String score : new String[]{"0-1", "*", "1/2-1/2", "1-0", "*"}) {
+            tags.put("Result", score);
+            assertTrue(gt.setHeaders(tags));
+            assertEquals(score, gt.getPGNResultStringMainLine());
+            assertSame(selected, gt.currentNode);
+            assertEquals("Analysis", selected.postComment);
+            GameTree copy = copyWithAnnotations(gt);
+            assertEquals(score, copy.getPGNResultStringMainLine());
+            copy.goForward(0);
+            assertEquals("--", copy.currentNode.moveStr);
+            assertEquals("Analysis", copy.currentNode.postComment);
+            assertEquals(1, copy.currentNode.nag);
+        }
+    }
+
+    private GameTree copyWithAnnotations(GameTree gt) throws ChessParseError {
+        PGNOptions options = new PGNOptions();
+        options.imp.variations = options.exp.variations = true;
+        options.imp.comments = options.exp.comments = true;
+        options.imp.nag = options.exp.nag = true;
+        GameTree copy = new GameTree(null);
+        String pgn = gt.toPGN(options);
+        assertTrue(pgn, copy.readPGN(pgn, options));
+        return copy;
     }
 }

@@ -37,6 +37,11 @@ GROUPS = {
         "startingPositionHasOneGameCommentAndNoMoveAnnotation", "accessibilityHoldOnAnotherMoveNamesBoardSelection",
         "shortcutEditsSelectionWhileKeyboardBrowsesAnotherLine", "nestedForkStillNamesTheEarlierBranch",
     ]},
+    "headers": {"HeaderEditingTest": [
+        "checkmateLocksOnlyTheScoreAtStartAndOnAnotherLine", "explainsWhiteMateStalemateAndInsufficientMaterial",
+        "editableResultSurvivesExportAndKeepsTheSelectedVariation", "cancelBackAndChangedPositionDoNotApplyDrafts",
+        "bothWinsCanBeSavedAndReopened", "labeledFieldsAndActionsFitAboveALandscapeKeyboard",
+    ]},
     # This test can spend a minute waiting for engine analysis to settle.
     "mate": {"MateAnalysisDisplayTest": ["finalMateLineReachesTheScreen"]},
 }

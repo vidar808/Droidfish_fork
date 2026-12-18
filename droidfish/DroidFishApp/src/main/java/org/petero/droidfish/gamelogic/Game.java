@@ -405,17 +405,26 @@ public class Game {
     }
 
     public enum GameState {
-        ALIVE,
-        WHITE_MATE,         // White mates
-        BLACK_MATE,         // Black mates
-        WHITE_STALEMATE,    // White is stalemated
-        BLACK_STALEMATE,    // Black is stalemated
-        DRAW_REP,           // Draw by 3-fold repetition
-        DRAW_50,            // Draw by 50 move rule
-        DRAW_NO_MATE,       // Draw by impossibility of check mate
-        DRAW_AGREE,         // Draw by agreement
-        RESIGN_WHITE,       // White resigns
-        RESIGN_BLACK        // Black resigns
+        ALIVE("*", false),
+        WHITE_MATE("1-0", true),
+        BLACK_MATE("0-1", true),
+        WHITE_STALEMATE("1/2-1/2", true),
+        BLACK_STALEMATE("1/2-1/2", true),
+        DRAW_REP("1/2-1/2", false),
+        DRAW_50("1/2-1/2", false),
+        DRAW_NO_MATE("1/2-1/2", true),
+        DRAW_AGREE("1/2-1/2", false),
+        RESIGN_WHITE("0-1", false),
+        RESIGN_BLACK("1-0", false);
+
+        public final String pgnResult;
+        /** True when the position itself determines the result. */
+        public final boolean resultFixed;
+
+        GameState(String pgnResult, boolean resultFixed) {
+            this.pgnResult = pgnResult;
+            this.resultFixed = resultFixed;
+        }
     }
 
     /**

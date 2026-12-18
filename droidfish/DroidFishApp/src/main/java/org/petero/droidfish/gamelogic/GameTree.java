@@ -916,49 +916,57 @@ public class GameTree {
         return ret;
     }
 
-    /** Get PGN result string corresponding to the current position. */
-    private final String getPGNResultString() {
-        String gameResult = "*";
-        switch (getGameState()) {
-            case ALIVE:
-                break;
-            case WHITE_MATE:
-            case RESIGN_BLACK:
-                gameResult = "1-0";
-                break;
-            case BLACK_MATE:
-            case RESIGN_WHITE:
-                gameResult = "0-1";
-                break;
-            case WHITE_STALEMATE:
-            case BLACK_STALEMATE:
-            case DRAW_REP:
-            case DRAW_50:
-            case DRAW_NO_MATE:
-            case DRAW_AGREE:
-                gameResult = "1/2-1/2";
-                break;
+    /** Headers always describe child zero, even while browsing a variation. */
+    private List<Integer> goToMainLineEnd() {
+        List<Integer> path = currentNode.getPathFromRoot();
+        while (currentNode != rootNode)
+            goBack();
+        while (!variations().isEmpty())
+            goForward(0, false);
+        return path;
+    }
+
+    private void restorePath(List<Integer> path) {
+        while (currentNode != rootNode)
+            goBack();
+        for (int child : path)
+            goForward(child, false);
+    }
+
+    private GameState mainLineState() {
+        List<Integer> path = goToMainLineEnd();
+        try {
+            return getGameState();
+        } finally {
+            restorePath(path);
         }
-        return gameResult;
     }
 
     /** Evaluate PGN result string at the end of the main line. */
     public final String getPGNResultStringMainLine() {
-        List<Integer> currPath = new ArrayList<>();
-        while (currentNode != rootNode) {
-            Node child = currentNode;
-            goBack();
-            int childNum = currentNode.children.indexOf(child);
-            currPath.add(childNum);
+        return mainLineState().pgnResult;
+    }
+
+    private boolean setMainLineResult(String value) {
+        List<Integer> path = goToMainLineEnd();
+        try {
+            GameState state = getGameState();
+            if (state.resultFixed || state.pgnResult.equals(value))
+                return false;
+            if (state == GameState.DRAW_AGREE && currentNode.parent != null &&
+                    "draw offer".equals(currentNode.parent.playerAction))
+                currentNode.parent.playerAction = "";
+            if (state != GameState.ALIVE && currentNode.isResultMarker()) {
+                goBack();
+                deleteVariation(0);
+            } else {
+                currentNode.playerAction = "";
+            }
+            addResult(value);
+            return true;
+        } finally {
+            restorePath(path);
         }
-        while (variations().size() > 0)
-            goForward(0, false);
-        String res = getPGNResultString();
-        while (currentNode != rootNode)
-            goBack();
-        for (int i = currPath.size() - 1; i >= 0; i--)
-            goForward(currPath.get(i), false);
-        return res;
     }
 
     private static boolean insufficientMaterial(Position pos) {
@@ -1217,6 +1225,13 @@ public class GameTree {
             }
         }
 
+        // Only a bare terminal action can be dropped or hidden. A null move
+        // may carry analysis or anchor alternatives that must retain their indices.
+        private boolean isResultMarker() {
+            return "--".equals(moveStr) && !playerAction.isEmpty() && children.isEmpty() &&
+                    parent.children.size() == 1 && nag == 0 && preComment.isEmpty() && postComment.isEmpty();
+        }
+
         /** Export this node in PGN (or display text) format. */
         private boolean addPgnDataOneNode(PgnToken.PgnTokenReceiver out, MoveNumber mn,
                                           boolean needMoveNr, PGNOptions options) {
@@ -1225,8 +1240,7 @@ public class GameTree {
                 needMoveNr = true;
             }
             if (moveStr.length() > 0) {
-                boolean nullSkip = moveStr.equals("--") && (playerAction.length() > 0) && !options.exp.playerAction;
-                if (!nullSkip) {
+                if (options.exp.playerAction || !isResultMarker()) {
                     if (mn.wtm) {
                         out.processToken(this, PgnToken.INTEGER, Integer.valueOf(mn.moveNo).toString());
                         out.processToken(this, PgnToken.PERIOD, null);
@@ -1546,42 +1560,7 @@ public class GameTree {
             else if (tag.equals("White")) white = val;
             else if (tag.equals("Black")) black = val;
             else if (tag.equals("Result")) {
-                List<Integer> currPath = new ArrayList<>();
-                while (currentNode != rootNode) {
-                    Node child = currentNode;
-                    goBack();
-                    int childNum = currentNode.children.indexOf(child);
-                    currPath.add(childNum);
-                }
-                while (variations().size() > 0)
-                    goForward(0, false);
-                if (!val.equals(getPGNResultString())) {
-                    resultChanged = true;
-                    GameState state = getGameState();
-                    switch (state) {
-                    case ALIVE:
-                    case DRAW_50:
-                    case DRAW_AGREE:
-                    case DRAW_REP:
-                    case RESIGN_BLACK:
-                    case RESIGN_WHITE:
-                        currentNode.playerAction = "";
-                        if ("--".equals(currentNode.moveStr)) {
-                            Node child = currentNode;
-                            goBack();
-                            int childNum = currentNode.children.indexOf(child);
-                            deleteVariation(childNum);
-                        }
-                        addResult(val);
-                        break;
-                    default:
-                        break;
-                    }
-                }
-                while (currentNode != rootNode)
-                    goBack();
-                for (int i = currPath.size() - 1; i >= 0; i--)
-                    goForward(currPath.get(i), false);
+                resultChanged = setMainLineResult(val);
             } else {
                 if (val != null) {
                     boolean found = false;
@@ -1611,15 +1590,16 @@ public class GameTree {
         return resultChanged;
     }
 
-    /** Get PGN header tags and values. */
-    public void getHeaders(Map<String,String> headers) {
+    /** Read the headers and the main-line outcome that determines their Result tag. */
+    public GameState getHeaders(Map<String,String> headers) {
+        GameState state = mainLineState();
         headers.put("Event", event);
         headers.put("Site",  site);
         headers.put("Date",  date);
         headers.put("Round", round);
         headers.put("White", white);
         headers.put("Black", black);
-        headers.put("Result", getPGNResultStringMainLine());
+        headers.put("Result", state.pgnResult);
         if (!timeControl.equals("?"))
             headers.put("TimeControl", timeControl);
         if (!whiteTimeControl.equals("?"))
@@ -1630,6 +1610,7 @@ public class GameTree {
             TagPair tp = tagPairs.get(i);
             headers.put(tp.tagName, tp.tagValue);
         }
+        return state;
     }
 
     private ArrayList<TimeControlField> stringToTCFields(String tcStr) {

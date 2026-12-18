@@ -112,9 +112,9 @@ def test_overlapping_groups_rejected_before_install():
 
 
 @pytest.mark.parametrize(("suite", "module", "methods"), [
-    ("android-ui", ui, 31),
+    ("android-ui", ui, 37),
     ("android-gameplay-configuration", configuration, 21),
-    ("android-talkback", talkback, 2),
+    ("android-talkback", talkback, 3),
 ])
 def test_android_suite_coverage_and_deadlines(suite, module, methods):
     catalog = json.loads(run.CATALOG.read_text())
