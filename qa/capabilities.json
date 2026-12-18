@@ -21,6 +21,7 @@
       "android-jvm",
       "android-core",
       "android-gameplay-configuration",
+      "android-connections",
       "android-remote-gameplay",
       "android-local-engines",
       "android-books",
@@ -40,6 +41,7 @@
       "android-jvm",
       "android-core",
       "android-gameplay-configuration",
+      "android-connections",
       "android-remote-gameplay",
       "android-local-engines",
       "android-books",
@@ -59,6 +61,7 @@
         "qa/android/capability_support.py",
         "qa/conftest.py",
         "qa/android/test_capability_configuration.py",
+        "qa/android/test_capability_connections.py",
         "qa/android/test_capability_talkback.py",
         "qa/android/test_capability_ui.py",
         "droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish/*Test.java"
@@ -332,6 +335,39 @@
       ],
       "child_junit": "android-core.device.xml",
       "device_receipt": "android-core.receipt.json"
+    },
+    {
+      "id": "android-connections",
+      "description": "Server selection, connection checks, recovery and pairing by code with on-device test servers",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 810,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_connections.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-connections.device.xml",
+      "device_receipt": "android-connections.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_connections.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-connections",
+        "--junitxml={result}/android-connections.xml"
+      ]
     },
     {
       "id": "android-remote-gameplay",
@@ -638,6 +674,13 @@
         "android-jvm"
       ],
       "scope": "Built corpus legality plus inherited reader/naming cases; CTG/ABK format breadth is not implied."
+    },
+    {
+      "name": "Server selection, connection checks and pairing by code",
+      "suites": [
+        "android-connections"
+      ],
+      "scope": "On-device fixtures exercise the server chooser, certificate prompts, connection recovery, code entry and service discovery. Live networks and physical device pairing remain separate checks."
     },
     {
       "name": "Local engine binaries and personalities",

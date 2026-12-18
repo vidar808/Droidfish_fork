@@ -130,12 +130,15 @@ The following suites each install the two APKs once. Each group starts its own i
 | Suite | Groups and case counts | Per group | Pytest | Runner |
 | --- | --- | ---: | ---: | ---: |
 | `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
+| `android-connections` | Server list (3), connection checks (5), board recovery (4), pairing by code (6) | 180 | 780 | 810 |
 | `android-ui` | Board and animation (8), history and recovery (13), editing (9), headers (6), final mate line (1) | 120 | 660 | 690 |
 | `android-talkback` (opt-in) | Board, rotation and editing (1), fixed header result (1), opening book (1) | 120 | 420 | 450 |
 
 Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.
 
 When adding or renaming a device test, update its group in `qa/android/test_capability_*.py` and the corresponding checks in `qa/system/test_android_groups.py`. The runner sends explicit method names to Android. Groups do not share a running activity or depend on state left by a previous group.
+
+`android-connections` runs the app’s server list, connection-test and pairing dialogs with temporary servers inside the emulator. The discovery tests use a dedicated QA service type. Keep this separate from `android-remote-gameplay`, which exercises the real engine. The installed-engine suite checks all three bundled engines and verifies that Rodent lists and loads a playing style.
 
 `android-ui` checks accessible squares, keyboard navigation, the displayed animation frame and the final mate line. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, game recovery and failed PGN saves. The header cases cover mate, forced draws, editable results, cancellation and PGN round trips with annotations. See UX-02d for a compact display and spoken feedback check. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
 

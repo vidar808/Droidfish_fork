@@ -9,6 +9,7 @@ import pytest
 from qa import run
 from qa.android import capability_support as support
 from qa.android import test_capability_configuration as configuration
+from qa.android import test_capability_connections as connections
 from qa.android import test_capability_talkback as talkback
 from qa.android import test_capability_ui as ui
 
@@ -113,6 +114,7 @@ def test_overlapping_groups_rejected_before_install():
 
 @pytest.mark.parametrize(("suite", "module", "methods"), [
     ("android-ui", ui, 37),
+    ("android-connections", connections, 18),
     ("android-gameplay-configuration", configuration, 21),
     ("android-talkback", talkback, 3),
 ])
