@@ -374,7 +374,14 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="net_config_save">Save</string>
     <string name="net_config_configure_all">Configure All</string>
     <string name="net_config_select_engines">Select engines to configure</string>
-    <string name="net_config_engines_added">Added %d engine(s)</string>
+    <plurals name="net_engines_added">
+        <item quantity="one">Added %d engine</item>
+        <item quantity="other">Added %d engines</item>
+    </plurals>
+    <plurals name="net_engines_updated">
+        <item quantity="one">Updated %d engine that was paired before</item>
+        <item quantity="other">Updated %d engines that were paired before</item>
+    </plurals>
     <string name="net_config_auth_none">None</string>
     <string name="net_config_auth_token">TLS + Token</string>
     <string name="net_config_auth_psk">PSK</string>
@@ -681,7 +688,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_guideShowOnStart_title">Welcome Tip</string>
     <string name="prefs_guideShowOnStart_summary">Show a welcome tip the next time the program is started.</string>
     <string name="welcome_title">Welcome to Pawncraft</string>
-    <string name="welcome_message">You move the pieces for both sides until you choose otherwise.\n\nTo analyse: tap the light bulb below the board.\n\nTo play the computer: tap the M button below the board and choose \"Quick Play\".\n\nThe menu opens when you tap the left side of the title bar or swipe from the left edge. \"About / Help\" there has tips and a link to the user guide.</string>
+    <string name="welcome_message">You move the pieces for both sides until you choose otherwise.\n\nTo analyse: tap the light bulb below the board.\n\nTo play the computer: tap \"Quick Play\" below the board.\n\nFor another mode, such as \"Analysis Mode\", tap the mode name at the top of the screen.\n\nThe menu opens when you tap the top left corner or swipe from the left edge. \"About / Help\" there has tips and a link to the user guide.</string>
     <string name="welcome_dismiss">Got it</string>
     <string name="buttonDesc_custom1">@string/prefs_custom_button_1</string>
     <string name="buttonDesc_custom2">@string/prefs_custom_button_2</string>
@@ -1107,7 +1114,6 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="explorer_hdr_games">Games</string>
     <string name="explorer_hdr_wdb">White / Draw / Black</string>
     <string name="invalid_connection_file">Invalid connection file</string>
-    <string name="engines_imported">%d engine(s) imported</string>
     <string name="import_failed">Failed to import connection file</string>
     <string name="connecting_via_lan">Connecting via LAN</string>
     <string name="connecting_via_upnp">Connecting via UPnP</string>

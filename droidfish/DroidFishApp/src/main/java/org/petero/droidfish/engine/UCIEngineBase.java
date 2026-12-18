@@ -159,6 +159,11 @@ public abstract class UCIEngineBase implements UCIEngine {
     }
 
     @Override
+    public boolean failedForGood() {
+        return false;
+    }
+
+    @Override
     public void shutDown() {
         if (processAlive) {
             writeLineToEngine("quit");

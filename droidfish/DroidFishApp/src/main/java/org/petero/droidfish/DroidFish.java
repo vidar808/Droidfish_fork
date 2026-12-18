@@ -821,9 +821,10 @@ public class DroidFish extends AppCompatActivity
                 profiles = NetworkEngineImport.fromConnectionFile(in);
             }
 
-            List<String> installed = NetworkEngineImport.install(privateNetworkFolder(), profiles);
-            DroidFishApp.toast(String.format(getString(R.string.engines_imported), installed.size()),
-                    Toast.LENGTH_SHORT);
+            List<String> replaced = new ArrayList<>();
+            List<String> installed = NetworkEngineImport.install(privateNetworkFolder(), profiles, replaced);
+            DroidFishApp.toast(NetworkEngineConfig.installedMessage(getResources(),
+                    installed.size() - replaced.size(), replaced.size()), Toast.LENGTH_SHORT);
             testConnection(installed.get(0), true);
         } catch (IOException | org.json.JSONException e) {
             DroidFishApp.toast(R.string.import_failed, Toast.LENGTH_SHORT);

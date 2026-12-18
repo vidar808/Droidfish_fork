@@ -93,6 +93,27 @@ public class NetworkEngineImportTest {
     }
 
     @Test
+    public void tellsWhichEntriesWereThereBefore() throws Exception {
+        File dir = temporary.newFolder();
+        JSONObject two = payload(engine("Dragon"));
+        two.getJSONArray("engines").put(engine("Komodo"));
+        String both = two.put("single_port", true)
+                .put("port", 8002).put("host", "192.168.1.2").put("fingerprint", "aa:bb")
+                .put("tls", true).put("token", "token1").toString();
+        String one = payload(engine("Dragon")).put("single_port", true)
+                .put("port", 8002).put("host", "192.168.1.2").put("fingerprint", "aa:bb")
+                .put("tls", true).put("token", "token1").toString();
+        List<String> replaced = new java.util.ArrayList<>();
+        List<String> first = NetworkEngineImport.install(dir, NetworkEngineImport.fromQr(one), replaced);
+        assertEquals(1, first.size());
+        assertEquals("a first pairing adds", 0, replaced.size());
+        List<String> again = NetworkEngineImport.install(dir, NetworkEngineImport.fromQr(both), replaced);
+        assertEquals(2, again.size());
+        assertEquals("pairing again updates the engine that was there",
+                     java.util.Collections.singletonList(new File(dir, "Dragon").getPath()), replaced);
+    }
+
+    @Test
     public void anotherServerKeepsItsOwnEntry() throws Exception {
         File dir = temporary.newFolder();
         assertEquals("Dragon", install(dir, "192.168.1.2", "", "aa:bb", "token1", "Dragon"));

@@ -93,12 +93,14 @@ public class NetworkEngineConnectTest {
     public void wrongToken() throws Exception {
         connect("old", "Dragon");
         assertFails(R.string.conn_login_failed);
+        assertTrue("a new start gets the same answer", engine.failedForGood());
     }
 
     @Test
     public void missingEngine() throws Exception {
         connect("secret", "Komodo");
         assertFails(R.string.conn_engine_missing);
+        assertTrue(engine.failedForGood());
     }
 
     @Test
@@ -106,6 +108,26 @@ public class NetworkEngineConnectTest {
         server.refusal = "full";
         connect("secret", "Dragon");
         assertFails(R.string.conn_server_full);
+        assertFalse("another client may leave", engine.failedForGood());
+    }
+
+    @Test
+    public void onlyRefusalsThatNeedTheUserEndTheRetries() {
+        for (ServerLink.Problem problem : ServerLink.Problem.values()) {
+            boolean expected;
+            switch (problem) {
+            case UNKNOWN_HOST: case UNREACHABLE: case REFUSED: case CLOSED: case NO_ANSWER:
+            case SERVER_FULL: case RELAY_NO_SERVER: case RELAY_IN_USE: case RELAY_ERROR:
+            case CANCELLED:
+            case PAIRING_CLOSED: case PAIRING_WRONG_CODE: case PAIRING_UNSUPPORTED:
+                expected = false; // Passing states, or never met while playing
+                break;
+            default:
+                expected = true;
+                break;
+            }
+            assertEquals(problem.name(), expected, NetworkEngine.needsTheUser(problem));
+        }
     }
 
     @Test

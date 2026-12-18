@@ -73,6 +73,7 @@ public class NetworkEngine extends UCIEngineBase {
      *  ConnectionWatchdog takes over. */
     private static final int REPLY_TIMEOUT_MS = 15000;
     private volatile boolean shutdownRequested;
+    private volatile boolean failedForGood;
 
     public NetworkEngine(String engine, EngineOptions engineOptions, Report report) {
         context = DroidFishApp.getContext();
@@ -141,6 +142,30 @@ public class NetworkEngine extends UCIEngineBase {
         link.setReadTimeout(0);
     }
 
+    /** True if the server, or this device, turned the connection down for a reason
+     *  that stays until the user changes something: pairs again, picks another
+     *  engine, or changes a setting on the computer. Trying again gives the same
+     *  answer, and a server that does not accept this device's address counts each
+     *  attempt: after a few it can block the address in its firewall. */
+    static boolean needsTheUser(Problem problem) {
+        switch (problem) {
+        case NOT_CONFIGURED:
+        case CERTIFICATE_CHANGED: case CERTIFICATE_UNKNOWN:
+        case ENCRYPTION_FAILED: case ENCRYPTION_NEEDED: case RELAY_NO_ENCRYPTION:
+        case LOGIN_FAILED: case LOGIN_MISSING:
+        case NOT_ALLOWED:
+        case ENGINE_MISSING:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    @Override
+    public boolean failedForGood() {
+        return failedForGood;
+    }
+
     /** True if trying again can help, e.g. with a server that is starting. */
     private static boolean mayPass(Problem problem) {
         return problem != Problem.CANCELLED && problem != Problem.NOT_CONFIGURED &&
@@ -207,6 +232,7 @@ public class NetworkEngine extends UCIEngineBase {
             } catch (Failure e) {
                 if (!shutdownRequested) {
                     fileLog.e(TAG, "Could not connect: " + e.problem, e);
+                    failedForGood = needsTheUser(e.problem);
                     reportError(ConnectionAdvice.playFailure(context, profile, e));
                 }
             } catch (IOException e) {

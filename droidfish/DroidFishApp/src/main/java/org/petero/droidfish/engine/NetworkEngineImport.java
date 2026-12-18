@@ -159,7 +159,16 @@ public final class NetworkEngineImport {
 
     /** Store imported profiles in the app's no-backup directory. A profile from an
      *  earlier pairing with the same server is replaced. */
-    public static synchronized List<String> install(File directory, List<Profile> profiles)
+    public static List<String> install(File directory, List<Profile> profiles)
+            throws IOException {
+        return install(directory, profiles, null);
+    }
+
+    /** As install(directory, profiles).
+     *  @param replaced If not null, receives the paths, among those returned, that
+     *                  held an earlier pairing with the same server. */
+    public static synchronized List<String> install(File directory, List<Profile> profiles,
+                                                    List<String> replaced)
             throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs())
             throw new IOException("Could not create network profile directory");
@@ -194,6 +203,8 @@ public final class NetworkEngineImport {
                         throw new IOException("Could not save network profile");
                     if (isNew)
                         created.add(target);
+                    else if (replaced != null)
+                        replaced.add(target.getPath());
                     installed.add(target.getPath());
                 } finally {
                     pending.delete();

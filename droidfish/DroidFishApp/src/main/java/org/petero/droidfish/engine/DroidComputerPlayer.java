@@ -793,6 +793,8 @@ public class DroidComputerPlayer {
      *  dead engine down and tell the listener so it can restart the search. */
     private void engineLost(UCIEngine uci) {
         int lostId = -1;
+        // E.g. a rejected token: the user has been told, and a new start fails the same way.
+        boolean forGood = uci.failedForGood();
         synchronized (this) {
             if (uci != uciEngine)
                 return; // Already shut down or replaced on purpose
@@ -812,7 +814,7 @@ public class DroidComputerPlayer {
             shutdownEngine();
         }
         // Outside the lock: the listener may post work that takes the controller lock.
-        if (lostId >= 0)
+        if (lostId >= 0 && !forGood)
             listener.notifyEngineLost(lostId);
     }
 

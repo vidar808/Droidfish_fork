@@ -55,6 +55,10 @@ public interface UCIEngine {
     /** Shut down engine. */
     void shutDown();
 
+    /** True if the engine stopped for a reason that starting it again cannot
+     *  change, such as a server that rejects the token. */
+    boolean failedForGood();
+
     /**
      * Read a line from the engine.
      * @param timeoutMillis Maximum time to wait for data.

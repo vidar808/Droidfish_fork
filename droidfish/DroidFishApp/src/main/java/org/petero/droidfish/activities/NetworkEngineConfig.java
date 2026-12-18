@@ -846,12 +846,27 @@ public class NetworkEngineConfig extends AppCompatActivity {
             .show();
     }
 
+    /** What pairing or a connection file changed in the engine list: pairing again
+     *  with the same computer updates its engines and adds none. */
+    public static String installedMessage(android.content.res.Resources res, int added, int updated) {
+        String text = "";
+        if (added > 0 || updated == 0)
+            text = res.getQuantityString(R.plurals.net_engines_added, added, added);
+        if (updated > 0) {
+            if (!text.isEmpty())
+                text += "\n";
+            text += res.getQuantityString(R.plurals.net_engines_updated, updated, updated);
+        }
+        return text;
+    }
+
     private void installProfiles(List<NetworkEngineImport.Profile> profiles) {
         try {
             File directory = NetworkEngineFiles.privateDirectory(getNoBackupFilesDir());
-            List<String> installed = NetworkEngineImport.install(directory, profiles);
-            DroidFishApp.toast(String.format(getString(R.string.net_config_engines_added),
-                    installed.size()), Toast.LENGTH_SHORT);
+            List<String> replaced = new ArrayList<>();
+            List<String> installed = NetworkEngineImport.install(directory, profiles, replaced);
+            DroidFishApp.toast(installedMessage(getResources(),
+                    installed.size() - replaced.size(), replaced.size()), Toast.LENGTH_SHORT);
             Intent result = new Intent();
             result.putExtra(EXTRA_ACTIVATE_ENGINE, installed.get(0));
             setResult(RESULT_OK, result);
