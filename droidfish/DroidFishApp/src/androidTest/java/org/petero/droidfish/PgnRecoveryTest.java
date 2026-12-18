@@ -1,19 +1,29 @@
 package org.petero.droidfish;
 
 import android.app.Activity;
+import android.app.Instrumentation;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import androidx.core.content.FileProvider;
+import androidx.test.espresso.intent.Intents;
+
 import org.junit.Test;
 import org.petero.droidfish.activities.EditPGNSave;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -70,6 +80,45 @@ public class PgnRecoveryTest extends BoardTestFixture {
                 activity.onActivityResult(code, Activity.RESULT_CANCELED, null);
         });
         assertUnchanged();
+    }
+
+    @Test public void wholeFilePickerExportsBothGamesAndKeepsDraft() throws Exception {
+        edit();
+        // Stub only the system picker. Let the board dispatch the actual result
+        // and use the app's provider to verify the selected file, not the draft.
+        File shared = new File(activity.getFilesDir(), "shared");
+        assertTrue(shared.isDirectory() || shared.mkdirs());
+        File source = File.createTempFile("games-", ".pgn", activity.getCacheDir());
+        File target = File.createTempFile("export-", ".pgn", shared);
+        byte[] games = ("[Event \"One\"]\n\n1. d4 *\n\n[Event \"Two\"]\n\n1. c4 *\n")
+                .getBytes(StandardCharsets.UTF_8);
+        Intents.init();
+        try {
+            try (FileOutputStream out = new FileOutputStream(source)) {
+                out.write(games);
+            }
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", target);
+            Intents.intending(hasAction(Intent.ACTION_CREATE_DOCUMENT))
+                    .respondWith(new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)));
+            Field field = DroidFish.class.getDeclaredField("documents");
+            field.setAccessible(true);
+            PgnDocuments documents = (PgnDocuments)field.get(activity);
+            main(() -> documents.chooseExport(source.getAbsolutePath()));
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (target.length() < games.length && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(50);
+            assertEquals(games.length, target.length());
+            try (DataInputStream in = new DataInputStream(new FileInputStream(target))) {
+                byte[] actual = new byte[games.length];
+                in.readFully(actual);
+                assertArrayEquals(games, actual);
+            }
+            assertUnchanged();
+        } finally {
+            Intents.release();
+            source.delete();
+            target.delete();
+        }
     }
 
     @Test public void providerFailureOffersNewDestinationWithoutChangingGame() {

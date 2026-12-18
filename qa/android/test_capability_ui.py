@@ -26,7 +26,8 @@ GROUPS = {
             "missingOrTruncatedCacheFallsBackToLastGoodPause",
         ],
         "PgnRecoveryTest": [
-            "canceledPickersDoNotChangeFileGameOrSaveHash", "providerFailureOffersNewDestinationWithoutChangingGame",
+            "canceledPickersDoNotChangeFileGameOrSaveHash", "wholeFilePickerExportsBothGamesAndKeepsDraft",
+            "providerFailureOffersNewDestinationWithoutChangingGame",
             "failedLocalSaveReturnsToBoardWithCopyAction",
         ],
     },
