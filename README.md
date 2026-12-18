@@ -25,7 +25,8 @@ Pawncraft is an enhanced fork of [DroidFish](https://github.com/peterosterlund2/
 - The board works with [TalkBack and a keyboard](docs/guide/accessibility.md).
 
 **Analyse**
-- See several lines at once, with arrows on the board.
+- See several lines at once, with arrows on the board, each with its score and the chances of a win, a draw and a loss.
+- An evaluation bar at the board shows who stands better at a glance.
 - Import and export PGN and FEN, annotate games, and set up positions in the board editor.
 - Use Syzygy and Gaviota endgame tablebases.
 

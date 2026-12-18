@@ -89,6 +89,7 @@ python3 chess.py doctor --json
 - **TLS encryption** — on by default; the app knows the server by its certificate
 - **Authentication** — token-based and PSK authentication
 - **Session management** — keep engines alive across reconnections
+- **Limits for paired devices** — caps on threads, hash and search time; only UCI commands reach the engine ([settings](docs/configuration.md#limits-on-engine-resources))
 - **Output throttling** — bandwidth-friendly UCI info rate limiting
 - **Firewall integration** — automatic Windows Firewall rule management
 
