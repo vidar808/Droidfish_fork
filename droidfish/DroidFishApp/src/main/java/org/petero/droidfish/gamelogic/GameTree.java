@@ -595,17 +595,15 @@ public class GameTree {
         return true;
     }
 
+    // A resignation assigned to a pre-existing null move must travel with
+    // that move through saved games and PGN with player actions enabled.
+    private static final String RESIGN_AFTER_NULL = "resign after null";
+
     /** Add game result to the tree. currentNode must be at the end of the main line. */
     private void addResult(String result) {
-        if (result.equals("1-0")) {
-            if (currentPos.whiteMove) {
-                currentNode.playerAction = "resign";
-            } else {
-                addMove("--", "resign", 0, "", "");
-            }
-        } else if (result.equals("0-1")) {
-            if (!currentPos.whiteMove) {
-                currentNode.playerAction = "resign";
+        if (result.equals("1-0") || result.equals("0-1")) {
+            if (currentPos.whiteMove == result.equals("1-0")) {
+                currentNode.playerAction = "--".equals(currentNode.moveStr) ? RESIGN_AFTER_NULL : "resign";
             } else {
                 addMove("--", "resign", 0, "", "");
             }
@@ -856,7 +854,7 @@ public class GameTree {
     final GameState getGameState() {
         Position pos = currentPos;
         String action = currentNode.playerAction;
-        if (action.equals("resign")) {
+        if (action.equals("resign") || action.equals(RESIGN_AFTER_NULL)) {
             // Player made null move to resign, causing whiteMove to toggle
             return pos.whiteMove ? GameState.RESIGN_BLACK : GameState.RESIGN_WHITE;
         }
@@ -1228,8 +1226,11 @@ public class GameTree {
         // Only a bare terminal action can be dropped or hidden. A null move
         // may carry analysis or anchor alternatives that must retain their indices.
         private boolean isResultMarker() {
-            return "--".equals(moveStr) && !playerAction.isEmpty() && children.isEmpty() &&
-                    parent.children.size() == 1 && nag == 0 && preComment.isEmpty() && postComment.isEmpty();
+            if (!"--".equals(moveStr) || !children.isEmpty() || parent.children.size() != 1 ||
+                    nag != 0 || !preComment.isEmpty() || !postComment.isEmpty())
+                return false;
+            return playerAction.equals("resign") || playerAction.startsWith("draw accept") ||
+                    playerAction.startsWith("draw rep") || playerAction.startsWith("draw 50");
         }
 
         /** Export this node in PGN (or display text) format. */

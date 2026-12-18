@@ -939,6 +939,8 @@ public class GameTreeTest extends TestCase {
             assertSame(selected, gt.currentNode);
             assertEquals(1, selected.getChildNo());
             assertEquals("Keep this reply", selected.postComment);
+            // One null move anchors the side line. Do not leak another for the new result.
+            assertSingleNullMove(gt);
             GameTree copy = copyWithAnnotations(gt);
             assertEquals(score, copy.getPGNResultStringMainLine());
             copy.goForward(0);
@@ -949,9 +951,14 @@ public class GameTreeTest extends TestCase {
         }
     }
 
-    public final void testResultEditKeepsAuthoredNullMove() throws ChessParseError {
+    public final void testResultEditKeepsAuthoredNullMove() throws ChessParseError, IOException {
+        checkAuthoredNullMove(0, "");
+        checkAuthoredNullMove(1, "Analysis");
+    }
+
+    private void checkAuthoredNullMove(int nag, String comment) throws ChessParseError, IOException {
         GameTree gt = new GameTree(null);
-        gt.goForward(gt.addMove("--", "", 1, "", "Analysis"));
+        gt.goForward(gt.addMove("--", "", nag, "", comment));
         Node selected = gt.currentNode;
         Map<String, String> tags = new TreeMap<>();
         for (String score : new String[]{"0-1", "*", "1/2-1/2", "1-0", "*"}) {
@@ -959,18 +966,44 @@ public class GameTreeTest extends TestCase {
             assertTrue(gt.setHeaders(tags));
             assertEquals(score, gt.getPGNResultStringMainLine());
             assertSame(selected, gt.currentNode);
-            assertEquals("Analysis", selected.postComment);
+            assertEquals(comment, selected.postComment);
+            assertSingleNullMove(gt);
+            GameTree withActions = copyWithAnnotations(gt, true);
+            assertEquals(score, withActions.getPGNResultStringMainLine());
+            assertSingleNullMove(withActions);
             GameTree copy = copyWithAnnotations(gt);
             assertEquals(score, copy.getPGNResultStringMainLine());
+            assertEquals("The original null move must remain in PGN", 1, copy.variations().size());
             copy.goForward(0);
             assertEquals("--", copy.currentNode.moveStr);
-            assertEquals("Analysis", copy.currentNode.postComment);
-            assertEquals(1, copy.currentNode.nag);
+            assertEquals(comment, copy.currentNode.postComment);
+            assertEquals(nag, copy.currentNode.nag);
+
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            gt.writeToStream(new DataOutputStream(bytes));
+            GameTree saved = new GameTree(null);
+            saved.readFromStream(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())), 3);
+            assertEquals(score, saved.getPGNResultStringMainLine());
+            tags.put("Result", "*");
+            saved.setHeaders(tags);
+            assertEquals("--", saved.currentNode.moveStr);
+            assertTrue(saved.variations().isEmpty());
         }
     }
 
+    private void assertSingleNullMove(GameTree gt) {
+        String plain = gt.toPGN(new PGNOptions());
+        assertTrue(plain, plain.contains("--"));
+        assertEquals(plain, plain.indexOf("--"), plain.lastIndexOf("--"));
+    }
+
     private GameTree copyWithAnnotations(GameTree gt) throws ChessParseError {
+        return copyWithAnnotations(gt, false);
+    }
+
+    private GameTree copyWithAnnotations(GameTree gt, boolean actions) throws ChessParseError {
         PGNOptions options = new PGNOptions();
+        options.exp.playerAction = actions;
         options.imp.variations = options.exp.variations = true;
         options.imp.comments = options.exp.comments = true;
         options.imp.nag = options.exp.nag = true;
