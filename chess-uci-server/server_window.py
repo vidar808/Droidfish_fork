@@ -152,6 +152,24 @@ def client_text(event):
             f"{server_setup.describe_client(event)} ({when})")
 
 
+def short_code_text(result):
+    """(works, what to tell the user) for the result of asking for a code."""
+    code = result.get("short_code")
+    if not code:
+        return False, result.get("error") or (
+            "This server cannot pair by a code: that needs encryption and an access token. "
+            "Choose who can connect on the tab Who can connect, or use the QR code.")
+    half = len(code) // 2
+    text = (f"Code:   {code[:half]} {code[half:]}\n\n"
+            "In Pawncraft, open Manage Chess Engines > Configure Network Server > New Server > "
+            "Enter Code and type it.\n\n"
+            f"The code works once, for {result.get('short_code_seconds', 600) // 60} minutes.")
+    if result.get("addresses"):
+        text += ("\n\nIf the app does not find this computer, also enter its address: "
+                 + " or ".join(result["addresses"]))
+    return True, text
+
+
 def can_run(action):
     """False if the fix needs a terminal, as sudo does for its password."""
     return bool(action) and (action.get("program") or [""])[0] != "sudo"
@@ -413,8 +431,12 @@ class ServerWindow:
         ttk.Separator(pairing).pack(fill="x", pady=self.px(10))
         self.client = self.text(pairing)
         self.client.pack(fill="x")
-        self.save_file = self.button(pairing, "Save pairing file...", self.save_pairing_file)
-        self.save_file.pack(side="bottom", anchor="w", pady=(self.px(8), 0))
+        others = ttk.Frame(pairing, style="Card.TFrame")
+        others.pack(side="bottom", fill="x", pady=(self.px(8), 0))
+        self.by_code = self.button(others, "Pair by code...", self.pair_by_code)
+        self.by_code.pack(side="left")
+        self.save_file = self.button(others, "Save pairing file...", self.save_pairing_file)
+        self.save_file.pack(side="left", padx=(self.px(8), 0))
 
         self.tabs = ttk.Notebook(self.main)
         self.tabs.pack(side="left", fill="both", expand=True)
@@ -468,6 +490,32 @@ class ServerWindow:
         level, text = client_text(event)
         self.client.configure(text=f"{SYMBOLS[level]}  {text}" if event else text,
                               foreground=COLORS[level])
+
+    def pair_by_code(self):
+        """For a phone that cannot scan: show a code to type into the app."""
+        if self.busy:
+            return
+        if not (self.status and self.status.get("running")):
+            messagebox.showinfo(TITLE, "Start the server first.", parent=self.root)
+            return
+        self.busy = True
+        for button in self.buttons:
+            button.state(["disabled"])
+
+        def work():
+            try:
+                result = self.command(["pair", "--short-code"], lambda line: None)
+            except Exception as e:          # Show it; without a console nobody would see it
+                result = {"ok": False, "error": repr(e)}
+            self.messages.put(lambda: self.code_made(result))
+        threading.Thread(target=work, daemon=True).start()
+
+    def code_made(self, result):
+        self.busy = False
+        for button in self.buttons:
+            button.state(["!disabled"])
+        works, text = short_code_text(result)
+        (messagebox.showinfo if works else messagebox.showerror)(TITLE, text, parent=self.root)
 
     def save_pairing_file(self):
         source = (self.status or {}).get("connection_file") or "connection.chessuci"

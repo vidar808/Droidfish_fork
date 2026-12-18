@@ -2209,9 +2209,11 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
 
     # Authentication (after trust check, before engine spawn)
     if auth_credentials(config):
-        if not await authenticate_client_multi(reader, writer, config):
-            logging.warning(f"Auth failed for {client_ip}")
-            record_client(writer, config, "wrong or missing token")
+        admitted = await authenticate_client_multi(reader, writer, config)
+        if not admitted:
+            if admitted is False:  # None: it came to pair
+                logging.warning(f"Auth failed for {client_ip}")
+                record_client(writer, config, "wrong or missing token")
             writer.close()
             return
         logging.info(f"Auth succeeded for {client_ip}")
@@ -2625,9 +2627,11 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
 
     # Authentication
     if auth_credentials(config):
-        if not await authenticate_client_multi(reader, writer, config):
-            logging.warning(f"Multiplex: Auth failed for {client_ip}")
-            record_client(writer, config, "wrong or missing token")
+        admitted = await authenticate_client_multi(reader, writer, config)
+        if not admitted:
+            if admitted is False:  # None: it came to pair
+                logging.warning(f"Multiplex: Auth failed for {client_ip}")
+                record_client(writer, config, "wrong or missing token")
             writer.close()
             return
 
@@ -4297,6 +4301,199 @@ def run_add_engine(args):
 
 
 # ---------------------------------------------------------------------------
+# Pairing by code
+# ---------------------------------------------------------------------------
+#
+# For a phone that cannot scan the QR code: this computer shows a number, the
+# user types it into the app, and the app gets what the QR code contains.
+#
+# The number is short, so it must never be sent, not even hashed: whoever sees
+# a hash of six digits has the digits. Both sides run SPAKE2 instead, a key
+# exchange that only ends in the same key if both know the number. Someone in
+# the middle of the connection learns nothing from it and can test one guess
+# per run, and each run uses up one of the few tries of a number. The key also
+# covers the certificate the app saw, so a connection that someone else
+# decrypts and encrypts again fails as a wrong number does.
+
+PAIRING_SECONDS = 600
+PAIRING_TRIES = 5
+PAIRING_DIGITS = 6
+
+# RFC 3526 group 14: a 2048-bit prime P where (P - 1) / 2 is prime as well
+PAIRING_P = int(
+    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74"
+    "020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437"
+    "4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
+    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF05"
+    "98DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB"
+    "9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B"
+    "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718"
+    "3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
+PAIRING_Q = (PAIRING_P - 1) // 2    # Size of the group that 2 generates
+PAIRING_G = 2
+PAIRING_LABEL = "Chess-UCI-Server pairing"
+
+
+def _pairing_number(text):
+    """A number below P from a text, by SHA-256 in counter mode."""
+    data = b"".join(hashlib.sha256(f"{PAIRING_LABEL} {text} {i}".encode()).digest()
+                    for i in range(9))
+    return int.from_bytes(data, "big") % PAIRING_P
+
+
+# Two elements of the group whose logarithm nobody knows: squares of hashes.
+# The client hides its message with M, the server with N.
+PAIRING_M = pow(_pairing_number("M"), 2, PAIRING_P)
+PAIRING_N = pow(_pairing_number("N"), 2, PAIRING_P)
+
+
+def pairing_secret(code):
+    """The exponent that stands for the code."""
+    return _pairing_number("code " + code) % PAIRING_Q
+
+
+def pairing_message(secret, exponent, hide):
+    """What one side sends: its Diffie-Hellman value, hidden with the code."""
+    return pow(PAIRING_G, exponent, PAIRING_P) * pow(hide, secret, PAIRING_P) % PAIRING_P
+
+
+def pairing_shared(secret, exponent, received, hidden_with):
+    """The shared value from the message of the other side, or None if that is
+    no element of the group (which could give away something of the exponent)."""
+    if not 1 < received < PAIRING_P - 1 or pow(received, PAIRING_Q, PAIRING_P) != 1:
+        return None
+    unhidden = received * pow(hidden_with, PAIRING_Q - secret, PAIRING_P) % PAIRING_P
+    return pow(unhidden, exponent, PAIRING_P)
+
+
+def pairing_proofs(secret, client_message, server_message, shared, fingerprint):
+    """(proof of the server, proof of the client) that both have the same key.
+
+    The fingerprint is the SHA-256 of the server certificate as each side
+    knows it: lower-case hex without colons.
+    """
+    transcript = hashlib.sha256()
+    for part in (PAIRING_LABEL.encode(), *(n.to_bytes(256, "big") for n in (
+            client_message, server_message, shared, secret)), fingerprint.encode()):
+        transcript.update(len(part).to_bytes(4, "big") + part)
+    key = transcript.digest()
+    return (hmac.new(key, b"server", hashlib.sha256).hexdigest(),
+            hmac.new(key, b"client", hashlib.sha256).hexdigest())
+
+
+def pairing_path(config):
+    """File with the open pairing code, next to the PID file."""
+    return os.path.splitext(config.get("pid_file", "chess-uci-server.pid"))[0] + "-pairing.json"
+
+
+def can_pair_by_code(config):
+    """Pairing by code needs encryption, and a login to hand over."""
+    return bool(auth_credentials(config)) and tls_is_usable(config)
+
+
+def open_pairing_code(config, payload):
+    """Let one app pair by a code for the next minutes.
+
+    payload is the text of the QR code. Returns the code, or "" if this server
+    cannot pair by code. The running server reads the file this writes.
+    """
+    if not can_pair_by_code(config):
+        return ""
+    code = "".join(secrets.choice("0123456789") for _ in range(PAIRING_DIGITS))
+    write_private_json({"code": code, "expires": time.time() + PAIRING_SECONDS,
+                        "tries": PAIRING_TRIES, "payload": payload}, pairing_path(config))
+    return code
+
+
+def close_pairing_code(config):
+    try:
+        while_in_use(os.unlink, pairing_path(config))
+    except OSError:
+        pass
+
+
+def _open_pairing(config):
+    """The open pairing code as a dict, or None."""
+    try:
+        with while_in_use(open, pairing_path(config)) as f:
+            pairing = json.load(f)
+        if (isinstance(pairing["code"], str) and isinstance(pairing["payload"], str)
+                and pairing["tries"] > 0 and pairing["expires"] > time.time()):
+            return pairing
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    close_pairing_code(config)  # Over: it holds the access token, so do not keep it
+    return None
+
+
+async def pair_by_code(reader, writer, config, message):
+    """Answer "PAIR <message>" from an app whose user typed the code.
+
+      Client: PAIR <client message, hex>
+      Server: PAIR_REPLY <server message, hex> <proof>   or   PAIR_CLOSED
+      Client: PAIR_CONFIRM <proof>
+      Server: PAIR_OK <text of the QR code, hex>          or   PAIR_FAILED
+
+    The client then connects again and logs in with what it got.
+    """
+    async def answer(line):
+        writer.write(line.encode() + b"\n")
+        await writer.drain()
+
+    peer = writer.get_extra_info("peername")
+    pairing = _open_pairing(config)
+    # Not without encryption, and not for the internet: pairing by code is for
+    # a phone at home or on Tailscale. Others can use the QR code or the file.
+    if (pairing is None or writer.get_extra_info("ssl_object") is None
+            or not (config.get("_via_relay")
+                    or (peer and _is_private_network(peer[0].split("%")[0])))):
+        await answer("PAIR_CLOSED")
+        return
+    try:
+        client_message = int(message, 16)
+    except ValueError:
+        await answer("PAIR_FAILED")
+        return
+
+    # Count the try before answering: the answer is what lets a guess be tested
+    pairing["tries"] -= 1
+    write_private_json(pairing, pairing_path(config))
+
+    secret = pairing_secret(pairing["code"])
+    exponent = 1 + secrets.randbelow(PAIRING_Q - 1)
+    shared = pairing_shared(secret, exponent, client_message, PAIRING_M)
+    if shared is None:
+        await answer("PAIR_FAILED")
+        return
+    server_message = pairing_message(secret, exponent, PAIRING_N)
+    fingerprint = get_cert_fingerprint(config.get("tls_cert_path", "")).replace(":", "").lower()
+    server_proof, client_proof = pairing_proofs(
+        secret, client_message, server_message, shared, fingerprint)
+    await answer(f"PAIR_REPLY {server_message:x} {server_proof}")
+
+    try:
+        data = await asyncio.wait_for(reader.readline(), timeout=30)
+    except asyncio.TimeoutError:
+        data = b""
+    confirm = data.decode(errors="replace").split()
+    if (len(confirm) == 2 and confirm[0] == "PAIR_CONFIRM"
+            and hmac.compare_digest(confirm[1].encode(), client_proof.encode())):
+        close_pairing_code(config)  # A code works once
+        logging.info("Pairing: a device paired with the code")
+        record_client(writer, config, "paired with the code")
+        await answer("PAIR_OK " + pairing["payload"].encode().hex())
+        return
+    left = pairing["tries"]
+    logging.warning(f"Pairing: wrong code, {left} tries left")
+    record_client(writer, config, "wrong pairing code" if left else
+                  "wrong pairing code; the code is used up")
+    if data:
+        await answer("PAIR_FAILED")
+
+
+# ---------------------------------------------------------------------------
 # PSK authentication support (S5)
 # ---------------------------------------------------------------------------
 
@@ -4310,7 +4507,8 @@ async def authenticate_client_multi(reader, writer, config):
       - Client sends: AUTH <token>\\n  or  PSK_AUTH <key>\\n
       - Server sends: AUTH_OK\\n  or  AUTH_FAIL\\n
 
-    Returns True if auth succeeds (or no auth configured).
+    Returns True if auth succeeds (or no auth configured), False if it fails,
+    and None if the client came to pair by code instead: see pair_by_code().
     """
     credentials = auth_credentials(config)
     if not credentials:
@@ -4330,6 +4528,12 @@ async def authenticate_client_multi(reader, writer, config):
             return False
 
         client_msg = data.decode(errors="replace").strip()
+        if client_msg.startswith("PAIR "):
+            try:
+                await pair_by_code(reader, writer, config, client_msg[5:])
+            except OSError as e:  # The app went away
+                logging.debug(f"Pairing: {e}")
+            return None
         # Never log the credential itself (not even a prefix)
         logging.info(f"Auth: received {describe_auth_message(client_msg)}")
 
@@ -4404,6 +4608,9 @@ def build_arg_parser():
     pair = commands.add_parser("pair", allow_abbrev=False,
                                help="show the pairing QR code of the running server")
     pair.add_argument("--json", action="store_true", help=json_help)
+    pair.add_argument("--short-code", action="store_true",
+                      help="with --json: also open pairing by a code to type into the "
+                           "app, and print it as \"short_code\"")
     pair.add_argument("--code", action="store_true",
                       help="with --json: include the text of the QR code, which "
                            "contains the access token")
@@ -4455,6 +4662,33 @@ def show_pairing():
     print(f"  Or send this file to the phone and open it there: {path}")
     print("  It contains the access token, so treat it like a password.\n")
     return path, code
+
+
+def pairing_addresses(payload):
+    """What to type in the app if it does not find this computer by itself:
+    the address at home and the Tailscale address, if there is one."""
+    engines = payload.get("engines") or [{}]
+    port = payload.get("port") or engines[0].get("port") or 9998
+    hosts = [payload.get("host"), payload.get("tailscale_host")]
+    return [host if port == 9998 else f"{host}:{port}"
+            for i, host in enumerate(hosts) if host and host not in hosts[:i]]
+
+
+def show_pairing_code(payload_text):
+    """Open pairing by code for the loaded config and say how to use it.
+
+    payload_text is the text of the QR code. Returns the code and the
+    addresses of this computer; the code is "" if this server cannot pair
+    by code.
+    """
+    addresses = pairing_addresses(json.loads(payload_text))
+    code = open_pairing_code(config, payload_text)
+    if code:
+        half = len(code) // 2
+        print(f"  No camera? In the app choose Enter Code and type:  {code[:half]} {code[half:]}")
+        print(f"  The code works once, for {PAIRING_SECONDS // 60} minutes. If the app does not "
+              f"find this computer,\n  also enter its address: {' or '.join(addresses)}\n")
+    return code, addresses
 
 
 if __name__ == "__main__":

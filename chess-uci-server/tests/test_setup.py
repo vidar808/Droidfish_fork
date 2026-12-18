@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import socket
 import stat
 import subprocess
@@ -709,3 +710,83 @@ def test_linux_installer_rejects_unknown_options():
     p = subprocess.run(["bash", str(ROOT / "deploy/linux/install.sh"), "--conect", "lan"],
                        capture_output=True, text=True, timeout=20)
     assert p.returncode == 2 and "Usage" in p.stdout
+
+
+# ---------------------------------------------------------------------------
+# Pairing by code, against a running server
+# ---------------------------------------------------------------------------
+
+
+def pair_as_the_app(port, code):
+    """What the app does with a code: returns the text of the QR code, or the
+    answer of the server that ended the pairing."""
+    import ssl
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE     # The exchange checks the certificate
+    with socket.create_connection(("127.0.0.1", port), timeout=20) as plain, \
+            context.wrap_socket(plain) as tls:
+        fingerprint = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()
+        lines = tls.makefile("rw", newline="\n")
+
+        def ask(line):
+            lines.write(line + "\n")
+            lines.flush()
+            return lines.readline().split()
+
+        assert lines.readline().startswith("AUTH_REQUIRED")
+        secret, exponent = chess.pairing_secret(code), 987654321987654321
+        message = chess.pairing_message(secret, exponent, chess.PAIRING_M)
+        reply = ask(f"PAIR {message:x}")
+        if reply[0] != "PAIR_REPLY":
+            return reply[0]
+        shared = chess.pairing_shared(secret, exponent, int(reply[1], 16), chess.PAIRING_N)
+        server_proof, proof = chess.pairing_proofs(secret, message, int(reply[1], 16), shared,
+                                                   fingerprint)
+        if reply[2] != server_proof:
+            return "wrong code"
+        reply = ask(f"PAIR_CONFIRM {proof}")
+        return bytes.fromhex(reply[1]).decode() if reply[0] == "PAIR_OK" else reply[0]
+
+
+@posix_only
+def test_pairing_by_code_with_a_running_server(server):
+    server.configure()
+    server("up", "--yes", "--connect", "lan")
+    assert pair_as_the_app(server.port, "123456") == "PAIR_CLOSED"   # No code is shown
+
+    # A program that wants only the QR code opens nothing
+    result, _ = server.json("pair", "--code")
+    assert "short_code" not in result
+    assert pair_as_the_app(server.port, "123456") == "PAIR_CLOSED"
+
+    result, _ = server.json("pair", "--short-code")
+    code = result["short_code"]
+    assert len(code) == 6 and result["short_code_seconds"] == 600 and result["addresses"]
+    wrong = "000000" if code != "000000" else "111111"
+    assert pair_as_the_app(server.port, wrong) == "wrong code"
+    paired = json.loads(pair_as_the_app(server.port, code))
+    assert paired["token"] == server.config["auth_token"] and paired["tls"]
+    assert pair_as_the_app(server.port, code) == "PAIR_CLOSED"       # It worked once
+
+    # The code is in its own file only, and gone from there once it is used
+    files = {f.name: f.read_text(errors="replace") for f in server.path.rglob("*")
+             if f.is_file() and f.suffix in (".log", ".json", ".txt")}
+    found = [name for name, text in files.items() if re.search(rf"(?<![\d.]){code}(?!\d)", text)]
+    assert not found and not [name for name in files if "pairing" in name]
+    assert "Pairing: wrong code, 4 tries left" in "".join(files.values())
+
+    shown = server("pair").stdout
+    assert "Enter Code" in shown and "works once, for 10 minutes" in shown
+
+
+def test_pairing_by_code_is_reported_like_a_connection(tmp_path, monkeypatch):
+    cfg = {"pid_file": str(tmp_path / "server.pid")}
+    events = [{"ip": "192.168.1.7", "result": "wrong pairing code", "engine": "", "time": time.time() - 5},
+              {"ip": "192.168.1.7", "result": "paired with the code", "engine": "", "time": time.time()}]
+    chess.write_private_json(events[:1], chess.client_events_path(cfg))
+    check = server_setup.check_clients(cfg)
+    assert check.status == server_setup.WARN and "check the code in the app" in check.message
+    chess.write_private_json(events, chess.client_events_path(cfg))
+    check = server_setup.check_clients(cfg)
+    assert check.status == server_setup.OK and "192.168.1.7 paired with the code" in check.message

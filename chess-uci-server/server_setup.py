@@ -758,8 +758,13 @@ def load_clients(cfg, since=0.0):
 def describe_client(event):
     if event.get("result") == "connected":
         return f"{event.get('ip')} connected to {event.get('engine')}"
+    if event.get("result") == "paired with the code":
+        return f"{event.get('ip')} paired with the code"
     hint = {
         "wrong or missing token": "scan the QR code again to update the app",
+        "wrong pairing code": "check the code in the app",
+        "wrong pairing code; the code is used up":
+            f"show a new one with {chess.command_line('pair')}",
         "address not allowed": "only the devices chosen with --connect may connect",
     }.get(event.get("result"), "")
     return f"{event.get('ip')} was refused: {event.get('result')}" + (f"; {hint}" if hint else "")
@@ -773,7 +778,7 @@ def check_clients(cfg):
     ago = int(time.time() - last["time"])
     when = (f"{ago // 3600} h ago" if ago >= 3600 else
             f"{ago // 60} min ago" if ago >= 60 else "just now")
-    return Check("Last client", OK if last.get("result") == "connected" else WARN,
+    return Check("Last client", OK if last.get("result") in ("connected", "paired with the code") else WARN,
                  f"{describe_client(last)} ({when})")
 
 
@@ -1045,7 +1050,9 @@ def command_up(args, console):
 
     path = None
     if usable_routes(checks):
-        path, _ = chess.show_pairing()
+        path, code = chess.show_pairing()
+        if console.interactive:
+            chess.show_pairing_code(code)
         print(f"  The server runs in the background. Stop it: {chess.command_line('down')}")
         print(f"  If the app cannot connect: {chess.command_line('doctor')}")
         if console.interactive:
@@ -1086,10 +1093,18 @@ def command_pair(args, console):
         raise SetupError(f"The server is not running. Run: {chess.command_line('up')}")
     load_ports(cfg)
     path, code = chess.show_pairing()
+    result = {"command": "pair", "ok": True, "connection_file": path}
+    if args.code:
+        result["code"] = code
+    # A program that only wants the QR code must not open pairing by code
+    if args.short_code or not args.json:
+        short_code, addresses = chess.show_pairing_code(code)
+        if short_code:
+            result |= {"short_code": short_code, "short_code_seconds": chess.PAIRING_SECONDS,
+                       "addresses": addresses}
     if console.interactive:
         wait_for_app(cfg)
-    return {"command": "pair", "ok": True, "connection_file": path,
-            **({"code": code} if args.code else {})}
+    return result
 
 
 def command_down(args, console):

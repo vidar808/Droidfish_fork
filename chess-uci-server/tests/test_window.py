@@ -214,6 +214,27 @@ def test_first_start_to_pairing(open_window, tmp_path):
     assert window.engines.get(0, "end") == ("  Stockfish",)
 
 
+def test_pairing_by_code(open_window):
+    commands = Commands(doctor=status(), pair={"ok": True, "code": "x"})
+    window = open_window(commands)
+    commands.results["pair"] = {"ok": True, "short_code": "482913", "short_code_seconds": 600,
+                                "addresses": ["192.168.1.20", "100.64.0.9"]}
+    press(window, "Pair by code...")
+    assert commands.run[-1] == ["pair", "--short-code"]
+    assert "482 913" in window.dialogs[-1] and "Enter Code" in window.dialogs[-1]
+    assert "10 minutes" in window.dialogs[-1] and "192.168.1.20 or 100.64.0.9" in window.dialogs[-1]
+
+    commands.results["pair"] = {"ok": True}         # No encryption or no token
+    press(window, "Pair by code...")
+    assert "cannot pair by a code" in window.dialogs[-1]
+
+    commands.results["doctor"] = STOPPED
+    press(window, "Stop")
+    before = list(commands.run)
+    press(window, "Pair by code...")
+    assert window.dialogs[-1] == "Start the server first." and commands.run == before
+
+
 def test_failed_setup_keeps_the_welcome_page(open_window):
     window = open_window(Commands(up={"ok": False, "error": "No download"},
                                   doctor={"ok": False, "error": "not set up"}), config=False)
