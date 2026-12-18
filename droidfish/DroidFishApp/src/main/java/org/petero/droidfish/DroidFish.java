@@ -4233,15 +4233,27 @@ public class DroidFish extends AppCompatActivity
     }
 
     private static final int NETWORK_ERROR_TIME_MS = 10000;
+    /** The message about the network engine that is on the screen, and what it says */
+    private Snackbar networkError;
+    private String networkErrorText;
 
     @Override
     public void reportEngineError(String errMsg) {
         String engine = ctrl == null ? "" : ctrl.getEngine();
         if (EngineUtil.isNetEngine(engine)) {
+            String text = engine + '\n' + errMsg;
+            if (networkError != null && networkError.isShownOrQueued() && text.equals(networkErrorText)) {
+                // The search is tried again a few times and fails the same way. A new
+                // message would take the place of this one just as "Test" is tapped.
+                networkError.show(); // Starts its time again
+                return;
+            }
             Snackbar bar = Snackbar.make(findViewById(R.id.main), errMsg, NETWORK_ERROR_TIME_MS);
             ((TextView)bar.getView().findViewById(com.google.android.material.R.id.snackbar_text))
                     .setMaxLines(6);
             bar.setAction(R.string.conn_test_short, v -> testConnection(engine, false)).show();
+            networkError = bar;
+            networkErrorText = text;
             return;
         }
         String msg = String.format(Locale.US, "%s: %s",

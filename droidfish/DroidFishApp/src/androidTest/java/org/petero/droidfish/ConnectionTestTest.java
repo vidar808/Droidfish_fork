@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.view.View;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.widget.TextView;
@@ -262,6 +263,40 @@ public class ConnectionTestTest {
         TestWindows.awaitFocus(instrumentation, app);
         instrumentation.waitForIdleSync();
         assertEquals("stockfish", preferences.getString("engine", ""));
+    }
+
+    /** A search that fails is tried again a few times. Each time the board is told,
+     *  and the message must stay in place: a new one would take the tap on "Test". */
+    @Test public void repeatedFailureKeepsItsMessage() throws Exception {
+        writeProfile("secret", "");
+        preferences.edit().putString("engine", profile.getPath())
+                .putString("gameMode", Integer.toString(GameMode.TWO_PLAYERS)).commit();
+        DroidFish app = startApp();
+        int button = com.google.android.material.R.id.snackbar_action;
+        View[] shown = new View[2];
+        instrumentation.runOnMainSync(() -> app.reportEngineError("QA: nothing answered"));
+        awaitText(R.string.conn_test_short, 20);
+        instrumentation.runOnMainSync(() -> {
+            shown[0] = app.findViewById(button);
+            app.reportEngineError("QA: nothing answered");
+        });
+        SystemClock.sleep(1500); // Time for a new message to take the place
+        instrumentation.runOnMainSync(() -> shown[1] = app.findViewById(button));
+        assertNotNull(shown[0]);
+        assertSame(shown[0], shown[1]);
+        assertTrue(shown[0].isShown());
+
+        instrumentation.runOnMainSync(() -> app.reportEngineError("QA: refused")); // Something new
+        await("new message", 20, () -> {
+            try {
+                onView(withText("QA: refused")).check(matches(isDisplayed()));
+                return true;
+            } catch (RuntimeException | AssertionError e) {
+                return false;
+            }
+        });
+        onView(withText(R.string.conn_test_short)).perform(click());
+        awaitText(R.string.conn_ready, 40);
     }
 
     @Test public void failedGameLeadsToTheTestAndResumes() throws Exception {
