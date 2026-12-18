@@ -39,6 +39,8 @@ Every setting under *Menu > Settings*, with its key and default. The [user guide
 |-----|------|---------|--------|-------------|
 | `showThinking` | Checkbox | `false` | boolean | Display engine analysis |
 | `whiteBasedScores` | Checkbox | `true` | boolean | Positive scores favor white |
+| `showWdl` | Checkbox | `true` | boolean | Win, draw and loss chances in the analysis lines, when the engine reports them |
+| `showEvalBar` | Checkbox | `true` | boolean | Bar at the board with White's winning chance while analysis is shown |
 | `bookHints` | Checkbox | `true` | boolean | Show opening book moves |
 | `ecoHints` | List | `1` | 0=Off, 1=Auto, 2=Always | ECO opening classification |
 | `thinkingArrows` | List | `4` | 0-8 | Number of move arrows on board |

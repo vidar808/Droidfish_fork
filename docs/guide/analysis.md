@@ -28,16 +28,19 @@ While analysis is on, the engine works on the position on the board without a ti
 Each line of analysis looks like this:
 
 ```
-[22] +0.35 e4 e5 Nf3 Nc6 Bb5 …
+[22] 0.28 W 5% D 94% L 1% e4 e5 Nf3 Nc6 Bb5 …
 ```
 
 | Part | Meaning |
 |---|---|
 | `[22]` | The depth: how many half-moves ahead the engine has looked. Deeper is more reliable. |
-| `+0.35` | The score, in pawns. Positive is good for White, negative for Black. `m5` means mate in 5 moves; `m-5` means Black mates. `>=` or `<=` in front means the true score is at least or at most this. |
+| `0.28` | The score, in pawns. Positive is good for White, negative for Black. `m5` means mate in 5 moves; `m-5` means Black mates. `>=` or `<=` in front means the true score is at least or at most this. |
+| `W 5% D 94% L 1%` | The engine's chances of a win, a draw and a loss, from the same point of view as the score. A small advantage is mostly a draw between strong players, which the score alone does not show. Stockfish reports them, also when it runs on your computer; engines that do not are shown without. Turn it off with *Menu > Settings > Show win/draw/loss*. |
 | `e4 e5 …` | The best play for both sides, as the engine sees it. |
 
 To see scores from the point of view of the side to move instead, turn off *Menu > Settings > White-based scores*.
+
+**The evaluation bar** under the board (beside it when the phone is held sideways) shows the score of the first line at a glance: the light part is White's winning chance, the dark part Black's, and the line in the middle marks an even position. It appears whenever the engine's analysis is shown. Turn it off with *Menu > Settings > Show evaluation bar*.
 
 The last line gives the engine's figures: depth (`d`), the move it is looking at (`i`), time in seconds (`t`), positions examined (`n`) and per second (`nps`), how full the memory is (`h`).
 

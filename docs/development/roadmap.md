@@ -7,9 +7,10 @@ The plan for the app and the server, by phase. Items marked `[x]` are done. The 
 Done since this plan was written, beyond the checked items below:
 
 - **Server setup**: `chess.py --init` writes a safe configuration (token, TLS, home network and Tailscale only); the installers, the setup wizard and the Windows server window build on it. Pairing by QR code, by six-digit code or by connection file. See [An engine on your computer](../guide/engine-on-your-computer.md).
+- **Analysis display**: evaluation bar at the board and win/draw/loss chances per line (18 December 2026).
 - **App**: published as Pawncraft; Android 16 target with 16 KB engine pages; Stockfish 19, Patricia 5.1 and Rodent IV with playing styles; bundled opening book, explorer and repertoire training; connection test with advice; storage without permissions; new play screen, game editing, book chooser and PGN file safety from the Android review series (issues #29 to #46).
 - **Documentation**: [user guide by task](../README.md), manual, references.
-- **Quality**: server test suite (550 tests), JVM tests, device tests on Android 5, 8, 11 and 16 and ARM engines under translation; GitHub Actions for QA, emulator tests, APK and release builds.
+- **Quality**: server test suite (610 tests), JVM tests, device tests on Android 5, 8, 11 and 16 and ARM engines under translation; GitHub Actions for QA, emulator tests, APK and release builds.
 
 Next, in this order:
 
@@ -25,7 +26,7 @@ Next, in this order:
 
 **Priority**: High | **Effort**: Medium
 
-**Current state**: `chess.py` (about 4,800 lines) with `server_setup.py` and `server_window.py`, 550 tests, deploy scripts for Linux and Windows, and Docker packaging.
+**Current state**: `chess.py` (about 4,800 lines) with `server_setup.py` and `server_window.py`, 610 tests, deploy scripts for Linux and Windows, and Docker packaging.
 
 **Tasks**:
 - [ ] Split `chess.py` into modules:
@@ -64,7 +65,7 @@ Next, in this order:
 **Priority**: High | **Effort**: Medium
 
 **Tasks**:
-- [x] Add `pytest` test suite for Chess-UCI-Server (550 tests on 18 December 2026; the first areas were):
+- [x] Add `pytest` test suite for Chess-UCI-Server (610 tests on 18 December 2026; the first areas were):
   - Config validation tests (14 tests)
   - Trust verification tests (12 tests)
   - UCI command processing tests (10 tests)
@@ -145,10 +146,12 @@ See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the f
   - Configurable timeout values (not hardcoded 10s/60s)
   - Connection health indicator in UI
   - Queued command buffering during reconnection
-  - ~~Position recovery after reconnect~~ done: a lost search is restarted with the full history, options and clock times (3 times in 2 minutes; not after a refusal that needs the user)
+  - ~~Position recovery after reconnect~~ done: a lost search is restarted with the full history, options and clock times (3 times in 2 minutes; not after a refusal that needs the user); a message says when the app stops trying
+  - Done 18 December 2026: a connection that died silently is noticed within 45 seconds, idle or searching (`PING` to servers that announce it, see [protocol](../../chess-uci-server/docs/protocol.md#protocol-version))
 - [x] Chess-UCI-Server improvements:
   - SessionManager keeps engine alive after disconnect for warm reattach
   - OutputThrottler rate-limits UCI info lines for bandwidth control
+  - Done 18 December 2026: limits on what a client can make an engine use (`max_threads`, `max_hash_mb`, `max_search_seconds`), `go` commands refused instead of altered, notices to the client about dropped or changed commands, a kept engine stopped when its client leaves during a search, UPnP mappings removed at shutdown
 - [ ] Chess-UCI-Server remaining:
   - Automatic engine restart on crash
   - Client notification on engine failure
@@ -312,7 +315,7 @@ See [`docs/chess960-enhancement.md`](plan-chess960.md) for the full implementati
 | FPS/glitch fix (1.4) | Critical | Medium | P1 | **Done** — [details](../archive/fps-performance-fix.md) |
 | Server refactoring (1.1) | High | Medium | P1 | Mostly done (single-file remains) |
 | Cross-platform (1.2) | High | Medium | P1 | Done (Win + Noop; Linux/Mac pending) |
-| Testing (1.3) | High | Medium | P1 | **Done** (550 pytest, 199 JVM, device tests in CI) |
+| Testing (1.3) | High | Medium | P1 | **Done** (610 pytest, 236 JVM, device tests in CI) |
 | TLS encryption (2.1) | Critical | High | P1 | **Done** |
 | Authentication (2.2) | Critical | High | P1 | **Done** |
 | Connection reliability (2.3) | High | Medium | P2 | Partially done |

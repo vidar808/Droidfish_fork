@@ -90,7 +90,8 @@ This workspace integrates two complementary open-source chess projects to create
   and when a game cannot connect; `ConnectionAdvice` holds the plain-language explanations
 - Initial connection: all routes are tried again for about 20 s (up to 5 times); not after a wrong token or certificate
 - Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times; no restart when the engine reports `failedForGood()` (a server refusal that needs the user, e.g. a rejected token: `NetworkEngine.needsTheUser()`)
-- `ConnectionWatchdog` notices a silent, dead connection: it probes with `isready` during a search, but only counts silence against engines that answered before (Rodent IV drops `isready` while searching)
+- `ConnectionWatchdog` notices a silent, dead connection: it probes with `isready` during a search, but only counts silence against engines that answered before (Rodent IV drops `isready` while searching). With a server that announces the `ping` capability (`ServerProtocol`, read from the `AUTH_REQUIRED` and `SERVER` lines) it sends `PING` after 15 s of silence instead, idle or searching, and drops the link 30 s later if no line came
+- When the retry budget is spent the user gets a toast (`reportEngineRecoveryFailed`)
 - Uses `LocalPipe` for thread-safe command buffering
 
 ### DroidFish Built-in Engines
@@ -177,6 +178,10 @@ The Universal Chess Interface (UCI) protocol is text-based:
 - **Gambit style** (`bookGambitStyle`: normal/prefer 75%/only/avoid) in `DroidBook`, and
   **Repertoire training** (`RepertoireTrainer`, Leitner `RepertoireSchedule`,
   `RepertoireTrainerActivity`) over the imported repertoire.
+- **Evaluation bar and WDL** (Dec 2026): `view/EvalBar` under the board (portrait) or beside it;
+  `ChessBoardPlay.onMeasure` reserves its room. `WinChance` (Lichess win% curve), `UCI_ShowWDL` sent
+  when the engine declares it, `wdl` parsed in `DroidComputerPlayer.parseInfoCmd` (which stops at
+  `info string`); prefs `showEvalBar`, `showWdl`.
 - **Research**: `research/strength/` builds desktop copies of the bundled engines and runs
   book-opening matches for Elo calibration (`match.py`).
 

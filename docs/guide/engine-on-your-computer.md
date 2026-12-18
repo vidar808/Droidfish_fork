@@ -51,9 +51,10 @@ The app adds the server's engines and then **tests the connection**: it tries ev
 Some differences:
 
 - **Strength and options** work as for the built-in engines, as far as the engine on the computer supports them.
-- **Memory and threads** are those of the computer. Set *Threads* and the hash size generously.
+- **Memory and threads** are those of the computer. Set *Threads* and the hash size generously. The server limits both, to the computer's number of processors and to 1024 MB of hash, so that one device cannot stall it; its owner can change that ([limits](../../chess-uci-server/docs/configuration.md#limits-on-engine-resources)).
 - **Tablebases** have to be on the computer: see [Games and files](games-and-files.md#endgame-tablebases).
 - **If the connection drops** during a search, the app connects again and restarts the search. If that fails too, a message on the board offers **Test**, which runs the connection test and tells you why.
+- **A connection that dies without a word**, as when the phone changes networks, is noticed too: the app asks the server for a sign of life every 15 seconds and treats 45 seconds of silence as a lost connection.
 
 ## 4. Play away from home
 

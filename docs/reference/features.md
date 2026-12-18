@@ -300,6 +300,8 @@ default. Optional online gameplay requires explicitly choosing the online book.
 - Depth, nodes searched, speed (kN/s)
 - Score in centipawns or mate distance
 - White-based or relative scoring
+- Win, draw and loss chances per line (engines with `UCI_ShowWDL`)
+- Evaluation bar at the board with White's winning chance
 - Full or truncated PV lines
 
 ### Multi-PV Mode
