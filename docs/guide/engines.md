@@ -2,13 +2,13 @@
 
 A chess engine is the program that calculates moves. Pawncraft comes with three and can use others. This page helps you choose one, change its options and add more.
 
-***Menu*** means the main menu: tap the left half of the title bar, or swipe in from the left edge.
+***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
 ## Choose an engine
 
 *Menu > Manage Chess Engines > Select Engine*
 
-The engine you select plays your games and does the analysis. The title bar shows its name.
+The engine you select plays your games and does the analysis. While you play the computer or analyse, its name is shown below the top row of the screen.
 
 | Engine | What it is | Strength in games | Use it for |
 |---|---|---|---|

@@ -1,13 +1,13 @@
 # Problems and answers
 
-***Menu*** means the main menu: tap the left half of the title bar, or swipe in from the left edge.
+***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
 ## Playing
 
 | Problem | Answer |
 |---|---|
-| **The computer does not answer my move.** | The app is in a mode where you move both sides: *Two Players* (the mode of a new installation), *Edit/re-play Game* or *Analysis Mode*. To play the computer, tap **M** and choose *Quick Play*, *Play White* or *Play Black*. |
-| **The computer moves, but I only want to analyse.** | Tap **M** and choose *Analysis Mode* or *Edit/re-play Game*. The computer then never moves, and the app stays in that mode. See [Analysis](analysis.md). |
+| **The computer does not answer my move.** | The app is in a mode where you move both sides: *Two Players* (the mode of a new installation), *Edit/re-play Game* or *Analysis Mode*. To play the computer, tap *Quick Play* below the board, or tap the mode name at the top and choose *Play White* or *Play Black*. |
+| **The computer moves, but I only want to analyse.** | Tap the mode name at the top of the screen and choose *Analysis Mode* or *Edit/re-play Game*. The computer then never moves, and the app stays in that mode. See [Analysis](analysis.md). |
 | **The computer is too strong.** | *Menu > Set Engine Strength*: turn on *Limit Strength* and lower the Elo. Stockfish stops at 1320. For less, select Rodent IV (*Menu > Manage Chess Engines > Select Engine*), which goes down to 800. |
 | **The strength setting does nothing for Patricia.** | Patricia has no Elo setting. Use *Skill_Level* (1 to 21) under *Menu > Manage Chess Engines > Set options*. |
 | **A clock reached zero and the game went on.** | The app shows the clocks but leaves the consequence to you. |
@@ -42,7 +42,7 @@
 | Problem | Answer |
 |---|---|
 | **The app does not show my PGN files.** | It only sees its own folder. Bring files in with *Menu > File > Import files…*. |
-| **I want my game outside the app.** | *Menu > File > Export game…*, or tap and hold the board and choose *Share Game*. |
+| **I want my game outside the app.** | *Menu > File > Export game…*, or tap and hold the board and choose *Share Game*. *Export PGN file…* copies a whole file of games. |
 | **Letters with accents look wrong.** | The file is not UTF-8. Save it as UTF-8 in the program it came from. |
 | **An engine I imported does not start.** | Android 10 and newer do not let apps run programs that were copied into them. Use an engine app or [an engine on your computer](engine-on-your-computer.md). |
 

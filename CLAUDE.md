@@ -89,7 +89,7 @@ This workspace integrates two complementary open-source chess projects to create
 - `RouteTest` tests all routes at once; `activities/ConnectionTest` shows it after pairing, from the server settings
   and when a game cannot connect; `ConnectionAdvice` holds the plain-language explanations
 - Initial connection: all routes are tried again for about 20 s (up to 5 times); not after a wrong token or certificate
-- Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times
+- Mid-search engine loss (any engine): `DroidComputerPlayer.engineLost()` → controller restarts the search (`RetryBudget`: 3 per 2 min, 1/2/4 s backoff), resending history, options and clock times; no restart when the engine reports `failedForGood()` (a server refusal that needs the user, e.g. a rejected token: `NetworkEngine.needsTheUser()`)
 - `ConnectionWatchdog` notices a silent, dead connection: it probes with `isready` during a search, but only counts silence against engines that answered before (Rodent IV drops `isready` while searching)
 - Uses `LocalPipe` for thread-safe command buffering
 
@@ -140,7 +140,10 @@ The Universal Chess Interface (UCI) protocol is text-based:
 
 - Documentation: user-facing pages go in `docs/guide/` (by task, checked against the app), details in `docs/reference/`,
   internals in `docs/development/`; every page there must be linked from `docs/README.md`. `qa/system/test_docs.py`
-  (in the quick QA profile) fails on a link that leads nowhere
+  (in the quick QA profile) fails on a link that leads nowhere. After a change to `docs/reference/manual.md`, run
+  `docs/reference/build-manual-pdf.sh` and commit `manual.pdf` with it
+- Main screen: the game mode is the button in the middle of the top row (`modeButton`), the two clocks open the
+  menus (`BoardMenus`), *Quick Play* is the first button below the board (`PlayToolbar`). There is no `M` button
 - DroidFish is GPL-3.0 licensed - all modifications must remain open source
 - DroidFish uses Java 1.8 with Android SDK 36 (min SDK 21), Gradle 8.14.3 / AGP 8.13.2 and
   NDK 28.2.13676358 (64-bit engines 16 KB page-aligned; `qa/inspect_apk.py --require-16k`)

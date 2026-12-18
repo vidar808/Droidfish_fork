@@ -2,7 +2,7 @@
 
 How to open, save and share games, set up a position, and install endgame tablebases.
 
-***Menu*** means the main menu: tap the left half of the title bar, or swipe in from the left edge.
+***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
 ## Where the app keeps files
 
@@ -43,13 +43,18 @@ Other ways to get a game onto the board:
 
 ## Save a game
 
-*Menu > File > Save game to PGN file*: choose a file. In a file that already has games, tap one of them to say where yours goes: **Before Selected**, **After Selected** or **Replace Selected**.
+*Menu > File > Save game to PGN file*: choose a file. In a file that already has games, tap one of them to say where yours goes: **Before Selected**, **After Selected** or **Replace Selected**. Tap and hold a game there to delete it from the file.
 
-*Menu > File > Export game…* instead writes the game, with variations and comments, to a new file in a place you choose.
+To get games out of the app:
+
+- *Menu > File > Export game…* writes the game on the board, with variations and comments, to a new file in a place you choose.
+- *Menu > File > Export PGN file…* copies one of the app's PGN files, with all its games, to a place you choose.
+
+Both write a new file and never overwrite an existing one.
 
 **Saved for you**: whenever a game is about to be thrown away, for example by *New Game*, the app keeps it. *Menu > File > Load deleted game* lists the last 20.
 
-Before saving, you may want to fill in the players and the result: tap and hold the move list and choose *Edit Headers*. See [Analysis](analysis.md#go-through-a-game) for comments and variations.
+Before saving, you may want to fill in the players and the result: *Menu > Edit Game > Edit Headers*, or tap and hold the move list. See [Analysis](analysis.md#go-through-a-game) for comments and variations.
 
 ## Share
 

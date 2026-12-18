@@ -219,10 +219,10 @@ On "Start Game", the dialog:
 
 ### Built-in Books
 - **Bundled Opening Book (offline)**: Unified default database, with curated lines and observed game statistics; replaces Internal Book
-- **ECO Book**: Encyclopedia of Chess Openings classification data
+- **ECO openings**: Encyclopedia of Chess Openings classification data
 
 A selected user book supplies moves first, followed by the bundled book and then
-normal engine search. No Book disables both book sources. Existing user-book
+normal engine search. *No book* disables both book sources. Existing user-book
 selections survive upgrades; legacy Internal Book selections migrate to the new
 default. Optional online gameplay requires explicitly choosing the online book.
 
@@ -279,7 +279,7 @@ default. Optional online gameplay requires explicitly choosing the online book.
 - **Add ECO Code**: Automatic opening classification
 - **Variation Management**: Add, reorder, delete variation branches
 - **Null Moves**: Insert pass moves for analysis
-- **Truncate Tree**: Remove all moves from current position
+- **Delete Move and Replies**: Remove the selected move and everything after it (asks first)
 
 ### PGN Display Options
 | Option | Default | Description |

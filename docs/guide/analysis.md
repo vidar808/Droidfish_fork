@@ -2,15 +2,15 @@
 
 How to see what the engine thinks of a position, go through a game and keep what you find.
 
-***Menu*** means the main menu: tap the left half of the title bar, or swipe in from the left edge.
+***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
 ## Turn analysis on
 
-Tap the **light bulb** below the board. Tap it again to turn analysis off and return to the mode you were in. (*M > Analysis Mode* does the same.)
+Tap the **light bulb** below the board. Tap it again to turn analysis off and return to the mode you were in. (Choosing *Analysis Mode* as the game mode does the same.)
 
 You do not need to start a game first. The engine analyses whatever is on the board and never moves a piece: you move for both sides. To look at a certain position, set it up with *Menu > Edit Board* or paste it: see [Set up a position](games-and-files.md#set-up-a-position).
 
-**If you only analyse**, stay in a mode without a clock and without computer moves. Tap **M** and choose:
+**If you only analyse**, stay in a mode without a clock and without computer moves. Tap the mode name in the middle of the top row and choose:
 
 | Mode | Engine | Use it to |
 |---|---|---|
@@ -62,16 +62,16 @@ Load the game first: see [Games and files](games-and-files.md).
 - Tap and hold an arrow for more: *Goto Start of Game*, *Goto Start of Variation*, *Goto Previous Variation*, and on the right arrow *Goto End of Variation*, *Goto Next Variation*. With a PGN file open, *Load Previous Game* and *Load Next Game* are there too.
 - **Try another move**: just play it. The original move stays, and yours becomes a variation. The arrows on the board show the variations at each point.
 
-Tap and hold the **move list** to work on the game:
+To work on the game, open **Edit Game**: tap and hold the move list, or choose *Menu > Edit Game*. The dialog names the move it works on, which is the one marked in the move list:
 
 | Choice | What it does |
 |---|---|
-| **Edit Headers** | The players, event, date and result |
-| **Edit Comments** | A comment before and after the current move, and a mark such as `!` or `?` |
+| **Edit Comments** | A comment before and after the move, and an annotation such as `!`, `?` or `!?`. At the start of the game: a comment on the whole game. |
+| **Edit Headers** | The players, event, date and result. When the main line ends in checkmate, stalemate or a position nobody can win, the result is fixed and the dialog says why. |
 | **Add opening name** | Fill in the ECO code and the name of the opening |
-| **Truncate Game Tree** | Remove the current move and everything after it |
 | **Move Variation Up / Down** | Change the order of variations; the first one is the main line |
-| **Add Null Move** | Pass the move to the other side, to see what it threatens |
+| **Add Null Move** | Pass the move to the other side, to see what it threatens. In *Analysis Mode* and *Edit/re-play Game*. |
+| **Delete Move and Replies** | Remove the move and everything after it; other lines stay. At the start of the game it reads **Delete All Moves**. The app asks before it deletes. |
 
 If you never want variations, turn on *Menu > Settings > Discard variations*: a different move then replaces what came after.
 

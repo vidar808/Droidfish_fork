@@ -21,7 +21,7 @@ To use other engines, put them in the `engines` folder and run setup again.
 
 ## 2. Pair the phone
 
-In the app: *Menu > Manage Chess Engines > Configure Network Server > \<New Server>*. (*Menu* is the left half of the title bar.)
+In the app: *Menu > Manage Chess Engines > Configure Network Server > \<New Server>*. (*Menu* is the top left corner of the screen.)
 
 <img src="../images/guide-network-server.png" width="280" alt="The Network Server Config screen with the buttons to pair">
 

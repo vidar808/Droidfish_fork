@@ -2,23 +2,23 @@
 
 How to start a game, choose an opponent and set its strength, style and clock.
 
-***Menu*** means the main menu: tap the left half of the title bar, or swipe in from the left edge.
+***Menu*** means the main menu: tap the top left corner of the screen (White's clock or name), or swipe in from the left edge.
 
 ## Quick Play
 
-The fastest way to a game against the computer. Tap **M** below the board and choose **Quick Play**.
+The fastest way to a game against the computer. Tap **Quick Play** below the board.
 
 | Setting | Choices |
 |---|---|
-| **Play as** | White or Black |
-| **Engine Strength** | An Elo rating, within the range the selected engine offers |
-| **Time Control** | 1 min (Bullet), 3 min or 5 min (Blitz), 10 min or 15+10 (Rapid), 30 min (Classical), or the time control from Settings |
+| **Time** (the list at the top) | 1 min (Bullet), 3 min or 5 min (Blitz), 10 min or 15+10 (Rapid), 30 min (Classical), or the time control from Settings |
+| **White** or **Black** | The side you play |
+| **Elo** (the slider) | The engine's strength, within the range the selected engine offers |
 
 **Start Game** begins a new game with these settings. Quick Play uses the engine that is selected at that moment; to change it, see [Choose your opponent](#choose-your-opponent).
 
 ## Game modes
 
-The **M** button also offers the other modes:
+Tap the mode name in the middle of the top row to choose a mode. Besides *Quick Play*, the list offers:
 
 | Mode | What happens |
 |---|---|
@@ -28,7 +28,7 @@ The **M** button also offers the other modes:
 | **Analysis Mode** | The engine analyses the position on the board all the time. See [Analysis](analysis.md). |
 | **Edit/re-play Game** | No clocks and no computer moves: for going through a game, entering moves, and analysis when you ask for it. |
 
-Changing the mode keeps the game on the board. *Menu > New Game* starts a new one.
+Changing the mode keeps the game on the board. *Menu > New Game* starts a new one: the dialog offers the mode you are in, *Two Players*, *Play White* and *Play Black*, and shows the clock the game will use.
 
 ## Choose your opponent
 
@@ -40,7 +40,7 @@ Changing the mode keeps the game on the board. *Menu > New Game* starts a new on
 | **Rodent IV** | 800 to 2800 Elo | You want a weaker opponent, or one with a [playing style](#playing-styles-rodent-iv). |
 | **Patricia 5.1** | Full strength, or a level from 1 to 21 | You want an opponent that attacks and sacrifices. |
 
-The title bar shows the engine and, after the colon, the strength it plays at. [Engines](engines.md) describes them in more detail and explains how to add others.
+While you play, the line below the clocks shows the engine and, after the colon, the strength it plays at. [Engines](engines.md) describes them in more detail and explains how to add others.
 
 ### Strength
 
@@ -93,7 +93,7 @@ A change takes effect with the next new game. The app does not end the game when
 | See which moves the opening book knows | The book button (on by default); see [Openings](openings.md) |
 | See what the computer is thinking | *Menu > Settings > Show Computer Thinking* |
 
-The right menu opens when you tap the right half of the title bar.
+The right menu opens when you tap the top right corner of the screen (Black's clock or name), or swipe in from the right edge. It also has *Edit Game*.
 
 **Draws.** A threefold repetition or the 50-move rule does not end the game by itself: as in tournament chess, a player has to claim the draw. Choose *Claim/Offer/Accept Draw* when the position allows a claim, or when the other side has just offered a draw, and the game ends as a draw. Otherwise make your move: the offer goes with it. The computer never offers a draw, but it can accept yours and claim one.
 

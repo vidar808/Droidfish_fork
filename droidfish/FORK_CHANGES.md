@@ -29,6 +29,62 @@ The fork is distributed under its own name so it is not mistaken for Peter
   instead of the running app, so the version number never appeared.
 
 
+## Play screen, game editing, book chooser and files (December 2026)
+
+The Android review series (issues #29 to #45), merged in one step.
+
+- **Top row:** White's clock opens the main menu, Black's clock the game actions,
+  and the button between them shows the game mode and opens the list of modes
+  (`BoardMenus`, `modeButton`). The `M` button below the board is gone.
+- **Buttons below the board:** *Quick Play* comes first (`PlayToolbar`). On a narrow
+  screen or with large text the three configurable buttons fold into one. In a low
+  window with large text the clocks take the full width above the board
+  (`PlayLandscapeLayout`).
+- **New Game** asks for the mode (the current one, *Two Players*, *Play White*,
+  *Play Black*) and shows the clock the game will use.
+- **Edit Game** is in both menus, on Ctrl+E and on a long press of the move list
+  (`GameEditDialog`). It names the move it works on. Comments have an annotation
+  field (`!`, `?`, `!?` or `$14`) that is checked on Save. *Delete Move and Replies*
+  and, at the start, *Delete All Moves* ask first; they replace *Truncate Game Tree*.
+- **Move list:** arrow keys, Home and End browse the moves, Enter or Space plays the
+  position; TalkBack reads each move with its comments, annotation and variation
+  (`MoveListAccessibility`). *Edit Board* and its piece palette work with TalkBack
+  and a keyboard.
+- **Opening book:** *Select Opening Book* is one list, *Book for play* (`BookChooser`),
+  with *ECO openings*, *No book*, installed `.bin`/`.abk` books and *Import*. A PGN or
+  `.db` import is for study until it is chosen for play; a book that has gone missing
+  is reported and falls back to the bundled book, or to the engine with *Use only the
+  selected book*. The explorer opens at the position on the board, and its second
+  button reads *Active book* or *Use for play*.
+- **PGN files:** *Export PGN file…* copies a whole file out of the app. Saving stages
+  the change, refuses a game list that has changed meanwhile, and offers *Save a copy*
+  under a new name when a save fails. Exports never overwrite a file with content.
+- **Clocks and recovery:** the thinking time of an unfinished move is saved, a paused
+  or untimed game is rebuilt with stopped clocks, and the latest paused game is
+  recovered when Android has dropped the task.
+- **Tests on Android 5 to 11:** the series was qualified on Android 14 and 16. Nine of
+  its device tests failed on older versions for reasons in the tests (layouts measured
+  outside a window on Android 5, the on-screen keyboard over dialog buttons, 200 % text
+  that those versions do not offer). They now run on Android 5, 8, 11 and 16. One limit
+  is recorded: Opening Explorer column titles shrink to fit only from Android 8, so on
+  Android 5 to 7 a long title can wrap at the largest text size.
+
+Two follow-ups to pairing went in with it:
+
+- **No retries after a refusal that needs the user:** a rejected token, a changed
+  certificate, a missing engine or an address the server does not accept is reported
+  once. The search is no longer restarted three times with the same result
+  (`UCIEngine.failedForGood()`). A server that does not accept the device's address
+  counts every attempt and can block the address after five, so the retries used up
+  four of them.
+- **Pairing again says what it did:** "Updated 1 engine that was paired before"
+  instead of "Added 1 engine(s)" (`NetworkEngineImport.install(..., replaced)`).
+
+The user guide, the About page, the welcome tip and the screenshots describe this
+screen. The 13 translated About pages link the Pawncraft guide and manual instead of
+the upstream DroidFish manual.
+
+
 ## Platform, storage and training (December 2026)
 
 - **Android 16 target:** compile/target SDK 36 (Google Play has required it since

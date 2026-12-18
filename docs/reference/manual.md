@@ -79,7 +79,7 @@ Additional engines *Rodent IV* and *Patricia* are also bundled, providing differ
 - A context menu can often be opened by long pressing (tap and hold) on an element such as the chess board, the move list text area or a button.
 
 - The *Left drawer menu* contains command actions and is opened by swiping from the left side of the screen towards the middle. The *right drawer menu* contains less common actions and is opened by swiping from the right side of the screen towards the middle.
-  It is also possible to open the left/right drawer menu by tapping on the left/right half of the app title bar.
+  It is also possible to open the left/right drawer menu by tapping the top left/top right corner of the screen, where White's/Black's clock or name is shown.
 
 - To play a move on the board first tap the piece to move, then tap the destination square. Alternatively, touch the piece to move, drag it to the destination square and release the piece. For pawn promotion moves a context menu is opened that lets the user select the piece to promote to. For castling moves, first tap on the king and then tap on the king destination square. The rook is moved automatically.
 
@@ -103,6 +103,8 @@ On Android 13 and above, *Pawncraft* asks once for permission to show notificati
 
 By default the following buttons are displayed below the chess board, from left to right:
 
+- The *Quick Play* button. This button opens a dialog to start a game against the engine with a chosen time control, colour and strength.
+
 - The folder button (Custom Button 3). This button opens the last used file to let you select a PGN game or a FEN/EPD position. This button only has an effect if you have previously opened a file.
 
 - The light bulb button (Custom Button 2). This button toggles engine analysis. See the **Game mode** section below for details.
@@ -111,13 +113,13 @@ By default the following buttons are displayed below the chess board, from left 
 
 - The rotate board button. This button rotates the chess board 180 degrees.
 
-- The game mode button (`M`). See the **Game mode** section below for details.
-
 - The left arrow button. This button moves to an earlier position in the game. See the note in the **Game mode** section below for details.
 
 - The right arrow button. This button moves to a later position in the game. See the note in the **Game mode** section below for details.
 
-Tap and hold a button to display a menu with additional actions.
+Tap and hold one of the icon buttons to display a menu with additional actions. On a narrow screen the three custom buttons are replaced by one button (`…`) that lists them.
+
+The game mode is not chosen below the board: its name is shown in the middle of the top row of the screen. See the **Game mode** section below.
 
 See the **Button configuration** section below for information about how to configure button actions.
 
@@ -125,7 +127,7 @@ See the **Button configuration** section below for information about how to conf
 
 ## 5. Game mode
 
-Change the *game mode* by tapping the `M` button. There are three types of game modes:
+Change the *game mode* by tapping its name in the middle of the top row of the screen. There are three types of game modes:
 
 1. To view and/or edit a game, use the *Edit/re-play Game* game mode. In this mode there are no chess clocks and no chess engine that will make moves for any side.
 
@@ -155,7 +157,7 @@ Stockfish 19 and Rodent IV support strength limiting via the UCI_LimitStrength a
 | Rodent IV | 800-2800 Elo |
 | Patricia 5.1 | No Elo setting. Quick Play and *Set Engine Strength* leave it at full strength. Its own option *Skill_Level* (1-21, 21 is full strength) is in *Left drawer menu -> Manage Chess Engines -> Set options*. |
 
-The selected playing strength is shown in the title bar after the engine name.
+While you play against the engine, the selected playing strength is shown below the clocks, after the engine name.
 
 Playing strength changes take effect the next time the engine starts to think about a move.
 
@@ -191,7 +193,7 @@ If you do not want any variations to be used while playing or analyzing a game, 
 
 **Note!** In this mode any move played on the board immediately becomes the mainline and the previously played move (if different from the just played move) and all following moves and variations are immediately removed from the game tree.
 
-Tap and hold the move text area to open a menu with the following actions:
+Tap and hold the move text area, or choose *Edit Game* in the left or right drawer menu, to open a menu with the following actions for the selected move:
 
 - *Edit Headers*: Opens a dialog where the standard PGN headers can be edited.
 
@@ -217,7 +219,7 @@ Tap and hold the move text area to open a menu with the following actions:
 
 - *Add opening name*: Adds or updates the `ECO` and `Opening` PGN headers based on information from the ECO (Encyclopedia of Chess Openings) database and the main line in the current game.
 
-- *Truncate Game Tree*: Removes the current move and all following moves and variations from the game tree.
+- *Delete Move and Replies*: Removes the selected move and all following moves and variations from the game tree, after a confirmation. Other lines stay. At the starting position the action is *Delete All Moves*.
 
 - *Move Variation Up/Down*: Rearrange the order of variations in the game tree. Note that you may have to move a variation up several times to make it become the main line.
 
@@ -456,9 +458,9 @@ existing Internal Book selections migrate automatically.
 
 1. **Bundled Opening Book (offline)**: The default source for play and hints.
 
-2. `<ECO Book>`: This opening book contains all book lines that define the ECO codes.
+2. **ECO openings**: This opening book contains all book lines that define the ECO codes.
 
-3. `<No Book>`: Disables book moves and every bundled fallback.
+3. **No book**: Disables book moves and every bundled fallback.
 
 ### 11.2 Installing additional opening books
 
