@@ -1,80 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical"
+<!-- Only the choices scroll. AlertDialog keeps both actions outside this viewport. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_play_choices"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp">
+    android:scrollbarStyle="outsideOverlay">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/quick_play_title"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:paddingBottom="12dp" />
+        android:orientation="vertical"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingTop="3dp">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/play_as"
-        android:paddingBottom="4dp" />
-
-    <RadioGroup
-        android:id="@+id/quick_play_color"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:paddingBottom="12dp">
-
-        <RadioButton
-            android:id="@+id/quick_play_white"
-            android:layout_width="0dp"
+        <TextView
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/white"
-            android:checked="true" />
+            android:text="@string/quick_play_title"
+            android:includeFontPadding="false"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:gravity="center" />
 
-        <RadioButton
-            android:id="@+id/quick_play_black"
-            android:layout_width="0dp"
+        <Spinner
+            android:id="@+id/quick_play_time"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/black" />
-    </RadioGroup>
+            android:minHeight="48dp"
+            android:prompt="@string/time_control_label" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/engine_strength"
-        android:paddingBottom="4dp" />
+        <RadioGroup
+            android:id="@+id/quick_play_color"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-    <SeekBar
-        android:id="@+id/quick_play_elo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:min="0"
-        android:max="100"
-        android:progress="50" />
+            <RadioButton
+                android:id="@+id/quick_play_white"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/white"
+                android:checked="true" />
 
-    <TextView
-        android:id="@+id/quick_play_elo_label"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:paddingTop="4dp"
-        android:paddingBottom="12dp"
-        android:text="" />
+            <RadioButton
+                android:id="@+id/quick_play_black"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/black" />
+        </RadioGroup>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/time_control_label"
-        android:paddingBottom="4dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
 
-    <Spinner
-        android:id="@+id/quick_play_time"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingBottom="8dp" />
-</LinearLayout>
+            <TextView
+                android:id="@+id/quick_play_elo_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:importantForAccessibility="no"
+                android:includeFontPadding="false"
+                android:textSize="14sp" />
+
+            <SeekBar
+                android:id="@+id/quick_play_elo"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/engine_strength" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

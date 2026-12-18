@@ -22,7 +22,7 @@ The tests of the server window also need Tkinter and a virtual screen (`sudo apt
 |---|---|---|
 | `quick` | Runner regressions, server units, actual Java move generation/perft and clock arithmetic, opening-corpus checks, deployment contracts | JDK (`java`, `javac`) |
 | `server` | Existing socket/auth/PSK/error/reconnect tests, actual Stockfish via TCP/TLS/relay, concurrent sessions, limits, warm reuse, shutdown, deployment, fresh container and Compose persistence acceptance | OpenSSL, real Stockfish, working Docker for the container check |
-| `android` | Current debug/test APK build, existing JVM cases, on-device rules/PGN/game-tree/clock/book cases, actual `NetworkEngine`, Quick Play as White/Black, all three bundled engine adapters, square semantics/keyboard moves, terminal animation and mate display | Prepared Android SDK/NDK/Gradle cache, JDK, adb, OpenSSL, host Stockfish, disposable API 34 x86_64 emulator |
+| `android` | Current debug/test APK build, existing JVM cases, on-device rules/PGN/game-tree/clock/book cases, actual `NetworkEngine`, Quick Play as White/Black, all three bundled engine adapters, book selection and import recovery, square semantics/keyboard moves, terminal animation and mate display | Prepared Android SDK/NDK/Gradle cache, JDK, adb, OpenSSL, host Stockfish, disposable API 34 x86_64 emulator |
 | `full` | Every catalog suite, including slow socket cases and the gameplay-configuration matrix, with remaining manual capabilities visible | All prerequisites above |
 
 Real remote-engine checks find Stockfish on PATH or `/usr/games/stockfish`; set `QA_STOCKFISH=/absolute/path/to/stockfish` to select another executable. This host engine is separate from the APK's bundled engines. Missing engines are recorded as skips. The test stack binds loopback on ephemeral ports and creates temporary certificates and synthetic credentials. It starts the actual server/relay code with temporary configuration, not your installed service or private config.
@@ -123,7 +123,23 @@ Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence
 .venv-qa/bin/python -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
 ```
 
-`android-ui` runs `BoardAccessibilityTest`, `BoardAnimationTest` and `MateAnalysisDisplayTest`. Keyboard moves are injected through Android; the final-animation check compares the displayed board before/after an unrelated invalidate, and mate analysis must finish on the controller's latest complete line. These establish particular regressions, not a physical-device FPS budget.
+### Android test groups
+
+The following suites each install the two APKs once. Each group starts its own instrumentation process. The order below follows the runner. Limits are in seconds. Pytest allows an additional 60 seconds for setup and reporting. The outer runner allows another 30 seconds for process startup and shutdown.
+
+| Suite | Groups and case counts | Per group | Pytest | Runner |
+| --- | --- | ---: | ---: | ---: |
+| `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
+| `android-ui` | Board and animation (8), history and recovery (13), editing (9), headers (6), final mate line (1) | 120 | 660 | 690 |
+| `android-talkback` (opt-in) | Board, rotation and editing (1), fixed header result (1), opening book (1) | 120 | 420 | 450 |
+
+Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.
+
+When adding or renaming a device test, update its group in `qa/android/test_capability_*.py` and the corresponding checks in `qa/system/test_android_groups.py`. The runner sends explicit method names to Android. Groups do not share a running activity or depend on state left by a previous group.
+
+`android-ui` checks accessible squares, keyboard navigation, the displayed animation frame and the final mate line. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, game recovery and failed PGN saves. The header cases cover mate, forced draws, editable results, cancellation and PGN round trips with annotations. See UX-02d for a compact display and spoken feedback check. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
+
+`android-books` runs `BookChooserTest` separately so its dialog transitions have their own results. It exercises keyboard selection, cancellation, missing and restored sources, the board warning after file loss, and invalid imports with a simulated document picker. Run it with `python qa/run.py --suite android-build --suite android-books --device emulator-5580 --strict`. It uses synthetic files and needs no account. Check a real provider and large text separately with BOOK-01a.
 
 Actual TalkBack is opt-in because prepared emulators may not include it. On a disposable emulator with Google's TalkBack package installed, run:
 
@@ -131,7 +147,9 @@ Actual TalkBack is opt-in because prepared emulators may not include it. On a di
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-talkback --device emulator-5580 --strict
 ```
 
-The API 34 test uses Android’s hidden input-filter test API (`--no-hidden-api-checks` for the instrumented test process): ordinary `injectInputEvent` bypasses that filter and cannot validate TalkBack gestures. This test mechanism is confined to the disposable emulator. It preserves existing accessibility-service settings, enables TalkBack, checks touch exploration, explores/double-taps squares to play in both board orientations, then restores settings in teardown. UiAutomation keeps other accessibility services active. A missing TalkBack package is a recorded gap, not a simulated pass. This board test does not qualify every dialog, locale or switch-access service.
+The three cases use TalkBack touch exploration and double taps through Android’s input-filter test API. The first plays moves from both sides, rotates the board and editor, follows an annotated variation and opens Edit Game. The second opens Edit Headers and explores the score and explanation for a main line that ends in checkmate. The third opens Select Opening Book, activates ECO openings and checks the saved preference on return. The drawer shares the board window. The test waits for accessibility focus inside that drawer and checks that the intended row stays in place. A chooser must have its own focused window. After rotation, the test waits for the new window bounds to stay stable for 500 ms. A window change restarts that interval. Waiting never repeats the activation.
+
+Search `android-talkback.instrumentation.txt` for `boardGesture=` to follow the window IDs, elapsed waits, explored targets and verified focus. The first number is Android uptime in milliseconds. A missing package is a coverage gap. The test restores accessibility settings on normal teardown. If an emulator or instrumentation process is killed, check its service settings before reuse. Verify spoken feedback and the experience of changing windows separately with UX-02c.
 
 The capability map is [capabilities.json](capabilities.json). Device and release checks remain in [manual-checks.md](manual-checks.md) and [issue #3](https://github.com/vidar808/pawncraft/issues/3). Passing loopback tests does not establish public WAN routing, real-camera pairing, rating calibration or process-death recovery.
 

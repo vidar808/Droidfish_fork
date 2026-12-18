@@ -20,8 +20,10 @@ package org.petero.droidfish.activities;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
-import org.petero.droidfish.ColorTheme;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -35,6 +37,8 @@ import android.widget.Button;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import org.petero.droidfish.ColorTheme;
+import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.R;
 import org.petero.droidfish.activities.util.ChessBoardExplorer;
 import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
@@ -55,6 +59,7 @@ import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.UndoInfo;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -63,7 +68,8 @@ import java.util.concurrent.Executors;
 /** Offline opening study with explicitly selected optional online sources. */
 public class OpeningExplorerActivity extends Activity {
     private ChessBoardExplorer board;
-    private TextView tabLocal, tabImported, tabMasters, tabLichess, tabPlayer, sourceText;
+    private TextView tabLocal, tabImported, tabMasters, tabLichess, tabPlayer;
+    private String sourceInfo;
     private TextView openingNameView;
     private TextView movePathView;
     private ListView moveListView;
@@ -77,8 +83,13 @@ public class OpeningExplorerActivity extends Activity {
     private static final int IMPORT_BOOK = 1701;
     /** Intent extra: open the file picker immediately (from Select opening book). */
     public static final String EXTRA_START_IMPORT = "startBookImport";
+    /** The board and Settings should get control back when their picker is dismissed. */
+    public static final String EXTRA_RETURN_AFTER_IMPORT = "returnAfterBookImport";
+    /** Optional starting FEN followed by the UCI moves to the board position. */
+    public static final String EXTRA_LINE = "explorerLine";
     private boolean importing;
     private ExplorerMoveAdapter adapter;
+    private ExplorerResult displayedResult;
 
     private ArrayList<Position> posHistory;
     private ArrayList<Move> moveHistory;
@@ -97,8 +108,13 @@ public class OpeningExplorerActivity extends Activity {
     private static final float SWIPE_THRESHOLD_DP = 40;
 
     private static final String[] DB_VALUES = {"local", "imported", "masters", "lichess", "player"};
-    private static final int COLOR_TAB_ACTIVE   = 0xFFE8E6E3;
-    private static final int COLOR_TAB_INACTIVE = 0xFF7B7769;
+    private static final int COLOR_TAB_ACTIVE   = 0xFF99DECE;
+    private static final int COLOR_TAB_INACTIVE = 0xFFBAB6AD;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(DroidFishApp.setLanguage(base, false));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,8 +125,7 @@ public class OpeningExplorerActivity extends Activity {
         board = findViewById(R.id.explorerBoard);
         tabLocal = findViewById(R.id.tabLocal);
         tabImported = findViewById(R.id.tabImported);
-        sourceText = findViewById(R.id.explorerSource);
-        sourceText.setOnClickListener(v -> showSourceInfo());
+        findViewById(R.id.explorerSource).setOnClickListener(v -> showSourceInfo());
         importButton = findViewById(R.id.btnImportBook);
         useBookButton = findViewById(R.id.btnUseBook);
         useBookButton.setOnClickListener(v -> useSelectedBookForPlay());
@@ -119,6 +134,14 @@ public class OpeningExplorerActivity extends Activity {
         tabPlayer = findViewById(R.id.tabPlayer);
         openingNameView = findViewById(R.id.openingName);
         movePathView = findViewById(R.id.movePath);
+        findViewById(R.id.explorerLine).setOnClickListener(v -> {
+            AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(openingNameView.getText())
+                    .setMessage(currentIndex > 0 ? movePathView.getText() : sourceInfo)
+                    .setPositiveButton(android.R.string.ok, null);
+            if (currentIndex > 0)
+                dialog.setNeutralButton(R.string.explorer_start, (d, which) -> goTo(0));
+            dialog.show();
+        });
         moveListView = findViewById(R.id.moveList);
         statusText = findViewById(R.id.statusText);
         btnBack = findViewById(R.id.btnBack);
@@ -146,17 +169,7 @@ public class OpeningExplorerActivity extends Activity {
             if (DB_VALUES[i].equals(initialSource)) { selectedDbIndex = i; break; }
         }
 
-        // Always start from standard starting position
-        posHistory = new ArrayList<>();
-        moveHistory = new ArrayList<>();
-        Position startPos;
-        try {
-            startPos = TextIO.readFEN(TextIO.startPosFEN);
-        } catch (ChessParseError e) {
-            startPos = new Position();
-        }
-        posHistory.add(startPos);
-        currentIndex = 0;
+        loadLine(getIntent().getStringArrayListExtra(EXTRA_LINE));
 
         // Database tab buttons
         tabLocal.setOnClickListener(v -> selectDb(0));
@@ -182,7 +195,6 @@ public class OpeningExplorerActivity extends Activity {
         // Move list adapter
         ArrayList<ExplorerMove> moveData = new ArrayList<>();
         adapter = new ExplorerMoveAdapter(this, moveData);
-        moveListView.setAdapter(adapter);
         moveListView.setOnItemClickListener((parent, view, position, id) ->
             onMoveRowClick(position));
 
@@ -245,6 +257,7 @@ public class OpeningExplorerActivity extends Activity {
 
         // Initial state
         updateBoard();
+        updateMovePath();
         refreshExplorer();
         if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_START_IMPORT, false))
             chooseImport();
@@ -332,6 +345,7 @@ public class OpeningExplorerActivity extends Activity {
     private void updateTabAppearance() {
         TextView[] tabs = {tabLocal, tabImported, tabMasters, tabLichess, tabPlayer};
         for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setSelected(i == selectedDbIndex);
             if (i == selectedDbIndex) {
                 tabs[i].setTextColor(COLOR_TAB_ACTIVE);
                 tabs[i].setTypeface(null, Typeface.BOLD);
@@ -340,6 +354,9 @@ public class OpeningExplorerActivity extends Activity {
                 tabs[i].setTypeface(null, Typeface.NORMAL);
             }
         }
+        TextView selected = tabs[selectedDbIndex];
+        selected.post(() -> selected.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, selected.getWidth(), selected.getHeight()), true));
     }
 
     private void setupExplorerOptions(String db) {
@@ -354,6 +371,32 @@ public class OpeningExplorerActivity extends Activity {
 
     private Position currentPos() {
         return posHistory.get(currentIndex);
+    }
+
+    private void loadLine(ArrayList<String> line) {
+        posHistory = new ArrayList<>();
+        moveHistory = new ArrayList<>();
+        if (line != null && !line.isEmpty()) {
+            try {
+                posHistory.add(TextIO.readFEN(line.get(0)));
+                for (int i = 1; i < line.size(); i++) {
+                    Move m = TextIO.UCIstringToMove(line.get(i));
+                    if (m == null || !new MoveGen().legalMoves(currentPos()).contains(m))
+                        break;
+                    appendMove(m);
+                }
+                if (posHistory.size() == line.size()) return;
+            } catch (ChessParseError ignored) { }
+            // Never present a partially reconstructed line as the requested position.
+            posHistory.clear();
+            moveHistory.clear();
+            currentIndex = 0;
+        }
+        try {
+            posHistory.add(TextIO.readFEN(TextIO.startPosFEN));
+        } catch (ChessParseError e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void applyBoardMove(Move move) {
@@ -380,100 +423,85 @@ public class OpeningExplorerActivity extends Activity {
         while (moveHistory.size() > currentIndex)
             moveHistory.remove(moveHistory.size() - 1);
 
-        Position newPos = new Position(currentPos());
-        UndoInfo ui = new UndoInfo();
-        newPos.makeMove(legalMatch, ui);
-
-        moveHistory.add(legalMatch);
-        posHistory.add(newPos);
-        currentIndex++;
-
+        appendMove(legalMatch);
         updateBoard();
         updateMovePath();
         refreshExplorer();
     }
 
+    private void appendMove(Move move) {
+        Position next = new Position(currentPos());
+        next.makeMove(move, new UndoInfo());
+        TextIO.fixupEPSquare(next);
+        moveHistory.add(move);
+        posHistory.add(next);
+        currentIndex++;
+    }
+
     private void refreshExplorer() {
         updatePlayButton();
+        updateNavButtons();
+        if (selectedDbIndex >= 2)
+            sourceInfo = getString(R.string.explorer_online_description);
         if (selectedDbIndex >= 2 && apiToken.isEmpty()) {
-            statusText.setText(R.string.explorer_api_token_required);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
-            adapter.updateMoves(null);
-            sourceText.setText(R.string.explorer_online_description);
-            updateNavButtons();
+            showStatus(getString(R.string.explorer_api_token_required));
             return;
         }
         if (selectedDbIndex == 1 && !LocalBookDatabase.importedFile(this).isFile()) {
-            statusText.setText(R.string.explorer_import_help);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
-            adapter.updateMoves(null);
-            sourceText.setText(R.string.explorer_import_help);
-            updateNavButtons();
+            sourceInfo = getString(R.string.explorer_import_help);
+            showStatus(sourceInfo);
             return;
         }
         if (DB_VALUES[selectedDbIndex].equals("player") && playerName.isEmpty()) {
-            showPlayerNameRequired();
-            updateNavButtons();
+            showStatus(getString(R.string.explorer_player_name_required));
             return;
         }
-        Position pos = currentPos();
         OpeningExplorer provider = selectedDbIndex == 0 ? localBook : selectedDbIndex == 1 ? importedBook : explorerBook;
-        ExplorerResult result = provider.getExplorerResult(pos);
+        ExplorerResult result = provider.getExplorerResult(currentPos());
         if (selectedDbIndex < 2) {
             LocalExplorerBook selected = selectedDbIndex == 0 ? localBook : importedBook;
+            boolean strict = PreferenceManager.getDefaultSharedPreferences(this)
+                    .getBoolean("bookUserOnly", false);
             String detail = getString(selectedDbIndex == 0 ? R.string.explorer_local_description
-                    : R.string.explorer_imported_description);
-            sourceText.setText(selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail);
+                    : strict ? R.string.book_strict_description : R.string.explorer_imported_description);
+            sourceInfo = selected.getDescription().isEmpty() ? detail : selected.getDescription() + "\n" + detail;
             if (!selected.getError().isEmpty()) {
-                statusText.setText(getString(R.string.explorer_book_error, selected.getError()));
-                statusText.setVisibility(View.VISIBLE);
-                moveListView.setVisibility(View.GONE);
-                board.setMoveHints(null);
-                adapter.updateMoves(null);
-                updateNavButtons();
+                showStatus(getString(R.string.explorer_book_error, selected.getError()));
                 return;
             }
-        } else sourceText.setText(R.string.explorer_online_description);
-
-        if (result != null) {
-            showResult(result);
-        } else {
-            showLoading();
         }
-        updateNavButtons();
-    }
-
-    private void showPlayerNameRequired() {
-        statusText.setText(R.string.explorer_player_name_required);
-        statusText.setVisibility(View.VISIBLE);
-        moveListView.setVisibility(View.GONE);
-        board.setMoveHints(null);
-        adapter.updateMoves(null);
-    }
-
-    private void showResult(ExplorerResult result) {
-        statusText.setVisibility(View.GONE);
-        moveListView.setVisibility(View.VISIBLE);
-        adapter.updateMoves(result);
-
-        if (result.opening != null && !result.opening.isEmpty()) {
-            openingNameView.setText(result.opening);
-        } else {
-            openingNameView.setText(R.string.opening_explorer_title);
+        if (result == null) {
+            showStatus(getString(R.string.explorer_loading));
+            return;
         }
-
         if (result.moves.isEmpty()) {
-            statusText.setText(selectedDbIndex < 2 ? R.string.explorer_local_no_data : R.string.explorer_no_data);
-            statusText.setVisibility(View.VISIBLE);
-            moveListView.setVisibility(View.GONE);
-            board.setMoveHints(null);
+            showStatus(getString(selectedDbIndex < 2 ? R.string.explorer_local_no_data : R.string.explorer_no_data));
         } else {
+            statusText.setVisibility(View.GONE);
+            moveListView.setVisibility(View.VISIBLE);
+            findViewById(R.id.explorerColumns).setVisibility(View.VISIBLE);
+            if (displayedResult != result) {
+                // ListView otherwise restores the previous position's scroll offset.
+                // Repeated ready callbacks for the same result must not interrupt browsing.
+                displayedResult = result;
+                adapter.updateMoves(result);
+                moveListView.setAdapter(adapter);
+            }
             updateMoveArrows(result);
         }
+        openingNameView.setText(result.opening != null && !result.opening.isEmpty() ?
+                result.opening : getString(R.string.opening_explorer_title));
+    }
+
+    private void showStatus(String message) {
+        openingNameView.setText(R.string.opening_explorer_title);
+        statusText.setText(message);
+        statusText.setVisibility(View.VISIBLE);
+        findViewById(R.id.explorerColumns).setVisibility(View.GONE);
+        moveListView.setVisibility(View.GONE);
+        displayedResult = null;
+        adapter.updateMoves(null);
+        board.setMoveHints(null);
     }
 
     private void updateMoveArrows(ExplorerResult result) {
@@ -501,13 +529,6 @@ public class OpeningExplorerActivity extends Activity {
         board.setMoveHints(hints.isEmpty() ? null : hints, hintTypes);
     }
 
-    private void showLoading() {
-        statusText.setText(R.string.explorer_loading);
-        statusText.setVisibility(View.VISIBLE);
-        moveListView.setVisibility(View.GONE);
-        board.setMoveHints(null);
-    }
-
     private void onMoveRowClick(int position) {
         if (position < 0 || position >= adapter.getCount())
             return;
@@ -533,21 +554,19 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void goBack() {
-        if (currentIndex > 0) {
-            currentIndex--;
-            updateBoard();
-            updateMovePath();
-            refreshExplorer();
-        }
+        goTo(currentIndex - 1);
     }
 
     private void goForward() {
-        if (currentIndex < posHistory.size() - 1) {
-            currentIndex++;
-            updateBoard();
-            updateMovePath();
-            refreshExplorer();
-        }
+        goTo(currentIndex + 1);
+    }
+
+    private void goTo(int index) {
+        if (index < 0 || index >= posHistory.size()) return;
+        currentIndex = index;
+        updateBoard();
+        updateMovePath();
+        refreshExplorer();
     }
 
     private void updateBoard() {
@@ -593,7 +612,11 @@ public class OpeningExplorerActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        startActivityForResult(intent, IMPORT_BOOK);
+        try {
+            startActivityForResult(intent, IMPORT_BOOK);
+        } catch (ActivityNotFoundException e) {
+            showImportError(getString(R.string.book_pick_error));
+        }
     }
 
     private void updatePlayButton() {
@@ -617,93 +640,177 @@ public class OpeningExplorerActivity extends Activity {
     }
 
     private void showSourceInfo() {
-        String message = sourceText.getText().toString();
+        String message = sourceInfo;
         if (selectedDbIndex == 0) {
             try (java.io.InputStream in = getAssets().open("opening-explorer-NOTICE.txt")) {
                 java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
                 byte[] bytes = new byte[1024];
                 int count;
                 while ((count = in.read(bytes)) != -1) text.write(bytes, 0, count);
-                message = new String(text.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                message += "\n\n" + new String(text.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
             } catch (java.io.IOException ignored) { }
         }
         new AlertDialog.Builder(this).setTitle(R.string.opening_explorer_title)
                 .setMessage(message).setPositiveButton(android.R.string.ok, null).show();
     }
 
-    /** Polyglot/ABK: copy into private storage and select it for play. */
-    private void installBookFile(android.content.Context context, Uri uri, String name) {
-        importing = true;
-        importButton.setEnabled(false);
-        importButton.setText(R.string.explorer_importing);
-        importExecutor.submit(() -> {
-            String failure = null;
-            java.io.File installed = null;
-            try { installed = UserBookFiles.install(context, uri, name); }
-            catch (Exception e) { failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
-            if (installed != null)
-                PreferenceManager.getDefaultSharedPreferences(context).edit()
-                        .putString("bookFile", installed.getAbsolutePath()).apply();
-            final String message = failure;
-            final String bookName = installed == null ? "" : installed.getName();
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                importing = false;
-                importButton.setEnabled(true);
-                importButton.setText(R.string.explorer_import);
-                if (message != null) {
-                    Toast.makeText(this, getString(R.string.explorer_import_failed, message), Toast.LENGTH_LONG).show();
-                } else {
-                    updatePlayButton();
-                    Toast.makeText(this, getString(R.string.explorer_book_file_installed, bookName),
-                            Toast.LENGTH_LONG).show();
-                }
-            });
-        });
+    private boolean returnAfterImport() {
+        return getIntent().getBooleanExtra(EXTRA_RETURN_AFTER_IMPORT, false);
+    }
+
+    private void dismissImport() {
+        if (returnAfterImport()) finish();
+    }
+
+    private void importing(boolean busy) {
+        importing = busy;
+        importButton.setEnabled(!busy);
+        importButton.setText(busy ? R.string.explorer_importing : R.string.explorer_import);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != IMPORT_BOOK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        String displayName = "Imported PGN";
-        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst()) displayName = c.getString(0);
-        } catch (Exception ignored) { }
-        final String name = displayName;
-        final android.content.Context context = getApplicationContext();
-        if (UserBookFiles.isCtgFileName(name)) {
-            Toast.makeText(this, R.string.explorer_import_ctg, Toast.LENGTH_LONG).show();
+        if (requestCode != IMPORT_BOOK) return;
+        if (resultCode != RESULT_OK) {
+            dismissImport();
             return;
         }
-        if (UserBookFiles.isBookFileName(name)) {
-            installBookFile(context, uri, name);
+        Uri uri = data == null ? null : data.getData();
+        if (uri == null) {
+            showImportError(getString(R.string.explorer_import_help));
             return;
         }
-        importing = true;
-        importButton.setEnabled(false);
-        importButton.setText(R.string.explorer_importing);
-        importExecutor.submit(() -> {
-            String failure = null;
-            try { LocalBookImporter.importBook(context, uri, name); }
-            catch (Exception e) { failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
-            final String message = failure;
+        importing(true);
+        importExecutor.execute(() -> {
+            String name = displayName(uri);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                importing = false;
-                importButton.setEnabled(true);
-                importButton.setText(R.string.explorer_import);
-                if (message != null) {
-                    Toast.makeText(this, getString(R.string.explorer_import_failed, message), Toast.LENGTH_LONG).show();
+                importing(false);
+                reviewImport(uri, name);
+            });
+        });
+    }
+
+    /** Document providers may need a network round trip to read the display name. */
+    private String displayName(Uri uri) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (RuntimeException ignored) { }
+        if (name == null || name.trim().isEmpty()) name = uri.getLastPathSegment();
+        if (name == null || name.trim().isEmpty()) return getString(R.string.explorer_imported_book);
+        return new File(name).getName().replace('\n', ' ').replace('\r', ' ');
+    }
+
+    private boolean collectionSelected() {
+        return "imported:".equals(PreferenceManager.getDefaultSharedPreferences(this)
+                .getString("bookFile", BookOptions.DEFAULT_FILENAME));
+    }
+
+    private void reviewImport(Uri uri, String name) {
+        if (UserBookFiles.isCtgFileName(name)) {
+            showImportError(getString(R.string.explorer_import_ctg));
+            return;
+        }
+        boolean binary = UserBookFiles.isBookFileName(name);
+        String message;
+        int action = R.string.book_replace;
+        if (binary) {
+            File target = UserBookFiles.destination(this, name);
+            boolean replacing = target.exists();
+            if (!replacing) action = R.string.book_install;
+            message = getString(replacing ? R.string.book_replace_file : R.string.book_install_file,
+                    target.getName()) + "\n\n" + getString(replacing
+                    ? R.string.book_replace_effect : R.string.book_install_effect);
+        } else if (LocalBookDatabase.importedFile(this).isFile() || collectionSelected()) {
+            message = getString(R.string.book_replace_collection, BookChooser.collectionName(this), name)
+                    + "\n\n" + getString(collectionSelected()
+                    ? R.string.book_replace_active : R.string.book_replace_study);
+        } else {
+            importBook(uri, name, false);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.explorer_import)
+                .setMessage(message)
+                .setPositiveButton(action, (d, which) -> importBook(uri, name, binary))
+                .setNegativeButton(R.string.book_cancel, (d, which) -> dismissImport())
+                .setOnCancelListener(d -> dismissImport())
+                .show();
+    }
+
+    private void showImportError(String reason) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.explorer_import)
+                .setMessage(reason + "\n\n" + getString(R.string.book_keep))
+                .setPositiveButton(R.string.book_retry, (d, which) -> chooseImport())
+                .setNegativeButton(R.string.book_cancel, (d, which) -> dismissImport())
+                .setOnCancelListener(d -> dismissImport())
+                .show();
+    }
+
+    private void importBook(Uri uri, String name, boolean binary) {
+        importing(true);
+        Context context = getApplicationContext();
+        importExecutor.execute(() -> {
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+            String installed;
+            try {
+                if (binary) {
+                    File file = UserBookFiles.install(context, uri, name);
+                    prefs.edit().putString("bookFile", file.getAbsolutePath()).apply();
+                    installed = file.getName();
+                } else {
+                    LocalBookImporter.importBook(context, uri, name);
+                    prefs.edit().putString("importedBookName", name).apply();
+                    installed = name;
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    importing(false);
+                    showImportError(getString(R.string.book_issue, name) + "\n" +
+                            getString(binary ? R.string.book_binary_error : R.string.book_read_error));
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                importing(false);
+                if (binary) {
+                    updatePlayButton();
+                    Toast.makeText(this, getString(R.string.explorer_book_file_installed, installed),
+                            Toast.LENGTH_LONG).show();
+                    dismissImport();
                 } else {
                     importedBook.reload();
                     selectedDbIndex = 1;
                     setupExplorerOptions("imported");
                     updateTabAppearance();
                     refreshExplorer();
-                    Toast.makeText(this, R.string.explorer_import_success, Toast.LENGTH_SHORT).show();
+                    collectionImported(installed);
                 }
             });
         });
+    }
+
+    private void collectionImported(String name) {
+        if (!returnAfterImport()) {
+            Toast.makeText(this, R.string.explorer_import_success, Toast.LENGTH_SHORT).show();
+        } else if (collectionSelected()) {
+            Toast.makeText(this, getString(R.string.book_imported_active, name), Toast.LENGTH_LONG).show();
+            finish();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.book_study_ready, name))
+                    .setPositiveButton(R.string.explorer_use_for_play, (d, which) -> {
+                        useSelectedBookForPlay();
+                        finish();
+                    })
+                    .setNegativeButton(R.string.book_keep_selection, (d, which) -> finish())
+                    .setOnCancelListener(d -> finish())
+                    .show();
+        }
     }
 }

@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 
 /** The clock values the engine really receives in the "go" command. */
 public class EngineClockTest {
+    private static final String AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
     private static final int FIVE_MINUTES = 5 * 60 * 1000;
     private static final int TOLERANCE = 30 * 1000; // For a slow test machine
 
@@ -111,19 +112,18 @@ public class EngineClockTest {
 
     @Test
     public void blackEngineGetsItsRealClock() throws Exception {
-        String go = search("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
-                           null, GameClock.now());
+        String go = search(AFTER_E4, null, GameClock.now());
         assertEquals(FIVE_MINUTES, clock(go, "wtime"));
         assertAbout(go, "btime", FIVE_MINUTES);
     }
 
     @Test
-    public void ponderingEngineGetsItsRealClock() throws Exception {
-        // White is to make the ponder move, so it is the black engine's clock that runs.
-        String go = search(TextIO.startPosFEN, "e2e4", GameClock.now());
+    public void delayedPonderPreservesBothClocksUntilPonderHit() throws Exception {
+        // Black is still waiting for White to play the predicted move.
+        String go = search(TextIO.startPosFEN, "e2e4", GameClock.now() - 60 * 1000);
         assertTrue(go, go.contains(" ponder"));
         assertEquals(FIVE_MINUTES, clock(go, "wtime"));
-        assertAbout(go, "btime", FIVE_MINUTES);
+        assertEquals(FIVE_MINUTES, clock(go, "btime"));
         player.ponderHit(1);
         assertNotNull(ponderHits.poll(5, TimeUnit.SECONDS));
     }
@@ -132,6 +132,14 @@ public class EngineClockTest {
     public void timeSpentStartingTheEngineIsDeducted() throws Exception {
         String go = search(TextIO.startPosFEN, null, GameClock.now() - 60 * 1000);
         assertAbout(go, "wtime", FIVE_MINUTES - 60 * 1000);
+        assertEquals(FIVE_MINUTES, clock(go, "btime"));
+    }
+
+    @Test
+    public void blackEngineStartupOnlyCostsBlackTime() throws Exception {
+        String go = search(AFTER_E4, null, GameClock.now() - 60 * 1000);
+        assertEquals(FIVE_MINUTES, clock(go, "wtime"));
+        assertAbout(go, "btime", FIVE_MINUTES - 60 * 1000);
     }
 
     @Test

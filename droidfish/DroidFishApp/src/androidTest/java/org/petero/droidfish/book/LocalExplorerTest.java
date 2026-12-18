@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.view.View;
 import android.widget.ListView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -14,6 +15,9 @@ import org.junit.runner.RunWith;
 import org.petero.droidfish.R;
 import org.petero.droidfish.Util;
 import org.petero.droidfish.activities.OpeningExplorerActivity;
+import org.petero.droidfish.activities.util.ChessBoardExplorer;
+import org.petero.droidfish.activities.util.ExplorerMoveAdapter;
+import org.petero.droidfish.gamelogic.GameClock;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.TextIO;
 import org.petero.droidfish.gamelogic.Position;
@@ -63,6 +67,96 @@ public class LocalExplorerTest {
                 if (move.uci.equals("f2f4")) { assertTrue(move.lineCount > 0); assertEquals(1, move.lineType); gambit = true; }
             assertTrue(gambit);
         }
+    }
+
+    @Test public void bundledResultsHaveConsistentDisplayPercentages() throws Exception {
+        File file = LocalBookDatabase.bundledFile(context);
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor rows = db.rawQuery("SELECT white,draws,black FROM moves WHERE games > 0 " +
+                     "UNION ALL SELECT white,draws,black FROM positions WHERE games > 0", null)) {
+            assertTrue(rows.getCount() > 0);
+            while (rows.moveToNext()) {
+                int[] pct = OpeningExplorer.percentages(rows.getLong(0), rows.getLong(1), rows.getLong(2));
+                assertEquals(100, pct[0] + pct[1] + pct[2]);
+                for (int i = 0; i < 3; i++) {
+                    assertTrue(pct[i] >= 0 && pct[i] <= 100);
+                    if (rows.getLong(i) == 0) assertEquals(0, pct[i]);
+                }
+            }
+        }
+    }
+
+    @Test public void boardSummaryNamesOutcomesAndLinksOnlyTheHeading() {
+        ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+        moves.add(new OpeningExplorer.ExplorerMove("e2e4", "e4", 50, 30, 20, 2650));
+        moves.add(new OpeningExplorer.ExplorerMove("d2d4", "d4", 40, 35, 25, 2620));
+        ExplorerResult result = new ExplorerResult("C50: Italian Game", 100, 60, 40, moves);
+        java.util.concurrent.atomic.AtomicBoolean opened = new java.util.concurrent.atomic.AtomicBoolean();
+        android.text.Spanned text = (android.text.Spanned)org.petero.droidfish.view.ExplorerSummary
+                .build(context, result, () -> opened.set(true));
+        assertTrue(text.toString().contains("C50: Italian Game"));
+        assertTrue(text.toString().contains(context.getResources().getQuantityString(R.plurals.explorer_source_games, 200, "200")));
+        assertTrue(text.toString().contains(context.getString(R.string.explorer_hdr_wdb)));
+        assertTrue(text.toString().contains("50% / 30% / 20%  100  ~2650"));
+        android.text.style.ClickableSpan[] links = text.getSpans(0, text.length(), android.text.style.ClickableSpan.class);
+        assertEquals(1, links.length);
+        assertEquals(0, text.getSpanStart(links[0]));
+        assertEquals(context.getString(R.string.opening_explorer_title) + " ›",
+                text.subSequence(0, text.getSpanEnd(links[0])).toString());
+        links[0].onClick(null);
+        assertTrue(opened.get());
+        assertEquals(0, text.getSpans(0, text.length(), android.text.style.ForegroundColorSpan.class).length);
+    }
+
+    @Test public void explorerBarsDescribeResultsAndClearRecycledRows() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(context, new ArrayList<>());
+            ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+            moves.add(new OpeningExplorer.ExplorerMove("d5c4", "dxc4", 5, 3, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("e7e6", "e6", 0, 0, 0, 0, 1, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 5, 3, 0, moves));
+            ListView list = new ListView(context);
+            View row = adapter.getView(0, null, list);
+            View bar = row.findViewById(R.id.wdlBar);
+            assertTrue(bar.getContentDescription().toString().endsWith("63% / 37% / 0%"));
+            adapter.getView(1, row, list);
+            assertNull(bar.getContentDescription());
+            adapter.getView(2, row, list);
+            assertTrue(bar.getContentDescription().toString().endsWith("63% / 37% / 0%"));
+        });
+    }
+
+    @Test public void rareMovesAndLinesAreDistinctFromZeroResultsAndTotals() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            ExplorerMoveAdapter adapter = new ExplorerMoveAdapter(context, new ArrayList<>());
+            ArrayList<OpeningExplorer.ExplorerMove> moves = new ArrayList<>();
+            moves.add(new OpeningExplorer.ExplorerMove("e2e4", "e4", 999, 0, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("c2c4", "c4", 0, 1, 0, 0));
+            moves.add(new OpeningExplorer.ExplorerMove("g1f3", "Nf3", 0, 0, 0, 0, 1, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 999, 1, 0, moves));
+            ListView list = new ListView(context);
+            View row = adapter.getView(0, null, list);
+            android.widget.TextView share = row.findViewById(R.id.gamePct);
+            android.widget.TextView draw = row.findViewById(R.id.drawPct);
+            assertEquals(">99%", share.getText().toString());
+            assertEquals("0%", draw.getText().toString());
+            assertTrue(row.getContentDescription().toString().contains("999"));
+            adapter.getView(1, row, list);
+            assertEquals("<1%", share.getText().toString());
+            assertEquals("100%", draw.getText().toString());
+            assertTrue(row.getContentDescription().toString().contains(context.getString(R.string.explorer_draw) + " 100%"));
+            adapter.getView(2, row, list);
+            assertEquals("", draw.getText().toString());
+            assertFalse(row.getContentDescription().toString().contains("%"));
+            assertFalse(adapter.areAllItemsEnabled());
+            assertFalse(adapter.isEnabled(3));
+            adapter.getView(3, row, list);
+            assertTrue(row.getContentDescription().toString().contains("1000"));
+            moves.subList(0, 2).clear();
+            moves.add(new OpeningExplorer.ExplorerMove("a2a4", "a4", 0, 0, 0, 0));
+            adapter.updateMoves(new ExplorerResult("", 0, 0, 0, moves));
+            assertEquals(2, adapter.getCount());
+        });
     }
 
     @Test public void importedTranspositionsKeepEachMoveResultIndependent() throws Exception {
@@ -205,7 +299,7 @@ public class LocalExplorerTest {
         try {
             assertTrue(book.needsBookLookup(input));
             DroidComputerPlayer.SearchRequest request = DroidComputerPlayer.SearchRequest.searchRequest(
-                    701, System.currentTimeMillis(), new Position(position), new java.util.ArrayList<>(),
+                    701, GameClock.now(), new Position(position), new java.util.ArrayList<>(),
                     new Position(position), false, 60000, 60000, 0, 0, 0, false, null, "stockfish", Integer.MAX_VALUE);
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> player.queueSearchRequest(request));
             assertFalse("Played the internal fallback before the selected database was ready", moveReady.await(150, TimeUnit.MILLISECONDS));
@@ -300,6 +394,54 @@ public class LocalExplorerTest {
             book.fetchBook(input, 5000);
             assertEquals(TextIO.UCIstringToMove("h2h3"), book.getBookMove(input));
         } finally { first.delete(); second.delete(); book.setOptions(new BookOptions()); book.shutdownExplorer(); }
+    }
+
+    @Test public void unavailableFileRespectsSelectedOnlyForHintsAndPlay() throws Exception {
+        DroidBook book = DroidBook.getInstance();
+        File path = File.createTempFile("unavailable-", ".bin", context.getCacheDir());
+        try {
+            Position root = TextIO.readFEN(TextIO.startPosFEN);
+            IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
+            BookOptions options = new BookOptions();
+            options.filename = path.getAbsolutePath();
+            assertTrue(path.delete());
+            assertTrue(UserBookFiles.version(context, options.filename).isEmpty());
+            // Warm the bundled cache first. A stale result must not leak into strict play.
+            book.setOptions(options);
+            book.fetchBook(input, 5000);
+            assertNotNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.size() > 3);
+            options.userBookOnly = true;
+            book.setOptions(options);
+            assertFalse(book.needsBookLookup(input));
+            book.fetchBook(input, 5000);
+            assertNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            assertNull(book.getExplorerResult(root));
+
+            try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(path))) {
+                out.writeLong(0x463b96181691fc9cL);
+                out.writeShort((11 << 6) | 27); // d2-d4
+                out.writeShort(1);
+                out.writeInt(0);
+            }
+            assertFalse(UserBookFiles.version(context, options.filename).isEmpty());
+            book.setOptions(options);
+            assertEquals(TextIO.UCIstringToMove("d2d4"), book.getBookMove(input));
+            assertEquals(1, book.getAllBookMoves(input, false).second.size());
+            root.makeMove(TextIO.UCIstringToMove("e2e4"), new UndoInfo());
+            assertFalse(book.needsBookLookup(input));
+            assertNull(book.getBookMove(input));
+            assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
+            options.filename = BookOptions.DEFAULT_FILENAME;
+            book.setOptions(options);
+            book.fetchBook(input, 5000);
+            assertNotNull(book.getBookMove(input));
+        } finally {
+            path.delete();
+            book.setOptions(new BookOptions());
+            book.shutdownExplorer();
+        }
     }
 
     @Test public void polyglotBookOverridesAndZeroWeightFallsBack() throws Exception {
@@ -443,6 +585,11 @@ public class LocalExplorerTest {
             installed = UserBookFiles.install(context, Uri.fromFile(source), "../My Book?.BIN");
             assertEquals(UserBookFiles.directory(context), installed.getParentFile());
             assertEquals("My Book_.bin", installed.getName());
+            String version = UserBookFiles.version(context, installed.getPath());
+            assertFalse(version.isEmpty());
+            assertEquals(version, UserBookFiles.version(context, installed.getPath()));
+            UserBookFiles.install(context, Uri.fromFile(source), "My Book_.bin");
+            assertNotEquals(version, UserBookFiles.version(context, installed.getPath()));
             assertTrue(java.util.Arrays.asList(UserBookFiles.list(context)).contains(installed));
             BookOptions options = new BookOptions(); options.filename = installed.getAbsolutePath();
             book.setOptions(options);
@@ -474,7 +621,7 @@ public class LocalExplorerTest {
             assertFalse(book.needsNetworkLookup(input));
             assertNull(book.getBookMove(input));
             assertTrue(book.getAllBookMoves(input, false).second.isEmpty());
-            assertEquals("", book.getExplorerInfo(root));
+            assertNull(book.getExplorerResult(root));
         } finally { book.setOptions(new BookOptions()); book.shutdownExplorer(); }
     }
 
@@ -508,6 +655,18 @@ public class LocalExplorerTest {
             if (previous == null) editor.remove("bookFile"); else editor.putString("bookFile", previous);
             editor.commit();
         }
+    }
+
+    private void awaitBoardHint(ActivityScenario<org.petero.droidfish.DroidFish> scenario, String san)
+            throws InterruptedException {
+        String[] displayed = {""};
+        for (int i = 0; i < 100; i++) {
+            scenario.onActivity(activity -> displayed[0] =
+                    ((android.widget.TextView) activity.findViewById(R.id.thinking)).getText().toString());
+            if (displayed[0].contains(san + " ")) return;
+            Thread.sleep(50);
+        }
+        fail("Missing " + san + " from board hints: " + displayed[0]);
     }
 
     @Test public void mainActivityMigratesLegacyDefaultAndAppliesBookOnResume() throws Exception {
@@ -548,6 +707,14 @@ public class LocalExplorerTest {
                 IOpeningBook.BookPosInput input = new IOpeningBook.BookPosInput(root, null, null);
                 book.fetchBook(input, 5000);
                 assertEquals(TextIO.UCIstringToMove("a2a3"), book.getBookMove(input));
+                awaitBoardHint(scenario, "a3");
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+                File next = pgn("[Result \"1-0\"]\n1. h4 a6 1-0");
+                try {
+                    LocalBookImporter.importBook(context, Uri.fromFile(next), "Replacement");
+                } finally { next.delete(); }
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+                awaitBoardHint(scenario, "h4");
             }
         } finally {
             source.delete();
@@ -563,6 +730,104 @@ public class LocalExplorerTest {
                         new java.util.HashSet<>((java.util.Set<String>)value));
             }
             editor.commit();
+        }
+    }
+
+    @Test public void explorerStartsOnSuppliedLineAndRestoresBrowsingIndex() throws Exception {
+        String fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 8";
+        ArrayList<String> line = new ArrayList<>(java.util.Arrays.asList(fen, "c7c5", "g1f3"));
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE, line)
+                .putExtra("flipped", true);
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertTrue(board.flipped);
+                assertFalse(activity.findViewById(R.id.btnForward).isEnabled());
+                assertEquals("8... c5 9. Nf3", ((android.widget.TextView)activity.findViewById(R.id.movePath))
+                        .getText().toString());
+                activity.findViewById(R.id.btnBack).performClick();
+            });
+            scenario.recreate();
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertTrue(board.pos.whiteMove);
+                assertTrue(activity.findViewById(R.id.btnForward).isEnabled());
+                activity.findViewById(R.id.btnBack).performClick();
+                assertEquals(fen, TextIO.toFEN(board.pos));
+                assertFalse(activity.findViewById(R.id.btnBack).isEnabled());
+                activity.findViewById(R.id.btnForward).performClick();
+                assertTrue(board.pos.whiteMove);
+            });
+        }
+    }
+
+    @Test public void studyingAnotherReplyDiscardsBothFutureMoveAndFuturePosition() throws Exception {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4", "e7e5")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnBack).performClick());
+            awaitRows(scenario);
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                int index = 0;
+                while (index < list.getCount()) {
+                    OpeningExplorer.ExplorerMove move = (OpeningExplorer.ExplorerMove)list.getItemAtPosition(index);
+                    if (move != null && "c7c5".equals(move.uci)) break;
+                    index++;
+                }
+                assertTrue("Missing c5", index < list.getCount());
+                list.performItemClick(list.getChildAt(index), index, list.getItemIdAtPosition(index));
+                assertFalse(activity.findViewById(R.id.btnForward).isEnabled());
+                activity.findViewById(R.id.btnBack).performClick();
+                activity.findViewById(R.id.btnForward).performClick();
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertEquals("rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                        TextIO.toFEN(board.pos));
+            });
+        }
+    }
+
+    @Test public void goingBackAfterScrollingShowsTheMostCommonMove() throws Exception {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN, "e2e4")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            awaitRows(scenario);
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                list.setSelection(list.getCount() - 2);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnBack).performClick());
+            awaitRows(scenario);
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                ListView list = activity.findViewById(R.id.moveList);
+                assertEquals(0, list.getFirstVisiblePosition());
+                assertEquals("e4", ((android.widget.TextView)list.getChildAt(0)
+                        .findViewById(R.id.moveSan)).getText().toString());
+            });
+        }
+    }
+
+    @Test public void copiedLineReplaysEnPassantAndCastling() {
+        Intent intent = new Intent(context, OpeningExplorerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putStringArrayListExtra(OpeningExplorerActivity.EXTRA_LINE,
+                        new ArrayList<>(java.util.Arrays.asList(TextIO.startPosFEN,
+                                "e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "c7d6",
+                                "g1f3", "g8f6", "f1e2", "e7e6", "e1g1")));
+        try (ActivityScenario<OpeningExplorerActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                ChessBoardExplorer board = activity.findViewById(R.id.explorerBoard);
+                assertEquals("rnbqkb1r/1p3ppp/p2ppn2/8/8/5N2/PPPPBPPP/RNBQ1RK1 b kq - 1 6",
+                        TextIO.toFEN(board.pos));
+            });
         }
     }
 

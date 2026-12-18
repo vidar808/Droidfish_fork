@@ -22,10 +22,13 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.preference.PreferenceManager;
+import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -42,6 +45,7 @@ import org.petero.droidfish.gamelogic.TextIO;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
@@ -59,13 +63,17 @@ public class RepertoireTrainerTest {
     private SharedPreferences preferences;
     private File backup;
     private boolean hadBook;
-    private String savedProgress;
+    private String savedProgress, savedBlackProgress;
+    private Boolean savedColor;
     private RepertoireTrainerActivity activity;
 
     @Before public void setUp() throws Exception {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         context = instrumentation.getTargetContext();
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        if (preferences.contains(RepertoireTrainerActivity.PREF_COLOR))
+            savedColor = preferences.getBoolean(RepertoireTrainerActivity.PREF_COLOR, true);
+        savedBlackProgress = preferences.getString(RepertoireTrainerActivity.PREF_PROGRESS + "black", null);
         savedProgress = preferences.getString(RepertoireTrainerActivity.PREF_PROGRESS + "white", null);
         preferences.edit().putBoolean(RepertoireTrainerActivity.PREF_COLOR, true)
                 .remove(RepertoireTrainerActivity.PREF_PROGRESS + "white").commit();
@@ -94,6 +102,9 @@ public class RepertoireTrainerTest {
         SharedPreferences.Editor e = preferences.edit();
         if (savedProgress == null) e.remove(RepertoireTrainerActivity.PREF_PROGRESS + "white");
         else e.putString(RepertoireTrainerActivity.PREF_PROGRESS + "white", savedProgress);
+        e.putString(RepertoireTrainerActivity.PREF_PROGRESS + "black", savedBlackProgress);
+        if (savedColor == null) e.remove(RepertoireTrainerActivity.PREF_COLOR);
+        else e.putBoolean(RepertoireTrainerActivity.PREF_COLOR, savedColor);
         e.commit();
     }
 
@@ -133,6 +144,50 @@ public class RepertoireTrainerTest {
                 .getPiece(TextIO.getSquare(square)));
     }
 
+    private Button action(int label) {
+        ArrayList<View> matches = new ArrayList<>();
+        activity.getWindow().getDecorView().findViewsWithText(matches, activity.getText(label), View.FIND_VIEWS_WITH_TEXT);
+        for (View v : matches)
+            if (v instanceof Button && v.isEnabled()) return (Button)v;
+        return null;
+    }
+
+    private void rebuild() {
+        instrumentation.runOnMainSync(() ->
+                activity.onConfigurationChanged(new Configuration(activity.getResources().getConfiguration())));
+    }
+
+    @Test public void missingBookRetainsImportThroughRebuilds() throws Exception {
+        assertTrue(LocalBookDatabase.importedFile(context).delete());
+        activity = (RepertoireTrainerActivity)instrumentation.startActivitySync(
+                new Intent(context, RepertoireTrainerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitUntil("import offered", () -> action(R.string.repertoire_import) != null);
+        rebuild();
+        rebuild();
+        assertNotNull(onMain(() -> action(R.string.repertoire_import)));
+    }
+
+    @Test public void sideWithNoRepliesCanSwitchBackToNextLine() throws Exception {
+        File pgn = new File(context.getCacheDir(), "white-only.pgn");
+        TestFiles.write(pgn, "[Event \"White\"]\n[Result \"*\"]\n\n1. e4 *\n".getBytes(StandardCharsets.UTF_8));
+        LocalBookImporter.importBook(context, Uri.fromFile(pgn), "One move");
+        assertTrue(pgn.delete());
+        preferences.edit().putBoolean(RepertoireTrainerActivity.PREF_COLOR, false).commit();
+        activity = (RepertoireTrainerActivity)instrumentation.startActivitySync(
+                new Intent(context, RepertoireTrainerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitUntil("empty side", () -> action(R.string.repertoire_import) != null);
+        rebuild();
+        assertNotNull(onMain(() -> action(R.string.repertoire_import)));
+        onMain(() -> action(R.string.repertoire_as_white).performClick());
+        waitUntil("ready for White", () -> action(R.string.repertoire_next) != null);
+        // The old Import listener used to survive on the Next line button.
+        click("e2"); click("e4");
+        assertTrue(onMain(() -> activity.trainer.lineFinished()));
+        onMain(() -> action(R.string.repertoire_next).performClick());
+        assertTrue(onMain(() -> !activity.isFinishing() && activity.trainer.userTurn()));
+        assertEquals(Piece.WPAWN, piece("e2"));
+    }
+
     @Test public void playsPreparedLineAndRejectsMistakes() throws Exception {
         activity = (RepertoireTrainerActivity)instrumentation.startActivitySync(
                 new Intent(context, RepertoireTrainerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -157,7 +212,10 @@ public class RepertoireTrainerTest {
         assertEquals(Piece.WPAWN, piece("e4"));
         // The app answers 1...e5 from the repertoire after a short pause.
         waitUntil("opponent reply", () -> activity.trainer.userTurn() && activity.trainer.movesPlayed().size() == 2);
+        rebuild();
         assertEquals(Piece.BPAWN, piece("e5"));
+        assertEquals(2, (int)onMain(() -> activity.trainer.movesPlayed().size()));
+        assertNotNull(onMain(() -> action(R.string.repertoire_next)));
 
         // 2.Qh5 is in the PGN but marked "?": not an accepted answer.
         click("d1"); click("h5");

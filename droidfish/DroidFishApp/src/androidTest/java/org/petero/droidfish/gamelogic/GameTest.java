@@ -20,6 +20,10 @@ package org.petero.droidfish.gamelogic;
 
 import android.util.Pair;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -32,6 +36,77 @@ import junit.framework.TestCase;
 public class GameTest extends TestCase {
 
     public GameTest() {
+    }
+
+    private static byte[] snapshot(Game game) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        game.writeToStream(new DataOutputStream(bytes));
+        return bytes.toByteArray();
+    }
+
+    private static Game restorePaused(byte[] bytes, int version) throws Exception {
+        Game copy = new Game(null, new TimeControlData());
+        copy.setGamePaused(true);
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
+        copy.readFromStream(in, version);
+        assertEquals(0, in.available());
+        return copy;
+    }
+
+    public void testUnfinishedMoveKeepsElapsedButDoesNotEarnAnotherIncrement() throws Exception {
+        TimeControlData tc = new TimeControlData();
+        tc.setTimeControl(60000, 0, 2000);
+        Game game = new Game(null, tc);
+        assertTrue(game.processString("e4").first);
+        game.setGamePaused(true);
+        // Make the in-progress thinking time deterministic, independent of device speed.
+        game.timeController.setCurrentMove(1, false, 62000, 60000);
+        game.timeController.startTimer(1000);
+        game.timeController.stopTimer(6500);
+        byte[] data = snapshot(game);
+        for (int i = 0; i < 2; i++) {
+            game = restorePaused(data, Game.STATE_VERSION);
+            assertFalse(game.currPos().whiteMove);
+            assertFalse(game.timeController.clockRunning());
+            assertEquals(62000, game.timeController.getRemainingTime(true, 500000));
+            assertEquals(54500, game.timeController.getRemainingTime(false, 500000));
+            data = snapshot(game);
+        }
+        game.timeController.startTimer(500000);
+        assertEquals(55500, game.timeController.moveMade(501000, true));
+
+        // A v4 snapshot ends just after the time control settings.
+        Game older = restorePaused(Arrays.copyOf(data, data.length - 4), 4);
+        assertEquals(60000, older.timeController.getRemainingTime(false, 0));
+        assertEquals(62000, older.timeController.getRemainingTime(true, 0));
+        assertEquals(game.currPos(), older.currPos());
+    }
+
+    public void testSnapshotDoesNotStopLiveClockOrChangeAnnotatedBranch() throws Exception {
+        Game game = new Game(null, new TimeControlData());
+        game.setAddFirst(Game.AddMoveBehavior.ADD_LAST);
+        assertTrue(game.processString("e4").first);
+        assertTrue(game.processString("e5").first);
+        game.undoMove();
+        assertTrue(game.processString("c6").first);
+        CommentInfo comment = game.getComments().first;
+        comment.postComment = "Caro-Kann";
+        game.setComments(comment);
+        game.timeController.stopTimer(GameClock.now());
+        game.timeController.startTimer(GameClock.now() - 4100);
+        int before = game.timeController.getRemainingTime(true, GameClock.now());
+        byte[] bytes = snapshot(game);
+        assertTrue(game.timeController.clockRunning());
+        int after = game.timeController.getRemainingTime(true, GameClock.now());
+        Game copy = restorePaused(bytes, Game.STATE_VERSION);
+        int saved = copy.timeController.getRemainingTime(true, 0);
+        assertTrue(after <= saved && saved <= before);
+        assertEquals(game.currPos(), copy.currPos());
+        assertEquals("Caro-Kann", copy.getComments().first.postComment);
+        copy.undoMove();
+        assertEquals(2, copy.tree.variations().size());
+        copy.redoMove();
+        assertEquals(game.currPos(), copy.currPos());
     }
 
     public void testHaveDrawOffer() {
@@ -546,6 +621,51 @@ public class GameTest extends TestCase {
             game.undoMove();
             assertEquals("Qc8# Qc7", GameTreeTest.getVariationsAsString(game.tree));
         }
+    }
+
+    public void testCommentDraftDoesNotCoalesceUntilSaved() throws ChessParseError {
+        Game game = new Game(null, new TimeControlData());
+        PGNOptions options = new PGNOptions();
+        options.imp.comments = options.imp.variations = true;
+        assertTrue(game.readPGN("1. e4 e5 2. Nf3 *", options));
+        game.tree.goForward(0);
+        game.tree.goForward(0);
+        GameTree.Node e5 = game.tree.currentNode;
+        e5.getParent().postComment = "a";
+        e5.preComment = "b";
+        e5.postComment = "c";
+        e5.getFirstChild().preComment = "d";
+        CommentInfo info = game.draftComments();
+        assertEquals("a b", info.preComment);
+        assertEquals("c d", info.postComment);
+        assertEquals("a", e5.getParent().postComment);
+        assertEquals("b", e5.preComment);
+        assertEquals("c", e5.postComment);
+        assertEquals("d", e5.getFirstChild().preComment);
+        game.tree.goBack();
+        info.postComment = "edited";
+        assertFalse(game.setComments(info));
+        assertEquals("a", e5.getParent().postComment);
+        game.tree.goForward(0);
+        assertTrue(game.setComments(info));
+        assertEquals("a b", e5.getParent().postComment);
+        assertEquals("", e5.preComment);
+        assertEquals("edited", e5.postComment);
+        assertEquals("", e5.getFirstChild().preComment);
+    }
+
+    public void testAnnotationInput() {
+        for (int n : new int[]{1, 2, 3, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 19})
+            assertEquals(n, GameTree.Node.strToNag(GameTree.Node.nagStr(n)));
+        for (String empty : new String[]{"", " ", "0", "$0"})
+            assertEquals(0, GameTree.Node.strToNag(empty));
+        for (String number : new String[]{" 201 ", "$201"})
+            assertEquals(201, GameTree.Node.strToNag(number));
+        for (String limit : new String[]{"255", "$255"})
+            assertEquals(255, GameTree.Node.strToNag(limit));
+        for (String bad : new String[]{"??!", "-1", "1$4", "$", "$$1", "+1", "256", "$256",
+                                        "$2147483647", "$2147483648"})
+            assertEquals(-1, GameTree.Node.strToNag(bad));
     }
 
     public final void testComments() throws ChessParseError {

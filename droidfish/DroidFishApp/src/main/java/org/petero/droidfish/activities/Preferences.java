@@ -19,9 +19,13 @@
 package org.petero.droidfish.activities;
 
 import org.petero.droidfish.DroidFishApp;
+import org.petero.droidfish.activities.util.EditFilePreference;
+import org.petero.droidfish.book.BookOptions;
+import org.petero.droidfish.book.UserBookFiles;
 import org.petero.droidfish.R;
 import org.petero.droidfish.Util;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -47,11 +51,60 @@ public class Preferences extends PreferenceActivity {
     private static int currentItem = -1;
     private static int initialItem = -1;
 
-    public static class Fragment extends PreferenceFragment {
+    public static class Fragment extends PreferenceFragment
+            implements SharedPreferences.OnSharedPreferenceChangeListener {
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             addPreferencesFromResource(R.xml.preferences);
+            findPreference("bookFile").setOnPreferenceClickListener(pref -> {
+                AlertDialog chooser = new BookChooser(getActivity()).create(false, this::updateBook);
+                chooser.setOnCancelListener(d -> updateBook());
+                chooser.show();
+                return true;
+            });
+            findPreference("importBook").setOnPreferenceClickListener(pref -> {
+                BookChooser.startImport(getActivity(), false);
+                return true;
+            });
+            findPreference("bookPath").setOnPreferenceChangeListener((pref, value) -> {
+                String path = value.toString().trim();
+                if (path.endsWith(":") || UserBookFiles.version(getActivity(),
+                        UserBookFiles.resolve(path)).isEmpty()) {
+                    new AlertDialog.Builder(getActivity()).setMessage(R.string.book_path_error)
+                            .setPositiveButton(android.R.string.ok, null).show();
+                    return false;
+                }
+                getPreferenceManager().getSharedPreferences().edit().putString("bookFile", path).apply();
+                return true;
+            });
+        }
+
+        @Override public void onResume() {
+            super.onResume();
+            getPreferenceManager().getSharedPreferences().registerOnSharedPreferenceChangeListener(this);
+            updateBook();
+        }
+
+        @Override public void onPause() {
+            getPreferenceManager().getSharedPreferences().unregisterOnSharedPreferenceChangeListener(this);
+            super.onPause();
+        }
+
+        @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+            if ("bookFile".equals(key) || "bookUserOnly".equals(key)
+                    || "lichessExplorer".equals(key) || "lichessApiToken".equals(key))
+                updateBook();
+        }
+
+        private void updateBook() {
+            String current = new BookChooser(getActivity()).summary();
+            findPreference("bookSettings").setSummary(current);
+            findPreference("bookFile").setSummary(current);
+            String name = getPreferenceManager().getSharedPreferences()
+                    .getString("bookFile", BookOptions.DEFAULT_FILENAME);
+            EditFilePreference path = (EditFilePreference) findPreference("bookPath");
+            path.setText(name.endsWith(":") ? "" : name);
         }
 
         @Override

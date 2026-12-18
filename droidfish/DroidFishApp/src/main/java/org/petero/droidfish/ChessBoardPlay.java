@@ -26,7 +26,8 @@ import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
 import org.petero.droidfish.gamelogic.TextIO;
-import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.view.AccessibleChessBoard;
+import org.petero.droidfish.view.MoveListView;
 
 import android.content.Context;
 import android.content.res.Configuration;
@@ -37,18 +38,17 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.util.AttributeSet;
 import android.util.Pair;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
+import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
 /** Chess board widget suitable for play mode. */
-public class ChessBoardPlay extends ChessBoard {
+public class ChessBoardPlay extends AccessibleChessBoard {
     private PGNOptions pgnOptions = null;
     boolean oneTouchMoves;
     private final BoardAccessibility accessibility;
@@ -65,8 +65,7 @@ public class ChessBoardPlay extends ChessBoard {
         super(context, attrs);
         oneTouchMoves = false;
         accessibility = new BoardAccessibility();
-        ViewCompat.setAccessibilityDelegate(this, accessibility);
-        setFocusableInTouchMode(true);
+        setCells(accessibility);
         keyboardFocusPaint.setStyle(Paint.Style.STROKE);
         keyboardFocusPaint.setColor(Color.CYAN);
     }
@@ -87,33 +86,42 @@ public class ChessBoardPlay extends ChessBoard {
         }
     }
 
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        super.onMeasure(widthSpec, heightSpec);
+        if (getId() != R.id.chessboard || !(getParent() instanceof View)
+                || MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED)
+            return;
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // Squarer windows need room beside the board for four targets and Quick Play.
+            int panel = getResources().getDimensionPixelSize(R.dimen.play_panel_width);
+            int width = MeasureSpec.getSize(widthSpec);
+            int available = Math.max(width / 3, width - panel);
+            setMeasuredDimension(Math.min(getMeasuredWidth(), available), getMeasuredHeight());
+            return;
+        }
+        // The title has already been measured. Reserve the controls and a line each for
+        // moves and thinking. Allow a second status line so thinking does not shift the board.
+        View parent = (View)getParent();
+        View toolbar = parent.findViewById(R.id.buttons);
+        TextView status = parent.findViewById(R.id.status);
+        MoveListView moves = parent.findViewById(R.id.moveList);
+        if (toolbar == null || status == null || moves == null)
+            return;
+        int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        toolbar.measure(widthSpec, wrap);
+        status.measure(widthSpec, wrap);
+        int statusHeight = Math.max(status.getMeasuredHeight(), 2 * status.getLineHeight()
+                + status.getCompoundPaddingTop() + status.getCompoundPaddingBottom());
+        int available = MeasureSpec.getSize(heightSpec) - toolbar.getMeasuredHeight()
+                - statusHeight - 2 * moves.getLineHeight();
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.max(0, Math.min(getMeasuredHeight(), available)));
+    }
+
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         sqSize = Math.min(w, h) / 8;
         computeOrigin(w, h);
         onBoardStateChanged();
-    }
-
-    @Override public boolean dispatchHoverEvent(MotionEvent event) {
-        return accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
-    }
-
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers()) {
-            int square = accessibility.getKeyboardFocusedVirtualViewId();
-            if (square >= 0) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                    return activateAccessibleSquare(square);
-                return true;
-            }
-        }
-        return accessibility.dispatchKeyEvent(event) || super.dispatchKeyEvent(event);
-    }
-
-    @Override protected void onFocusChanged(boolean gainFocus, int direction, Rect previous) {
-        super.onFocusChanged(gainFocus, direction, previous);
-        if (accessibility != null)
-            accessibility.onFocusChanged(gainFocus, direction, previous);
     }
 
     private boolean activateAccessibleSquare(int square) {
@@ -129,23 +137,6 @@ public class ChessBoardPlay extends ChessBoard {
 
     private boolean canActivateSquares() {
         return isEnabled() && squareActivationListener != null && squareActivationListener.canActivate();
-    }
-
-    private String pieceDescription(int piece) {
-        if (piece == Piece.EMPTY)
-            return getContext().getString(R.string.board_empty);
-        int name;
-        switch (Piece.makeWhite(piece)) {
-        case Piece.WKING: name = R.string.board_king; break;
-        case Piece.WQUEEN: name = R.string.board_queen; break;
-        case Piece.WROOK: name = R.string.board_rook; break;
-        case Piece.WBISHOP: name = R.string.board_bishop; break;
-        case Piece.WKNIGHT: name = R.string.board_knight; break;
-        default: name = R.string.board_pawn; break;
-        }
-        return getContext().getString(R.string.board_piece,
-                getContext().getString(Piece.isWhite(piece) ? R.string.white : R.string.black),
-                getContext().getString(name));
     }
 
     /** Results go to the user's accessibility service, including captures and mate. */
@@ -292,7 +283,7 @@ public class ChessBoardPlay extends ChessBoard {
 
     @Override
     protected void drawExtraSquares(Canvas canvas) {
-        int square = accessibility.getKeyboardFocusedVirtualViewId();
+        int square = keyboardFocus();
         if (isFocused() && !isInTouchMode() && square >= 0) {
             XYCoord p = sqToPix(Position.getX(square), Position.getY(square));
             float inset = Math.max(2, sqSize / 24f);

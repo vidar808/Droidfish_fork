@@ -18,6 +18,7 @@
 
 package org.petero.droidfish.gamelogic;
 
+import android.text.TextUtils;
 import android.util.Pair;
 
 import java.io.ByteArrayInputStream;
@@ -26,6 +27,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +44,7 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.book.BookOptions;
 import org.petero.droidfish.book.DroidBook;
 import org.petero.droidfish.book.EcoDb;
+import org.petero.droidfish.book.OpeningExplorer.ExplorerResult;
 import org.petero.droidfish.book.IOpeningBook.BookPosInput;
 import org.petero.droidfish.engine.DroidComputerPlayer;
 import org.petero.droidfish.engine.UCIOptions;
@@ -156,7 +159,6 @@ public class DroidChessController {
         return new int[]{5*60*1000, 60, 0};
     }
 
-    /** The chess clocks are stopped when the GUI is paused. */
     /** Pause or resume infinite analysis without changing the game mode. */
     public final synchronized void setAnalysisPaused(boolean paused) {
         if (analysisPaused == paused)
@@ -170,6 +172,11 @@ public class DroidChessController {
         return analysisPaused;
     }
 
+    public final synchronized boolean isGuiPaused() {
+        return guiPaused;
+    }
+
+    /** Pause human thinking time while allowing an engine reply to finish. */
     public final synchronized void setGuiPaused(boolean paused) {
         guiPaused = paused;
         updateGameMode();
@@ -328,14 +335,25 @@ public class DroidChessController {
             updateGUI();
     }
 
-    /** De-serialize from byte array. */
-    public final synchronized void fromByteArray(byte[] data, int version) {
-        try (ByteArrayInputStream bais = new ByteArrayInputStream(data);
-             DataInputStream dis = new DataInputStream(bais)) {
-            game.readFromStream(dis, version);
-            game.tree.translateMoves();
-        } catch (IOException|ChessParseError ignore) {
+    /** Only replace the game after reading a complete snapshot. */
+    public final synchronized boolean fromByteArray(byte[] data, int version) {
+        if (version < 1 || version > Game.STATE_VERSION)
+            return false;
+        try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(data))) {
+            // Formats before v3 relied on the configured time control.
+            TimeControlData tc = version < 3 ? game.timeController.tcData : new TimeControlData();
+            Game restored = new Game(gameTextListener, tc);
+            // Loading and translating a long line is not thinking time.
+            // updateGameMode() starts the clock only if the turn is active.
+            restored.setGamePaused(true);
+            restored.readFromStream(dis, version);
+            restored.tree.translateMoves();
+            game = restored;
+        } catch (IOException | ChessParseError | IndexOutOfBoundsException | IllegalArgumentException e) {
+            return false;
         }
+        updateGameMode();
+        return true;
     }
 
     /** Serialize to byte array. */
@@ -353,6 +371,25 @@ public class DroidChessController {
     /** Return FEN string corresponding to a current position. */
     public final synchronized String getFEN() {
         return TextIO.toFEN(game.tree.currentPos);
+    }
+
+    /** Starting FEN and only the moves leading to the current node. Do not
+     * navigate the tree, change its default variation or copy future moves. */
+    public final synchronized ArrayList<String> getExplorerLine() {
+        ArrayList<String> line = new ArrayList<>();
+        for (GameTree.Node node = game.tree.currentNode; node.getParent() != null; node = node.getParent()) {
+            Move move = node.move;
+            // Limit replay work on the UI thread. Null moves are not playable in Explorer.
+            if (line.size() >= 512 || move == null || move.from == move.to) {
+                line.clear();
+                line.add(getFEN());
+                return line;
+            }
+            line.add(TextIO.moveToUCIString(move));
+        }
+        line.add(TextIO.toFEN(game.tree.startPos));
+        java.util.Collections.reverse(line);
+        return line;
     }
 
     /** Convert current game to PGN format. */
@@ -674,11 +711,11 @@ public class DroidChessController {
         int nextUpdate = 0;
         if (game.timeController.clockRunning()) {
             int t = game.currPos().whiteMove ? wTime : bTime;
-            nextUpdate = t % 1000;
-            if (nextUpdate < 0) nextUpdate += 1000;
-            nextUpdate += 1;
+            if (t > 0)
+                nextUpdate = (t - 1) % 1000 + 1;
         }
-        gui.setRemainingTime(wTime, bTime, nextUpdate);
+        // Expiry is advisory. Stop refreshing at zero without changing the game result.
+        gui.setRemainingTime(Math.max(0, wTime), Math.max(0, bTime), nextUpdate);
     }
 
     /** Return maximum number of PVs supported by engine. */
@@ -722,10 +759,9 @@ public class DroidChessController {
         computerPlayer.shutdownEngine();
     }
 
-    /** Get PGN header tags and values. */
-    public final synchronized void getHeaders(Map<String,String> headers) {
-        if (game != null)
-            game.tree.getHeaders(headers);
+    /** Fill in the PGN headers and return the outcome at the end of the main line. */
+    public final synchronized GameState getHeaders(Map<String,String> headers) {
+        return game == null ? null : game.tree.getHeaders(headers);
     }
 
     /** Set PGN header tags and values. */
@@ -752,22 +788,53 @@ public class DroidChessController {
         updateGUI();
     }
 
-    /** Get comments associated with current position. */
-    public final synchronized CommentInfo getComments() {
-        Pair<CommentInfo,Boolean> p = game.getComments();
-        if (p.second) {
-            gameTextListener.clear();
-            updateGUI();
+    /** The selected move and earlier forks on its line, in numbered PGN notation. */
+    public static final class EditTarget {
+        public final Node node;
+        public final String move;
+        public final String branch;
+
+        private EditTarget(Game game) {
+            node = game.tree.currentNode;
+            Position pos = game.currPos();
+            boolean white = !pos.whiteMove;
+            int number = pos.fullMoveCounter - (white ? 0 : 1);
+            move = node.getParent() == null ? "" : numbered(node, number, white);
+            List<String> line = new ArrayList<>();
+            for (Node fork = node.getParent(); fork != null; fork = fork.getParent()) {
+                if (white) number--;
+                white = !white;
+                if (fork.hasSibling())
+                    line.add(numbered(fork, number, white));
+            }
+            Collections.reverse(line);
+            branch = TextUtils.join(" → ", line);
         }
-        return p.first;
+
+        private static String numbered(Node node, int number, boolean white) {
+            return number + (white ? ". " : "... ") + node.moveStr;
+        }
     }
 
-    /** Set comments associated with current position. "commInfo" must be an object
-     *  (possibly modified) previously returned from getComments(). */
-    public final synchronized void setComments(CommentInfo commInfo) {
-        game.setComments(commInfo);
+    public final synchronized EditTarget editTarget() {
+        return new EditTarget(game);
+    }
+
+    public final synchronized boolean isCurrent(EditTarget target) {
+        return target.node == game.tree.currentNode;
+    }
+
+    /** Opening or cancelling the editor must leave the PGN untouched. */
+    public final synchronized CommentInfo getComments() {
+        return game.draftComments();
+    }
+
+    public final synchronized boolean setComments(CommentInfo commInfo) {
+        if (!game.setComments(commInfo))
+            return false;
         gameTextListener.clear();
         updateGUI();
+        return true;
     }
 
     /** Return true if localized piece names should be used. */
@@ -801,7 +868,7 @@ public class DroidChessController {
 
         private boolean whiteMove = true;
         private String bookInfo = "";
-        private String explorerInfo = "";
+        private ExplorerResult explorerInfo;
         private ArrayList<Move> bookMoves = null;
         private int[] bookMoveTypes = null;
         private String eco = ""; // ECO classification
@@ -817,7 +884,7 @@ public class DroidChessController {
             pvInfoV.clear();
             currDepth = 0;
             bookInfo = "";
-            explorerInfo = "";
+            explorerInfo = null;
             bookMoves = null;
             bookMoveTypes = null;
             eco = "";
@@ -1021,7 +1088,7 @@ public class DroidChessController {
         @Override
         public void notifyBookInfo(int id, String bookInfo, ArrayList<Move> moveList,
                                    int[] bookMoveTypes,
-                                   String eco, int distToEcoTree, String explorerInfo) {
+                                   String eco, int distToEcoTree, ExplorerResult explorerInfo) {
             this.bookInfo = bookInfo;
             this.explorerInfo = explorerInfo;
             bookMoves = moveList;
@@ -1117,8 +1184,8 @@ public class DroidChessController {
             int[] bookMoveTypes = DroidBook.getInstance().getLastBookMoveTypes();
             EcoDb.Result ecoData = EcoDb.getInstance().getEco(game.tree);
             String eco = ecoData.getName();
-            String explorerHtml = DroidBook.getInstance().getExplorerInfo(game.currPos());
-            listener.notifyBookInfo(searchId, bi.first, bi.second, bookMoveTypes, eco, ecoData.distToEcoTree, explorerHtml);
+            ExplorerResult result = DroidBook.getInstance().getExplorerResult(game.currPos());
+            listener.notifyBookInfo(searchId, bi.first, bi.second, bookMoveTypes, eco, ecoData.distToEcoTree, result);
         }
     }
 
@@ -1160,7 +1227,7 @@ public class DroidChessController {
                 listener.clearSearchInfo(searchId);
                 EcoDb.Result ecoData = EcoDb.getInstance().getEco(game.tree);
                 String eco = ecoData.getName();
-                listener.notifyBookInfo(searchId, "", null, null, eco, ecoData.distToEcoTree, "");
+                listener.notifyBookInfo(searchId, "", null, null, eco, ecoData.distToEcoTree, null);
                 final Pair<Position, ArrayList<Move>> ph = game.getUCIHistory();
                 Position currPos = new Position(game.currPos());
                 long now = GameClock.now();

@@ -164,73 +164,6 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
     }
 
     /**
-     * Get rich HTML-formatted explorer info for display.
-     * Returns empty string if no cached data available.
-     */
-    public String getExplorerInfoHtml(Position pos) {
-        if (!explorerEnabled)
-            return "";
-
-        String fen = TextIO.toFEN(pos);
-        String cacheKey = makeCacheKey(fen);
-
-        ExplorerResult result = cache.get(cacheKey);
-        if (result == null || result.isExpired()) {
-            fetchAsync(fen, cacheKey);
-            return "";
-        }
-
-        return formatExplorerHtml(result);
-    }
-
-    /** Format an ExplorerResult as HTML for the thinking panel. */
-    static String formatExplorerHtml(ExplorerResult result) {
-        // Don't show empty explorer header when there's no data
-        if (result.totalGames() == 0 && result.moves.isEmpty())
-            return "";
-
-        StringBuilder sb = new StringBuilder();
-
-        // Header: database name + opening + total games
-        sb.append("<b>Explorer");
-        if (result.opening != null && !result.opening.isEmpty()) {
-            sb.append(" &#8226; ").append(escapeHtml(result.opening));
-        }
-        sb.append("</b>");
-        long total = result.totalGames();
-        if (total > 0) {
-            sb.append(" &#8226; ").append(formatNumber(total)).append(" games");
-        }
-
-        // Per-move lines
-        for (ExplorerMove move : result.moves) {
-            sb.append("<br>");
-            sb.append("<b>").append(escapeHtml(move.san)).append("</b>");
-
-            long moveTotal = move.totalGames();
-            if (moveTotal > 0) {
-                int wPct = Math.round(move.white * 100f / moveTotal);
-                int dPct = Math.round(move.draws * 100f / moveTotal);
-                int bPct = 100 - wPct - dPct;
-
-                sb.append("  ");
-                sb.append("<font color=\"#4CAF50\">").append(wPct).append("%</font>");
-                sb.append(" / ");
-                sb.append("<font color=\"#9E9E9E\">").append(dPct).append("%</font>");
-                sb.append(" / ");
-                sb.append("<font color=\"#F44336\">").append(bPct).append("%</font>");
-                sb.append("  ").append(formatNumber(moveTotal));
-            }
-
-            if (move.avgRating > 0) {
-                sb.append("  ~").append(move.avgRating);
-            }
-        }
-
-        return sb.toString();
-    }
-
-    /**
      * Return the cached ExplorerResult for the given position (non-blocking).
      * If not cached, fires an async fetch and returns null.
      */
@@ -496,10 +429,6 @@ public class LichessExplorerBook implements IOpeningBook, OpeningExplorer {
             }
         }
         return fen;
-    }
-
-    private static String escapeHtml(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** Format a number with K/M suffixes for compactness. */

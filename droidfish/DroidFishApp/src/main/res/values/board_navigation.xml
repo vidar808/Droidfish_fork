@@ -1,0 +1,6 @@
+<resources>
+    <string name="board_main_menu">Main menu</string>
+    <string name="board_game_menu">Game actions</string>
+    <string name="board_editor_menu">Board editor menu</string>
+    <string name="board_menu_clock">%1$s %2$s, %3$s</string>
+</resources>

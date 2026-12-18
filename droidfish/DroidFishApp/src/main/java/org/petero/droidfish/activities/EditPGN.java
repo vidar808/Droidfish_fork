@@ -61,8 +61,11 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public abstract class EditPGN extends AppCompatActivity {
-    private static ArrayList<GameInfo> gamesInFile = new ArrayList<>();
-    private static boolean cacheValid = false;
+    public static final int SAVE_FAILED = RESULT_FIRST_USER;
+    private ArrayList<GameInfo> gamesInFile;
+    private static ArrayList<GameInfo> cachedGames;
+    private static String cachedPath;
+    private static long cachedTime;
     private PGNFile pgnFile;
     private ProgressDialog progress;
 
@@ -75,12 +78,12 @@ public abstract class EditPGN extends AppCompatActivity {
     private long currentFilePos = 0;
     private String lastSearchString = "";
     private String lastFileName = "";
-    private long lastModTime = -1;
     private boolean useRegExp = false;
     private boolean backup = false; // If true, backup PGN games before overwriting
 
     private Thread workThread = null;
-    private boolean canceled = false;
+    private volatile boolean canceled = false;
+    private boolean rememberSelection;
 
     private boolean loadGame; // True when loading game, false when saving
     private String pgnToSave;
@@ -100,13 +103,11 @@ public abstract class EditPGN extends AppCompatActivity {
             if (lastSearchString == null) lastSearchString = "";
             lastFileName = savedInstanceState.getString("lastFileName");
             if (lastFileName == null) lastFileName = "";
-            lastModTime = savedInstanceState.getLong("lastModTime");
             useRegExp = savedInstanceState.getBoolean("useRegExpSearch");
         } else {
             defaultFilePos = settings.getLong("defaultFilePos", 0);
             lastSearchString = settings.getString("lastSearchString", "");
             lastFileName = settings.getString("lastFileName", "");
-            lastModTime = settings.getLong("lastModTime", 0);
             useRegExp = settings.getBoolean("useRegExpSearch", false);
         }
 
@@ -172,7 +173,12 @@ public abstract class EditPGN extends AppCompatActivity {
         } else if ("org.petero.droidfish.saveFile".equals(action)) {
             loadGame = false;
             String token = i.getStringExtra("org.petero.droidfish.pgn");
-            pgnToSave = (new ObjectCache()).retrieveString(token);
+            pgnToSave = token == null ? null : new ObjectCache().retrieveString(token);
+            if (pgnToSave == null || pgnToSave.isEmpty()) {
+                setResult(SAVE_FAILED);
+                finish();
+                return;
+            }
             pgnFile = new PGNFile(fileName);
             showDialog(PROGRESS_DIALOG);
             workThread = new Thread(() -> {
@@ -183,12 +189,7 @@ public abstract class EditPGN extends AppCompatActivity {
                         setResult(RESULT_CANCELED);
                         finish();
                     } else if (gamesInFile.isEmpty()) {
-                        if (pgnFile.appendPGN(pgnToSave, false)) {
-                            saveFileFinished();
-                        } else {
-                            setResult(RESULT_CANCELED);
-                            finish();
-                        }
+                        save(null);
                     } else {
                         showList();
                     }
@@ -201,11 +202,28 @@ public abstract class EditPGN extends AppCompatActivity {
         }
     }
 
-    private void saveFileFinished() {
-        Intent i = new Intent();
-        i.putExtra("org.petero.droidfish.treeHash", Util.stringHash(pgnToSave));
-        setResult(RESULT_OK, i);
-        finish();
+    private void save(GameInfo selection) {
+        removeDialog(PROGRESS_DIALOG);
+        showDialog(WRITE_DIALOG);
+        workThread = new Thread(() -> {
+            boolean saved = selection == null ? pgnFile.appendPGN(pgnToSave, true)
+                    : doBackup(selection) && pgnFile.replacePGN(pgnToSave, selection, true);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                removeDialog(WRITE_DIALOG);
+                if (saved) {
+                    cachedGames = null;
+                    Intent result = new Intent();
+                    result.putExtra("org.petero.droidfish.treeHash", Util.stringHash(pgnToSave));
+                    result.putExtra("org.petero.droidfish.pathname", pgnFile.getName());
+                    setResult(RESULT_OK, result);
+                } else {
+                    setResult(SAVE_FAILED);
+                }
+                finish();
+            });
+        }, "SavePGN");
+        workThread.start();
     }
 
     @Override
@@ -219,17 +237,17 @@ public abstract class EditPGN extends AppCompatActivity {
         outState.putLong("defaultFilePos", defaultFilePos);
         outState.putString("lastSearchString", lastSearchString);
         outState.putString("lastFileName", lastFileName);
-        outState.putLong("lastModTime", lastModTime);
         outState.putBoolean("useRegExpSearch", useRegExp);
     }
 
     @Override
     protected void onPause() {
         Editor editor = settings.edit();
-        editor.putLong("defaultFilePos", defaultFilePos);
+        if (rememberSelection) {
+            editor.putLong("defaultFilePos", defaultFilePos);
+            editor.putString("lastFileName", lastFileName);
+        }
         editor.putString("lastSearchString", lastSearchString);
-        editor.putString("lastFileName", lastFileName);
-        editor.putLong("lastModTime", lastModTime);
         editor.putBoolean("useRegExpSearch", useRegExp);
         editor.apply();
         super.onPause();
@@ -345,6 +363,7 @@ public abstract class EditPGN extends AppCompatActivity {
     final static int DELETE_GAME_DIALOG = 1;
     final static int SAVE_GAME_DIALOG = 2;
     final static int DELETE_PGN_FILE_DIALOG = 3;
+    final static int WRITE_DIALOG = 4;
 
     /**
      * Remove and show a dialog.
@@ -357,6 +376,12 @@ public abstract class EditPGN extends AppCompatActivity {
     @Override
     protected Dialog onCreateDialog(int id) {
         switch (id) {
+        case WRITE_DIALOG: {
+            ProgressDialog writing = new ProgressDialog(this);
+            writing.setMessage(getString(R.string.pgn_writing));
+            writing.setCancelable(false);
+            return writing;
+        }
         case PROGRESS_DIALOG:
             progress = new ProgressDialog(this);
             progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
@@ -412,10 +437,7 @@ public abstract class EditPGN extends AppCompatActivity {
                     finish();
                     return;
                 }
-                doBackup(giToReplace);
-                // On failure, stay here so the user can try again.
-                if (pgnFile.replacePGN(pgnToSave, giToReplace, false))
-                    saveFileFinished();
+                save(giToReplace);
             });
             return builder.create();
         }
@@ -426,8 +448,12 @@ public abstract class EditPGN extends AppCompatActivity {
             String msg = String.format(Locale.US, getString(R.string.delete_named_file), name);
             builder.setMessage(msg);
             builder.setPositiveButton(R.string.yes, (dialog, id12) -> {
-                pgnFile.delete();
-                finish();
+                if (pgnFile.delete()) {
+                    cachedGames = null;
+                    finish();
+                } else {
+                    DroidFishApp.toast(R.string.pgn_delete_failed, Toast.LENGTH_LONG);
+                }
             });
             builder.setNegativeButton(R.string.no, (dialog, id1) -> dialog.cancel());
             return builder.create();
@@ -447,38 +473,41 @@ public abstract class EditPGN extends AppCompatActivity {
         if (!fileName.equals(lastFileName))
             setDefaultFilePos(0);
         long modTime = new File(fileName).lastModified();
-        if (cacheValid && (modTime == lastModTime) && fileName.equals(lastFileName))
+        // Only next/previous navigation reuses a list. Editable lists need a
+        // fresh index and the corresponding fingerprint in this PGNFile.
+        if (loadGame && progress == null && cachedGames != null && modTime == cachedTime &&
+                fileName.equals(cachedPath)) {
+            gamesInFile = cachedGames;
             return true;
+        }
         try {
             gamesInFile = pgnFile.getGameInfo(this, progress);
-            if (updateDefaultFilePos) {
-                cacheValid = true;
-                lastModTime = modTime;
-                lastFileName = fileName;
-            } else {
-                cacheValid = false;
+            if (loadGame && updateDefaultFilePos) {
+                cachedGames = gamesInFile;
+                cachedTime = modTime;
+                cachedPath = fileName;
             }
             return true;
         } catch (PGNFile.CancelException ignore) {
+            canceled = true;
         } catch (PGNFile.NotPgnFile ex) {
-            runOnUiThread(() -> DroidFishApp.toast(R.string.not_a_pgn_file,
-                                                   Toast.LENGTH_SHORT));
-        } catch (FileNotFoundException ex) {
-            if (!loadGame) {
+            if (loadGame)
+                runOnUiThread(() -> DroidFishApp.toast(R.string.not_a_pgn_file, Toast.LENGTH_SHORT));
+        } catch (IOException | SecurityException ex) {
+            if (!loadGame && ex instanceof FileNotFoundException && !new File(fileName).exists()) {
                 gamesInFile = new ArrayList<>();
                 return true;
             }
-            runOnUiThread(() -> DroidFishApp.toast(ex.getMessage(),
-                                                   Toast.LENGTH_LONG));
-        } catch (IOException ex) {
-            runOnUiThread(() -> DroidFishApp.toast(ex.getMessage(),
-                                                   Toast.LENGTH_LONG));
+            if (loadGame)
+                runOnUiThread(() -> DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG));
         } catch (OutOfMemoryError ex) {
             runOnUiThread(() -> DroidFishApp.toast(R.string.file_too_large,
                                                    Toast.LENGTH_SHORT));
         }
-        setResult(RESULT_CANCELED);
-        finish();
+        runOnUiThread(() -> {
+            setResult(loadGame || canceled ? RESULT_CANCELED : SAVE_FAILED);
+            finish();
+        });
         return false;
     }
 
@@ -486,33 +515,40 @@ public abstract class EditPGN extends AppCompatActivity {
         String pgn = pgnFile.readOneGame(gi);
         if (pgn != null) {
             String pgnToken = (new ObjectCache()).storeString(pgn);
-            setResult(RESULT_OK, (new Intent()).setAction(pgnToken));
+            Intent result = new Intent().setAction(pgnToken);
+            if (updateDefaultFilePos) {
+                rememberSelection = true;
+                lastFileName = pgnFile.getName();
+                result.putExtra("org.petero.droidfish.pathname", lastFileName);
+            }
+            setResult(RESULT_OK, result);
             finish();
         } else {
+            DroidFishApp.toast(R.string.pgn_open_failed, Toast.LENGTH_LONG);
             setResult(RESULT_CANCELED);
             finish();
         }
     }
 
     private void deleteGame(GameInfo gi) {
-        doBackup(gi);
+        if (!doBackup(gi)) {
+            DroidFishApp.toast(R.string.pgn_backup_failed, Toast.LENGTH_LONG);
+            return;
+        }
         if (pgnFile.deleteGame(gi, gamesInFile)) {
+            cachedGames = null;
             createAdapter();
             String s = binding.selectGameFilter.getText().toString();
             setFilterString(s);
-            // Update lastModTime, since current change has already been handled
-            String fileName = pgnFile.getName();
-            lastModTime = new File(fileName).lastModified();
+        } else {
+            DroidFishApp.toast(R.string.pgn_delete_failed, Toast.LENGTH_LONG);
         }
     }
 
-    private void doBackup(GameInfo gi) {
-        if (!backup)
-            return;
+    private boolean doBackup(GameInfo gi) {
+        if (!backup || gi.isNull()) return true;
         String pgn = pgnFile.readOneGame(gi);
-        if (pgn == null || pgn.isEmpty())
-            return;
-        DroidFish.autoSaveGame(pgn);
+        return pgn != null && !pgn.isEmpty() && DroidFish.autoSaveGame(pgn);
     }
 
     private void createAdapter() {

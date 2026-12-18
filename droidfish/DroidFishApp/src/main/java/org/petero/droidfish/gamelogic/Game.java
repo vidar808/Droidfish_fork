@@ -31,6 +31,8 @@ import org.petero.droidfish.Util;
 import org.petero.droidfish.gamelogic.GameTree.Node;
 
 public class Game {
+    public static final int STATE_VERSION = 5;
+
     boolean pendingDrawOffer;
     public GameTree tree;
     long treeHashSignature;  // Hash corresponding to "tree" when last saved to file
@@ -57,7 +59,12 @@ public class Game {
             treeHashSignature = dis.readLong();
         if (version >= 3)
             timeController.readFromStream(dis, version);
+        int elapsed = version >= 5 ? dis.readInt() : 0;
+        if (elapsed < 0)
+            throw new IOException("Invalid elapsed move time");
+        // Rebuild both bases from the line before applying this turn's time.
         updateTimeControl(true);
+        timeController.restoreElapsed(elapsed);
     }
 
     /** Serialize to output stream. */
@@ -65,6 +72,9 @@ public class Game {
         tree.writeToStream(dos);
         dos.writeLong(treeHashSignature);
         timeController.writeToStream(dos);
+        // The tree only holds completed moves. Never persist the monotonic
+        // timer origin, which may refer to a different boot after recovery.
+        dos.writeInt(timeController.elapsedAt(GameClock.now()));
     }
 
     /** Set game to "not modified" state. */
@@ -395,17 +405,26 @@ public class Game {
     }
 
     public enum GameState {
-        ALIVE,
-        WHITE_MATE,         // White mates
-        BLACK_MATE,         // Black mates
-        WHITE_STALEMATE,    // White is stalemated
-        BLACK_STALEMATE,    // Black is stalemated
-        DRAW_REP,           // Draw by 3-fold repetition
-        DRAW_50,            // Draw by 50 move rule
-        DRAW_NO_MATE,       // Draw by impossibility of check mate
-        DRAW_AGREE,         // Draw by agreement
-        RESIGN_WHITE,       // White resigns
-        RESIGN_BLACK        // Black resigns
+        ALIVE("*", false),
+        WHITE_MATE("1-0", true),
+        BLACK_MATE("0-1", true),
+        WHITE_STALEMATE("1/2-1/2", true),
+        BLACK_STALEMATE("1/2-1/2", true),
+        DRAW_REP("1/2-1/2", false),
+        DRAW_50("1/2-1/2", false),
+        DRAW_NO_MATE("1/2-1/2", true),
+        DRAW_AGREE("1/2-1/2", false),
+        RESIGN_WHITE("0-1", false),
+        RESIGN_BLACK("1-0", false);
+
+        public final String pgnResult;
+        /** True when the position itself determines the result. */
+        public final boolean resultFixed;
+
+        GameState(String pgnResult, boolean resultFixed) {
+            this.pgnResult = pgnResult;
+            this.resultFixed = resultFixed;
+        }
     }
 
     /**
@@ -555,6 +574,7 @@ public class Game {
 
     /** Comments associated with a move. */
     public static final class CommentInfo {
+        private Node node, child;
         private Node parent; // If non-null, use parent.postComment instead of
                              // node.preComment when updating comment data.
         public String move;
@@ -567,52 +587,60 @@ public class Game {
      *  Return information about the comments in ret.first. ret.second is true
      *  if the GUI needs to be updated because comments were coalesced. */
     public Pair<CommentInfo,Boolean> getComments() {
-        Node cur = tree.currentNode;
-
-        // Move preComment to corresponding postComment of parent node if possible,
-        // i.e. if the comments would be next to each other in the move text area.
-        Node parent = cur.getParent();
-        if (parent != null && cur.getChildNo() != 0)
-            parent = null;
-        if (parent != null && parent.hasSibling() && parent.getChildNo() == 0)
-            parent = null;
-        boolean needUpdate = false;
-        if (parent != null && !cur.preComment.isEmpty()) {
-            if (!parent.postComment.isEmpty())
-                parent.postComment += ' ';
-            parent.postComment += cur.preComment;
-            cur.preComment = "";
-            needUpdate = true;
-        }
-        Node child = (cur.hasSibling() && cur.getChildNo() == 0) ? null : cur.getFirstChild();
-        if (child != null && !child.preComment.isEmpty()) {
-            if (!cur.postComment.isEmpty())
-                cur.postComment += ' ';
-            cur.postComment += child.preComment;
-            child.preComment = "";
-            needUpdate = true;
-        }
-
-        CommentInfo ret = new CommentInfo();
-        ret.parent = parent;
-        ret.move = cur.moveStrLocal;
-        ret.preComment = parent != null ? parent.postComment : cur.preComment;
-        ret.postComment = cur.postComment;
-        ret.nag = cur.nag;
-
-        return new Pair<>(ret, needUpdate);
+        CommentInfo info = draftComments();
+        boolean coalesce = (info.parent != null && !info.node.preComment.isEmpty()) ||
+                           (info.child != null && !info.child.preComment.isEmpty());
+        if (coalesce)
+            setComments(info);
+        return new Pair<>(info, coalesce);
     }
 
-    /** Set comments associated with current position. "commInfo" must be an object
-     *  (possibly modified) previously returned from getComments(). */
-    public final void setComments(CommentInfo commInfo) {
+    private static String joinComments(String first, String second) {
+        if (first.isEmpty()) return second;
+        if (second.isEmpty()) return first;
+        return first + " " + second;
+    }
+
+    /** Read adjacent comments as one field without moving any text until Save. */
+    CommentInfo draftComments() {
         Node cur = tree.currentNode;
+        CommentInfo info = new CommentInfo();
+        info.node = cur;
+        info.move = cur.moveStrLocal;
+        info.nag = cur.nag;
+        // A variation printed between two moves separates their comments.
+        Node parent = cur.getParent();
+        if (parent != null && cur.getChildNo() == 0 &&
+                !(parent.hasSibling() && parent.getChildNo() == 0))
+            info.parent = parent;
+        if (!(cur.hasSibling() && cur.getChildNo() == 0))
+            info.child = cur.getFirstChild();
+        info.preComment = info.parent == null ? cur.preComment :
+                joinComments(info.parent.postComment, cur.preComment);
+        info.postComment = info.child == null ? cur.postComment :
+                joinComments(cur.postComment, info.child.preComment);
+        return info;
+    }
+
+    /** Only commit a draft to its original move and adjacent comment slots. */
+    public final boolean setComments(CommentInfo commInfo) {
+        Node cur = tree.currentNode;
+        if (cur != commInfo.node)
+            return false;
+        CommentInfo now = draftComments();
+        if (now.parent != commInfo.parent || now.child != commInfo.child)
+            return false;
         String preComment = commInfo.preComment.replace('}', '\uff5d');
-        if (commInfo.parent != null)
+        if (commInfo.parent != null) {
             commInfo.parent.postComment = preComment;
-        else
+            cur.preComment = "";
+        } else {
             cur.preComment = preComment;
+        }
+        if (commInfo.child != null)
+            commInfo.child.preComment = "";
         cur.postComment = commInfo.postComment.replace('}', '\uff5d');
         cur.nag = commInfo.nag;
+        return true;
     }
 }

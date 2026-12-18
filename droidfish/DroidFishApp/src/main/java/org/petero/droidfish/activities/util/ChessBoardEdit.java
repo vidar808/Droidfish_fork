@@ -18,27 +18,55 @@
 
 package org.petero.droidfish.activities.util;
 
+import org.petero.droidfish.R;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.Piece;
 import org.petero.droidfish.gamelogic.Position;
-import org.petero.droidfish.view.ChessBoard;
+import org.petero.droidfish.gamelogic.TextIO;
+import org.petero.droidfish.view.AccessibleChessBoard;
 
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.os.Bundle;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityEvent;
+
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.customview.widget.ExploreByTouchHelper;
+
+import java.util.List;
 
 /** Chess board widget suitable for edit mode. */
-public class ChessBoardEdit extends ChessBoard {
+public class ChessBoardEdit extends AccessibleChessBoard {
     private final boolean landScape;
+    private final EditorAccessibility accessibility;
+    private final Paint focusPaint = new Paint();
+    private ActivationListener listener;
+    private boolean updatePending;
+
+    public interface ActivationListener {
+        void activate(int square);
+    }
+
+    public void setActivationListener(ActivationListener listener) {
+        this.listener = listener;
+        onBoardStateChanged();
+    }
 
     public ChessBoardEdit(Context context, AttributeSet attrs) {
         super(context, attrs);
         drawSquareLabels = true;
         Configuration config = getResources().getConfiguration();
         landScape = (config.orientation == Configuration.ORIENTATION_LANDSCAPE);
+        accessibility = new EditorAccessibility();
+        setCells(accessibility);
+        focusPaint.setStyle(Paint.Style.STROKE);
+        focusPaint.setColor(Color.CYAN);
     }
 
     private static int getGap(int sqSize) {
@@ -53,16 +81,19 @@ public class ChessBoardEdit extends ChessBoard {
     protected int getHeight(int sqSize) {
         return landScape ? sqSize * 8 : sqSize * 10 + getGap(sqSize);
     }
+    // The palette adds two squares and a quarter-square gap. Calculate from
+    // the new bounds so the first layout and a resize agree with the drawing.
     @Override
     protected int getSqSizeW(int width) {
-        return landScape ? (width - getGap(sqSize)) / 10 : width / 8;
+        return landScape ? width * 4 / 41 : width / 8;
     }
     @Override
     protected int getSqSizeH(int height) {
-        return landScape ? height / 8 : (height - getGap(sqSize)) / 10;
+        return landScape ? height / 8 : height * 4 / 41;
     }
+    // Portrait layout reserves the status and button heights before measuring the board.
     @Override
-    protected int getMaxHeightPercentage() { return 85; }
+    protected int getMaxHeightPercentage() { return 100; }
     @Override
     protected int getMaxWidthPercentage() { return 75; }
 
@@ -188,11 +219,18 @@ public class ChessBoardEdit extends ChessBoard {
                 drawPiece(canvas, xCrd, yCrd, p);
             }
         }
+        int focus = keyboardFocus();
+        if (isFocused() && !isInTouchMode() && focus >= 0) {
+            Rect bounds = cellBounds(focus);
+            int inset = Math.max(2, sqSize / 20);
+            focusPaint.setStrokeWidth(inset);
+            bounds.inset(inset, inset);
+            canvas.drawRect(bounds, focusPaint);
+        }
     }
 
     @Override
-    public
-    Move mousePressed(int sq) {
+    public Move mousePressed(int sq) {
         if (sq == -1)
             return null;
         if (selectedSquare != -1) {
@@ -236,30 +274,115 @@ public class ChessBoardEdit extends ChessBoard {
         return new XYCoord(x, y);
     }
 
-    /**
-     * Compute the square corresponding to the coordinates of a mouse event.
-     * @param evt Details about the mouse event.
-     * @return The square corresponding to the mouse event, or -1 if outside board.
-     */
     @Override
-    public int eventToSquare(MotionEvent evt) {
-        int sq = super.eventToSquare(evt);
-        if (sq != -1)
-            return sq;
+    public int eventToSquare(MotionEvent event) {
+        return squareAt(event.getX(), event.getY());
+    }
 
-        int xCrd = (int)(evt.getX());
-        int yCrd = (int)(evt.getY());
+    /** Reject the outer margins and the gap before converting to a grid cell. */
+    private int squareAt(float x, float y) {
+        if (sqSize <= 0 || x < x0 || x >= x0 + getWidth(sqSize) ||
+                y < y0 || y >= y0 + getHeight(sqSize))
+            return -1;
+        float offset = landScape ? x - x0 : y - y0;
+        if (offset >= 8 * sqSize && offset < 8 * sqSize + getGap(sqSize))
+            return -1;
+        XYCoord xy = pixToSq((int)x, (int)y);
+        return getSquare(xy.x, xy.y);
+    }
 
-        if (sqSize > 0) {
-            XYCoord xy = pixToSq(xCrd, yCrd);
-            int x = xy.x;
-            int y = xy.y;
-            if ( landScape && (x >= 0) && (x < 10) && (y >= 0) && (y < 8) ||
-                !landScape && (x >= 0) && (x < 8) && (y >= -2) && (y < 0)) {
-                int p = extraPieces(x, y);
-                sq = -p - 2;
-            }
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        sqSize = Math.min(getSqSizeW(w), getSqSizeH(h));
+        computeOrigin(w, h);
+        onBoardStateChanged();
+    }
+
+    @Override protected void onBoardStateChanged() {
+        if (accessibility == null || updatePending) return;
+        updatePending = true;
+        post(() -> {
+            updatePending = false;
+            accessibility.invalidateRoot();
+        });
+    }
+
+    // Board IDs are logical squares. Palette IDs are 64 + piece, including EMPTY.
+    // Only the editing model uses the negative palette codes -2 - piece.
+    private static final int PALETTE = 64;
+
+    private static int editorSquare(int id) {
+        return id < PALETTE ? id : -2 - (id - PALETTE);
+    }
+
+    private Rect cellBounds(int id) {
+        int square = editorSquare(id);
+        XYCoord p = sqToPix(getXFromSq(square), getYFromSq(square));
+        // The four blank cells share a single Remove action.
+        int size = id == PALETTE ? 2 * sqSize : sqSize;
+        int top = id == PALETTE && landScape ? p.y - sqSize : p.y;
+        return new Rect(p.x, top, p.x + size, top + size);
+    }
+
+    private final class EditorAccessibility extends ExploreByTouchHelper {
+        EditorAccessibility() { super(ChessBoardEdit.this); }
+
+        @Override protected int getVirtualViewAt(float x, float y) {
+            int sq = squareAt(x, y);
+            if (sq == -1) return INVALID_ID;
+            return sq >= 0 ? sq : PALETTE + (-2 - sq);
         }
-        return sq;
+
+        @Override protected void getVisibleVirtualViews(List<Integer> ids) {
+            if (sqSize <= 0) return;
+            for (int row = 0; row < 8; row++)
+                for (int col = 0; col < 8; col++)
+                    ids.add(Position.getSquare(flipped ? 7 - col : col, flipped ? row : 7 - row));
+            for (int piece = 1; piece < Piece.nPieceTypes; piece++)
+                ids.add(PALETTE + piece);
+            ids.add(PALETTE);
+        }
+
+        private String description(int id) {
+            String label;
+            if (id < PALETTE) {
+                label = TextIO.squareToString(id) + ", " + pieceDescription(pos.getPiece(id));
+            } else {
+                String tool = id == PALETTE ? getContext().getString(R.string.editor_remove_piece)
+                        : pieceDescription(id - PALETTE);
+                label = getContext().getString(R.string.editor_palette_piece, tool);
+            }
+            if (selectedSquare == editorSquare(id))
+                label += ", " + getContext().getString(R.string.board_selected);
+            return label;
+        }
+
+        @Override protected void onPopulateNodeForVirtualView(int id, AccessibilityNodeInfoCompat node) {
+            node.setContentDescription(description(id));
+            node.setClassName("android.widget.Button");
+            node.setSelected(selectedSquare == editorSquare(id));
+            boolean active = isEnabled() && listener != null;
+            node.setEnabled(active);
+            node.setClickable(active);
+            if (active) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+            node.setBoundsInParent(cellBounds(id));
+        }
+
+        boolean activate(int id) {
+            if (id < 0 || id >= PALETTE + Piece.nPieceTypes || !isEnabled() || listener == null)
+                return false;
+            listener.activate(editorSquare(id));
+            sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED);
+            announceForAccessibility(description(id));
+            return true;
+        }
+
+        @Override protected boolean onPerformActionForVirtualView(int id, int action, Bundle args) {
+            return action == AccessibilityNodeInfoCompat.ACTION_CLICK && activate(id);
+        }
+
+        @Override protected void onVirtualViewKeyboardFocusChanged(int id, boolean focused) {
+            invalidate();
+        }
     }
 }

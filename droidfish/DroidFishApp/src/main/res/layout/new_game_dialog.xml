@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The choice list scrolls independently of Start Game and Cancel. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/new_game_choices"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/option_new_game"
+            android:textAppearance="?android:attr/textAppearanceLarge"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/new_game_clock_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+
+        <TextView
+            android:id="@+id/new_game_clock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <RadioGroup
+            android:id="@+id/new_game_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/new_game_current"
+                style="@style/NewGameChoice" />
+            <RadioButton
+                android:id="@+id/new_game_two_players"
+                style="@style/NewGameChoice"
+                android:text="@string/two_players" />
+            <RadioButton
+                android:id="@+id/new_game_white"
+                style="@style/NewGameChoice"
+                android:text="@string/play_white" />
+            <RadioButton
+                android:id="@+id/new_game_black"
+                style="@style/NewGameChoice"
+                android:text="@string/play_black" />
+        </RadioGroup>
+    </LinearLayout>
+</ScrollView>

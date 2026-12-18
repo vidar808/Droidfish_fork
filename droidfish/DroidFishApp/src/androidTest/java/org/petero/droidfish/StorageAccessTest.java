@@ -141,10 +141,15 @@ public class StorageAccessTest {
         assertEquals(32, new File(root, "DroidFish/book/tiny.bin").length());
         assertFalse(new File(root, "DroidFish/pgn/readme.txt").exists());
 
-        // Re-import replaces the file; no partial ".part" file is left behind.
+        // The first copy may now contain annotations. Do not overwrite it on re-import.
+        TestFiles.write(importedGame, "annotations".getBytes(StandardCharsets.UTF_8));
         r = StorageImport.importAll(context, Arrays.asList(Uri.fromFile(game)));
         assertEquals(1, r.imported);
-        assertFalse(new File(root, "DroidFish/pgn/.my games.pgn.part").exists());
+        assertEquals("my games (2).pgn", r.lastPgn);
+        assertEquals("annotations", new String(TestFiles.read(importedGame), StandardCharsets.UTF_8));
+        File copy = new File(importedGame.getParentFile(), r.lastPgn);
+        assertEquals(pgn, new String(TestFiles.read(copy), StandardCharsets.UTF_8));
+        assertTrue(copy.delete());
 
         File exported = new File(src, "exported.pgn");
         StorageImport.writeText(context, Uri.fromFile(exported), pgn);
