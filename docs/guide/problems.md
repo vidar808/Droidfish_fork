@@ -54,6 +54,7 @@
 | **It works at home but not elsewhere.** | That is the default: nothing is open to the internet. Install Tailscale on both devices: see [Play away from home](engine-on-your-computer.md#4-play-away-from-home). |
 | **"This is not the server this device was paired with".** | The server's certificate has changed. If you set the server up again, pair again. If you did not, do not use this connection. |
 | **The code is not accepted.** | A code works once, for 10 minutes, and allows 5 tries. Show a new one on the computer. |
+| **I cannot set more threads or a larger hash table.** | The server limits both, so that one device cannot stall the computer: threads to its number of CPUs, hash to 1024 MB. The owner of the server can raise `max_threads` and `max_hash_mb`: see the server's [configuration](../../chess-uci-server/docs/configuration.md#limits-on-engine-resources). |
 
 The server's [troubleshooting page](../../chess-uci-server/docs/troubleshooting.md) covers more.
 

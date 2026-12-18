@@ -78,12 +78,25 @@ async def test_very_long_line(run_server, base_config):
         # Give the server time to process
         await asyncio.sleep(0.3)
 
-        # Verify session still works
+        # The session still works, and the client is told about the dropped line
         await client.send("isready")
-        line = await client.recv_line(timeout=5)
-        assert line == "readyok"
+        lines = await _lines_until_readyok(client)
+        assert lines[:-1] == ["info string server: not forwarded: " + repr("x" * 20) +
+                              " is not a command a client may send"]
     finally:
         await client.close()
+
+
+async def _lines_until_readyok(client):
+    """Lines up to readyok. The server reports a command it drops in an
+    "info string server:" line, which UCI programs show or ignore."""
+    lines = []
+    while True:
+        line = await client.recv_line(timeout=5)
+        assert line is not None
+        lines.append(line)
+        if line == "readyok":
+            return lines
 
 
 async def test_invalid_uci_command(run_server, base_config):
@@ -99,9 +112,10 @@ async def test_invalid_uci_command(run_server, base_config):
         # Send an invalid command
         await client.send("invalid_command_xyz")
 
-        # Engine (and server) should ignore it; session should still work
+        # The server drops it and says so; the session still works
         await client.send("isready")
-        line = await client.recv_line(timeout=5)
-        assert line == "readyok"
+        lines = await _lines_until_readyok(client)
+        assert lines[:-1] == ["info string server: not forwarded: "
+                              "'invalid_command_xyz' is not a command a client may send"]
     finally:
         await client.close()

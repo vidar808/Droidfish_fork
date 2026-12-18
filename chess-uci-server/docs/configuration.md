@@ -73,6 +73,8 @@ Each engine is a key-value pair in `engines`. Only needed if you want explicit c
 
 Clients can send only standard UCI commands with valid arguments, and can set only options the engine declares, to values that fit the option's type. Text options such as Stockfish's `Debug Log File`, `SyzygyPath` and `EvalFile` name files on the server, so client values for them are ignored.
 
+A command the server does not pass on is not sent in another form. `go movetime 2000ms` or `go perft 7` is refused as a whole, because without the part that cannot be used it would be a different search. A number outside the range the engine declares for an option is refused too.
+
 `custom_variables` (global or per engine; names ignore case) changes what a client can do with an option:
 
 - A fixed value, such as `"SyzygyPath": "/srv/tablebases"`, is sent to the engine and replaces whatever the client sends.
@@ -84,7 +86,7 @@ Clients can send only standard UCI commands with valid arguments, and can set on
 |-----|------|---------|-------------|
 | `enable_mdns` | bool | `false` | Advertise via mDNS (`_chess-uci._tcp`). Clients on the same LAN discover the server automatically. |
 | `enable_tailscale` | bool | `true` | Detect Tailscale (`tailscale status`). When connected, add the tailnet IPv4 address to pairing info and connection files, and trust clients that `tailscale whois` confirms are devices in your tailnet. No effect if Tailscale is not installed. See [tailscale.md](tailscale.md). |
-| `advertise_wan_ip` | bool | `true` | Include this network's public address in pairing data. `up` turns it off except with `--connect open`. |
+| `advertise_wan_ip` | bool | `false` | Include this network's public address in pairing data. `up` turns it on only with `--connect open`. |
 | `advertise_host` | string | `""` | Address to put in pairing data instead of the detected one, e.g. the host computer of a container, or a DNS name. Set it with `up --advertise HOST`. |
 | `relay_server_url` | string | `""` | Relay server hostname for NAT traversal (connect from outside your LAN without port forwarding). |
 | `relay_server_port` | int | `19000` | Relay server port. |
@@ -188,6 +190,18 @@ attempt limits and their time window must be positive.
 older live servers that wrote only a PID, use the supervisor or terminal
 that started them. Install `psutil` from `requirements.txt` for verified
 stopping where Linux PID handles are unavailable.
+
+#### Limits on engine resources
+
+Engines offer up to 1024 threads and terabytes of hash memory. Without a limit, one paired device could stall the computer the server runs on.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `max_threads` | int | `0` | Largest `Threads` value a client can set. `0` means the number of CPUs of this computer. |
+| `max_hash_mb` | int | `1024` | Largest `Hash` value (megabytes) a client can set. `0` means no limit. |
+| `max_search_seconds` | int | `0` | Stop any search after this many seconds. The engine then answers with its best move so far. `0` means no limit, which analysis ("infinite") needs. |
+
+A larger value from a client is lowered to the limit, and the client is told. The server also lowers the maximum the engine advertises, so the app's settings offer only values that work. Values you set yourself in `custom_variables` are not limited: to give every client 16 GB of hash, set `"Hash": "16384"` there.
 
 ### Timeouts
 

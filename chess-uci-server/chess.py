@@ -75,7 +75,7 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "base_port": 9998,
     "enable_upnp": False,
     "upnp_lease_duration": 3600,
-    "advertise_wan_ip": True,
+    "advertise_wan_ip": False,
     "advertise_host": "",
     "relay_server_url": "",
     "relay_server_port": 19000,
@@ -83,6 +83,10 @@ OPTIONAL_CONFIG_DEFAULTS = {
     "pid_file": "chess-uci-server.pid",
     "enable_single_port": False,
     "default_engine": "",
+    # What a client may make an engine use. custom_variables are not limited.
+    "max_threads": 0,            # 0: as many as this machine has CPUs
+    "max_hash_mb": 1024,         # 0: no limit
+    "max_search_seconds": 0,     # 0: a search runs as long as the client asks
 }
 
 DEFAULT_RELAY_PORT = 19000
@@ -249,7 +253,8 @@ def validate_config(config):
     for key, minimum in (
             ("inactivity_timeout", 0), ("heartbeat_time", 0),
             ("watchdog_timer_interval", 0), ("session_keepalive_timeout", 0),
-            ("info_throttle_ms", 0), ("connection_attempt_period", 1)):
+            ("info_throttle_ms", 0), ("connection_attempt_period", 1),
+            ("max_threads", 0), ("max_hash_mb", 0), ("max_search_seconds", 0)):
         value = config[key]
         if (type(value) not in (int, float) or value < minimum
                 or value > sys.maxsize or not math.isfinite(value)):
@@ -595,7 +600,10 @@ class WindowsFirewall(FirewallBackend):
         if not config.get("enable_firewall_subnet_blocking", False):
             return
 
-        ports = ",".join(str(e["port"]) for e in config["engines"].values())
+        ports = ",".join(str(p) for p in listening_ports(config))
+        if not ports:
+            logging.warning("Firewall: no listening port is known; no subnet rule added")
+            return
         ip_avoid = config["trusted_sources"]
         subnet_avoid = config["trusted_subnets"]
 
@@ -974,6 +982,17 @@ def resolve_ports(host, config):
             claimed.add(actual)
 
 
+def listening_ports(cfg):
+    """The ports the server listens on: base_port with one port for all
+    engines, otherwise one per engine, the engines found in engine_directory
+    included."""
+    if cfg.get("enable_single_port", False):
+        return [cfg.get("base_port", 9998)]
+    engines = ALL_ENGINES or cfg.get("engines", {})
+    return sorted({d["port"] for d in engines.values()
+                   if isinstance(d, dict) and isinstance(d.get("port"), int)})
+
+
 def current_ports(config):
     """The ports in use, as stored in the PID file for other commands."""
     if config.get("enable_single_port", False):
@@ -1058,6 +1077,43 @@ async def try_upnp_mapping(internal_port, internal_ip, description, lease_durati
     return await loop.run_in_executor(
         None, _upnp_map_sync, internal_port, internal_ip, description, lease_duration
     )
+
+
+def _upnp_unmap_sync(external_ports):
+    """Remove UPnP port mappings made by this server (best effort)."""
+    try:
+        import miniupnpc
+    except ImportError:
+        return
+    try:
+        u = miniupnpc.UPnP()
+        u.discoverdelay = 2000
+        if u.discover() == 0:
+            return
+        u.selectigd()
+        for ext_port in external_ports:
+            try:
+                u.deleteportmapping(ext_port, 'TCP')
+                logging.info(f"UPnP: Removed mapping of external port {ext_port}")
+            except Exception as e:
+                logging.debug(f"UPnP: Could not remove port {ext_port}: {e}")
+    except Exception as e:
+        logging.warning(f"UPnP: Could not remove mappings: {e}")
+
+
+async def remove_upnp_mappings(upnp_results):
+    """Remove the mappings in upnp_results ({name: (ext_ip, ext_port)}), so
+    that the router stops forwarding to this machine when the server stops,
+    not only when the lease runs out."""
+    ports = sorted({p for ip, p in upnp_results.values() if ip and p})
+    if not ports:
+        return
+    loop = asyncio.get_running_loop()
+    try:
+        await asyncio.wait_for(
+            loop.run_in_executor(None, _upnp_unmap_sync, ports), 15)
+    except asyncio.TimeoutError:
+        logging.warning("UPnP: Timed out removing port mappings")
 
 
 async def upnp_renewal_task(mappings, config):
@@ -1410,7 +1466,7 @@ async def check_connection_attempts(client_ip, config, firewall):
     if attempt_count > config["max_connection_attempts"]:
         if config["enable_firewall_ip_blocking"]:
             logging.warning(f"Blocking IP {client_ip} due to excessive attempts")
-            ports = ",".join(str(e["port"]) for e in ENGINES.values())
+            ports = ",".join(str(p) for p in listening_ports(config))
             await firewall.block_ip(client_ip, ports)
 
         async with connection_lock:
@@ -1427,7 +1483,7 @@ async def check_connection_attempts(client_ip, config, firewall):
     if subnet_count > config["max_connection_attempts_from_untrusted_subnet"]:
         if config["enable_subnet_connection_attempt_blocking"]:
             logging.warning(f"Blocking subnet {subnet} due to excessive attempts")
-            ports = ",".join(str(e["port"]) for e in ENGINES.values())
+            ports = ",".join(str(p) for p in listening_ports(config))
             await firewall.block_subnet(subnet, ports)
 
         async with connection_lock:
@@ -1583,14 +1639,24 @@ MAX_FEN_LENGTH = 78  # Released versions of Rodent IV have an 80 byte buffer
 MAX_MOVES = 2000
 MAX_TEXT_VALUE_LENGTH = 1024
 
-EngineOption = collections.namedtuple("EngineOption", "name kind choices")
+EngineOption = collections.namedtuple("EngineOption", "name kind choices low high",
+                                      defaults=(None, None))
+
+
+def _declared_number(words, word):
+    """The whole number after ``word`` in an option declaration, or None."""
+    if word in words[:-1]:
+        text = words[words.index(word) + 1]
+        if _INTEGER.fullmatch(text):
+            return int(text)
+    return None
 
 
 def parse_option_declaration(line):
     """Parse an engine's ``option name <id> type <t> ...`` line.
 
-    Returns an EngineOption (choices: the values of a combo option), or None
-    if the line is something else.
+    Returns an EngineOption (choices: the values of a combo option; low and
+    high: the range of a spin option), or None if the line is something else.
     """
     tokens = line.split()
     if tokens[:2] != ["option", "name"] or "type" not in tokens[3:]:
@@ -1606,45 +1672,94 @@ def parse_option_declaration(line):
             choices.append(target)
         elif target is not None:
             target.append(token)
-    return EngineOption(" ".join(tokens[2:type_idx]), tokens[type_idx + 1],
-                        tuple(" ".join(words) for words in choices))
+    kind = tokens[type_idx + 1]
+    rest = tokens[type_idx + 2:] if kind == "spin" else []
+    return EngineOption(" ".join(tokens[2:type_idx]), kind,
+                        tuple(" ".join(words) for words in choices),
+                        _declared_number(rest, "min"), _declared_number(rest, "max"))
 
 
-def _checked_option_value(option, value):
-    """The client's value for an option as the engine may get it, or None."""
-    if value is None:
+def client_option_limit(name, cfg):
+    """The largest value a client may give an option, or None: the server's
+    max_threads and max_hash_mb. Engines offer up to 1024 threads and
+    terabytes of hash, which one client could use to stall the machine."""
+    if cfg is None:
         return None
-    if option.kind == "spin":
-        return value if _INTEGER.fullmatch(value) else None
-    if option.kind == "check":
-        return value.lower() if value.lower() in ("true", "false") else None
-    if option.kind == "combo":
-        return next((c for c in option.choices if c.casefold() == value.casefold()), None)
-    if option.kind == "string":
-        # Reserved words: engines disagree about what a second one means
-        if len(value) > MAX_TEXT_VALUE_LENGTH or {"name", "value"} & set(value.split()):
-            return None
-        return value or "<empty>"
+    compact = re.sub(r"[\s_-]+", "", name).casefold()
+    if compact == "threads":
+        return int(cfg.get("max_threads", 0) or 0) or os.cpu_count() or 1
+    if compact == "hash":
+        return int(cfg.get("max_hash_mb", 0) or 0) or None
     return None
 
 
-def _build_setoption(command, options, engine_customs, global_customs):
+def limit_option_declaration(line, cfg):
+    """An engine's option line with its max and default lowered to the
+    server's limit, so that the app offers only values the server accepts."""
+    option = parse_option_declaration(line)
+    limit = client_option_limit(option.name, cfg) if option and option.kind == "spin" else None
+    if limit is None:
+        return line
+    return re.sub(r"\b(max|default)(\s+)([+-]?[0-9]{1,18})\b",
+                  lambda m: f"{m.group(1)}{m.group(2)}{min(int(m.group(3)), limit)}", line)
+
+
+def _checked_option_value(option, value, limit=None):
+    """The client's value for an option as the engine may get it.
+
+    Returns (value, reason). The value is None if the engine must not get it;
+    the reason says why a value was dropped or changed, else it is None.
+    """
+    name = option.name
+    if value is None:
+        return None, f"{name} needs a value"
+    if option.kind == "spin":
+        if not _INTEGER.fullmatch(value):
+            return None, f"{name} needs a whole number"
+        number = int(value)
+        if limit is not None and number > limit:
+            return str(limit), f"{name} is limited to {limit} on this server"
+        if ((option.low is not None and number < option.low)
+                or (option.high is not None and number > option.high)):
+            return None, f"{name} must be from {option.low} to {option.high}"
+        return value, None
+    if option.kind == "check":
+        if value.lower() in ("true", "false"):
+            return value.lower(), None
+        return None, f"{name} must be true or false"
+    if option.kind == "combo":
+        choice = next((c for c in option.choices if c.casefold() == value.casefold()), None)
+        return choice, None if choice is not None else f"{name} has no such choice"
+    if option.kind == "string":
+        # Reserved words: engines disagree about what a second one means
+        if len(value) > MAX_TEXT_VALUE_LENGTH or {"name", "value"} & set(value.split()):
+            return None, f"this text cannot be used for {name}"
+        return value or "<empty>", None
+    return None, f"{name} cannot be set"
+
+
+def _build_setoption(command, options, engine_customs, global_customs, cfg=None):
     parsed = parse_setoption(command)
     if parsed is None:
-        return None
+        return None, "setoption could not be read"
     option = options.get(parsed[0].casefold())
     if option is None:
-        return None
+        return None, f"the engine has no option {parsed[0][:40]!r}"
     if option.kind == "button":
-        return f"setoption name {option.name}"
+        return f"setoption name {option.name}", None
     forced = configured_option(option.name, engine_customs, global_customs)
     if forced is not None and forced != OVERRIDE_SENTINEL:
-        return f"setoption name {option.name} value {forced}"
+        changed = parsed[1] is None or parsed[1].casefold() != str(forced).casefold()
+        return (f"setoption name {option.name} value {forced}",
+                f"{option.name} is set by the owner of this server" if changed else None)
     if (option.kind == "string" and forced != OVERRIDE_SENTINEL
             and option.name.casefold() not in SAFE_STRING_OPTIONS):
-        return None
-    value = _checked_option_value(option, parsed[1])
-    return None if value is None else f"setoption name {option.name} value {value}"
+        return None, f"{option.name} is a text option, which only the server's owner can set"
+    value, reason = _checked_option_value(option, parsed[1],
+                                          client_option_limit(option.name, cfg))
+    if value is None:
+        return None, reason
+    return f"setoption name {option.name} value {value}", reason
 
 
 def _is_position(fields):
@@ -1674,7 +1789,12 @@ def _build_position(args):
 
 
 def _build_go(args):
-    """Keep the standard arguments. UCI says to ignore unknown ones."""
+    """A go command with the standard arguments only. Returns (line, reason).
+
+    An argument that cannot be used refuses the whole command. Leaving it out
+    would change the search: "go movetime 2000ms" and "go perft 7" would both
+    become a bare "go", which searches until it is stopped.
+    """
     out = ["go"]
     i = 0
     while i < len(args):
@@ -1684,49 +1804,65 @@ def _build_go(args):
             out.append(word)
         elif word in ("wtime", "btime", "winc", "binc", "movestogo", "depth",
                       "nodes", "mate", "movetime"):
-            if i < len(args) and _INTEGER.fullmatch(args[i]):
-                out += [word, args[i]]
-                i += 1
+            if i >= len(args) or not _INTEGER.fullmatch(args[i]):
+                return None, f"go {word} needs a whole number"
+            out += [word, args[i]]
+            i += 1
         elif word == "searchmoves":
             moves = []
             while i < len(args) and _MOVE.fullmatch(args[i]) and len(moves) < 500:
                 moves.append(args[i])
                 i += 1
-            if moves:
-                out += [word] + moves
-    return " ".join(out)
+            if not moves:
+                return None, "go searchmoves needs moves"
+            out += [word] + moves
+        else:
+            return None, f"go has no argument {word[:20]!r}"
+    return " ".join(out), None
 
 
-def filter_client_command(command, options, engine_customs, global_customs):
-    """Return the line to send to the engine for a client's command, or None.
+def check_client_command(command, options, engine_customs, global_customs, cfg=None):
+    """Decide what the engine gets for one line of a client.
+
+    Returns (line, reason). The line is None if nothing is sent. The reason
+    is set when the client's command was dropped or changed, so that the
+    client can be told (see notify_client), and is None otherwise.
 
     A client may play and analyse, not touch the server's files: only UCI
     commands pass, and setoption only for options the engine declared
     (options maps the casefolded name to an EngineOption). Text options are
     dropped unless custom_variables set them to "override"; any other value in
-    custom_variables replaces the client's.
+    custom_variables replaces the client's. With cfg, Threads and Hash are
+    limited to max_threads and max_hash_mb.
     """
     command = command.replace("\t", " ")
     if not command.isascii() or not command.isprintable():
-        return None
+        return None, "the line is not plain text"
     tokens = command.split()
     if not tokens:
-        return None
+        return None, "the line is empty"
     verb, args = tokens[0], tokens[1:]
     if verb in _PLAIN_COMMANDS:
-        return verb
+        return verb, None
     if verb == "setoption":
-        return _build_setoption(command, options, engine_customs, global_customs)
+        return _build_setoption(command, options, engine_customs, global_customs, cfg)
     if verb == "position":
-        return _build_position(args)
+        line = _build_position(args)
+        return line, None if line else "the position could not be read"
     if verb == "go":
         return _build_go(args)
     if verb == "debug" and args in (["on"], ["off"]):
-        return " ".join(tokens)
+        return " ".join(tokens), None
     if (verb == "register" and 1 <= len(args) <= 8
             and all(_REGISTER_WORD.fullmatch(word) for word in args)):
-        return " ".join(tokens)
-    return None
+        return " ".join(tokens), None
+    return None, f"{verb[:20]!r} is not a command a client may send"
+
+
+def filter_client_command(command, options, engine_customs, global_customs, cfg=None):
+    """The line to send to the engine for a client's command, or None.
+    See check_client_command()."""
+    return check_client_command(command, options, engine_customs, global_customs, cfg)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -2187,6 +2323,43 @@ async def refuse_client(writer, config, result, word):
     writer.close()
 
 
+# What this server understands beyond plain UCI, announced as
+# "protocol=2 caps=ping,limits" on the AUTH_REQUIRED line and in a SERVER line
+# of the ENGINE_LIST reply. Clients of every version read those two by their
+# first word and skip the rest. A server that announces nothing is version 1.
+#   ping    a client's line "PING" is answered with "PONG"; the engine never
+#           sees it. The app uses it to notice a connection that died silently
+#   limits  "info string server: ..." tells the client when a command was
+#           dropped or changed
+PROTOCOL_VERSION = 2
+SERVER_CAPABILITIES = ("ping", "limits")
+MAX_NOTICES = 20            # per connection, so that a client cannot make the server talk
+NOTICE_BUFFER_LIMIT = 65536  # no notice or PONG for a client that does not read
+
+
+def protocol_announcement():
+    return f"protocol={PROTOCOL_VERSION} caps={','.join(SERVER_CAPABILITIES)}"
+
+
+def send_to_client(writer, line):
+    """Queue a line of the server itself for the client, unless the client has
+    stopped reading. There is no drain(): the task that forwards the engine's
+    output drains the same writer, and Python before 3.11 allows one waiter."""
+    try:
+        if writer.transport.get_write_buffer_size() > NOTICE_BUFFER_LIMIT:
+            return False
+        writer.write(line.encode() + b"\n")
+        return True
+    except (ConnectionError, OSError, RuntimeError, AttributeError):
+        return False
+
+
+def notify_client(writer, text):
+    """Tell the client something as a UCI "info string" line, which every GUI
+    accepts. The word "server:" marks it as coming from here, not the engine."""
+    return send_to_client(writer, f"info string server: {text}")
+
+
 async def client_handler(reader, writer, engine_path, log_file, engine_name,
                          config, firewall):
     """Handle a single client connection."""
@@ -2232,6 +2405,16 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
     heartbeat_interval = config.get("heartbeat_time", 300)
     last_activity_time = time.time()
     searching = False  # True between "go" and "bestmove"
+    search_serial = 0  # Counts the go commands, for max_search_seconds
+    max_search = config.get("max_search_seconds", 0) or 0
+    search_guard = None
+    notices = 0
+
+    def notify(text):
+        nonlocal notices
+        notices += 1
+        if notices <= MAX_NOTICES:
+            notify_client(writer, text)
 
     async def check_inactivity():
         # Client input, engine output and a running search all count as
@@ -2242,8 +2425,20 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                 continue
             if time.time() - last_activity_time > inactivity_timeout:
                 logging.warning(f"Connection to {client_ip} closed due to inactivity")
+                notify_client(writer, f"closing after {int(inactivity_timeout)} seconds "
+                                      f"without activity")
                 writer.close()
                 return
+
+    async def limit_search(serial):
+        # max_search_seconds: the engine answers "stop" with its best move, so
+        # the client gets a result instead of waiting.
+        await asyncio.sleep(max_search)
+        if searching and serial == search_serial:
+            logging.info(f"Stopping the search of {client_ip} after {max_search} s "
+                         f"(max_search_seconds)")
+            notify(f"search stopped after {max_search} seconds, the limit of this server")
+            await process_command("stop")
 
     inactivity_task = (asyncio.create_task(check_inactivity())
                        if inactivity_timeout > 0 else None)
@@ -2324,6 +2519,9 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             declared = parse_option_declaration(decoded)
             if declared:
                 engine_options[declared.name.casefold()] = declared
+                limited = limit_option_declaration(decoded, config)
+                if limited != decoded:
+                    data = (limited + "\n").encode()
             writer.write(data)
             await writer.drain()
             if config["enable_uci_log"]:
@@ -2373,7 +2571,7 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             )
 
         async def process_client_commands():
-            nonlocal last_activity_time, searching
+            nonlocal last_activity_time, searching, search_serial, search_guard
             ignored_commands = 0
             while True:
                 try:
@@ -2390,17 +2588,31 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         if not command:
                             continue
 
-                        allowed = filter_client_command(
-                            command, engine_options, engine_customs, CUSTOM_VARIABLES)
+                        if command == "PING":
+                            send_to_client(writer, "PONG")  # see SERVER_CAPABILITIES
+                            continue
+
+                        allowed, reason = check_client_command(
+                            command, engine_options, engine_customs, CUSTOM_VARIABLES,
+                            config)
                         if allowed is None:
                             ignored_commands += 1
                             if ignored_commands <= 5:  # a client must not fill the log
                                 logging.warning(f"Ignored command from {client_ip}: "
-                                                f"{command[:80]!r}")
+                                                f"{command[:80]!r} ({reason})")
+                            notify(f"not forwarded: {reason}")
                             continue
+                        if reason:
+                            notify(reason)
 
                         if allowed.split(None, 1)[0] == "go":
                             searching = True
+                            search_serial += 1
+                            if max_search > 0:
+                                if search_guard is not None:
+                                    search_guard.cancel()
+                                search_guard = asyncio.create_task(
+                                    limit_search(search_serial))
                         await process_command(allowed)
 
                 except asyncio.TimeoutError:
@@ -2453,6 +2665,12 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
                         continue
                     if decoded.startswith("bestmove"):
                         searching = False
+                    elif decoded.startswith("option "):
+                        # The client's own "uci" makes the engine list its
+                        # options again; the limits apply to every listing.
+                        limited = limit_option_declaration(decoded, config)
+                        if limited != decoded:
+                            data = (limited + "\n").encode()
                     # Deliver throttled info lines before bestmove etc.
                     if not decoded.startswith("info "):
                         await flush_pending_info()
@@ -2501,12 +2719,25 @@ async def client_handler(reader, writer, engine_path, log_file, engine_name,
             inactivity_task.cancel()
         if heartbeat_task:
             heartbeat_task.cancel()
+        if search_guard is not None:
+            search_guard.cancel()
         for task in loop_tasks:
             task.cancel()
         if loop_tasks:
             await asyncio.gather(*loop_tasks, return_exceptions=True)
         if engine_process:
             if use_session:
+                if searching and engine_process.returncode is None:
+                    # The client left during a search ("go infinite" from a
+                    # phone that lost its network). Stop it now: an engine
+                    # kept for the next connection must not go on using the
+                    # CPU. resync_engine() discards the best move it prints.
+                    try:
+                        engine_process.stdin.write(b"stop\n")
+                        await asyncio.wait_for(engine_process.stdin.drain(), 2)
+                    except (ConnectionError, OSError, asyncio.TimeoutError,
+                            AttributeError):
+                        pass
                 await session_manager.release(engine_name, config, engine_process,
                                               searching=searching)
             else:
@@ -2661,6 +2892,8 @@ async def multiplex_handler(reader, writer, config, firewall, ssl_ctx=None):
         # Send sorted engine list
         for name in sorted(ALL_ENGINES.keys()):
             writer.write(f"ENGINE {name}\n".encode())
+        # Clients of every version skip lines they do not know here
+        writer.write(f"SERVER {protocol_announcement()}\n".encode())
         writer.write(b"ENGINES_END\n")
         await writer.drain()
 
@@ -2986,7 +3219,7 @@ def log_startup_summary(config, upnp_results, relay_sessions, zc, mdns_services,
     sec_str = ", ".join(sec_parts)
 
     # WAN IP (informational, non-blocking)
-    if config.get("advertise_wan_ip", True):
+    if config.get("advertise_wan_ip", False):
         wan_str = get_wan_ip() or "unavailable"
     else:
         wan_str = "not advertised"
@@ -3073,12 +3306,6 @@ async def main():
         remove_pid_file(pid_path)
         return 1
 
-    firewall = get_firewall_backend(config)
-    await firewall.unblock_trusted(config["trusted_sources"], config["trusted_subnets"])
-
-    if config.get("enable_firewall_rules", False):
-        await firewall.configure(config)
-
     for problem in access_problems(config):
         logging.warning(f"SECURITY: {problem} To fix it, run: {command_line('up')}")
 
@@ -3101,6 +3328,12 @@ async def main():
     resolve_ports(HOST, config)
     base_port = config.get("base_port", 9998)
     own_record = write_pid_file(pid_path, current_ports(config))
+
+    # Firewall rules name the listening ports, so the ports come first
+    firewall = get_firewall_backend(config)
+    await firewall.unblock_trusted(config["trusted_sources"], config["trusted_subnets"])
+    if config.get("enable_firewall_rules", False):
+        await firewall.configure(config)
 
     # Tailscale
     ts_info = get_tailscale_info(config)
@@ -3291,6 +3524,7 @@ async def main():
         await asyncio.gather(*tasks, return_exceptions=True)
         # ... then kill every remaining engine (warm sessions + private)
         await session_manager.shutdown_all()
+        await remove_upnp_mappings(upnp_results)
         logging.info("Server shutdown completed")
         return exit_code
     finally:
@@ -3408,16 +3642,9 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         import qrcode
         has_qrcode = True
     except ImportError:
-        # Attempt auto-install
-        try:
-            subprocess.run(
-                [sys.executable, "-m", "pip", "install", "qrcode"],
-                capture_output=True, timeout=30,
-            )
-            import qrcode
-            has_qrcode = True
-        except Exception:
-            has_qrcode = False
+        # No pip install from here: setup installs the packages, and a server
+        # that is running must not change the Python it runs on.
+        has_qrcode = False
 
     ts_host = tailscale_advertised_host(config)
     host_ip = pairing_host(config, ts_host)
@@ -3477,7 +3704,7 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
                 eng["external_port"] = ext_port
 
     # Fallback: use WAN IP if no UPnP external IP (manual port forwarding)
-    if "external_host" not in payload and config.get("advertise_wan_ip", True):
+    if "external_host" not in payload and config.get("advertise_wan_ip", False):
         wan_ip = get_wan_ip()
         if wan_ip:
             payload["external_host"] = wan_ip
@@ -3538,8 +3765,8 @@ def generate_pairing_qr(config, upnp_results=None, relay_sessions=None):
         qr.make(fit=True)
         qr.print_ascii(invert=True)
     else:
-        print(f"\n  NOTE: QR code display unavailable (auto-install of qrcode failed)")
-        print(f"        Install manually with: pip install qrcode")
+        print(f"\n  NOTE: QR code display unavailable (the qrcode package is not installed)")
+        print(f"        Install it with: {sys.executable} -m pip install qrcode")
         print(f"        A .chessuci connection file will be generated instead.")
         print(f"\n  Manual setup in the app:")
         print(f"    Configure Network Server > New Server > enter host '{host_ip}' and port"
@@ -3572,7 +3799,7 @@ def generate_connection_file(config, upnp_results=None, relay_sessions=None):
 
     # Resolve WAN IP for external endpoint (fallback when no UPnP)
     wan_ip = None
-    if not upnp_results and config.get("advertise_wan_ip", True):
+    if not upnp_results and config.get("advertise_wan_ip", False):
         wan_ip = get_wan_ip()
 
     engines_source = ALL_ENGINES if ALL_ENGINES else config.get("engines", {})
@@ -4502,8 +4729,8 @@ async def authenticate_client_multi(reader, writer, config):
     """Perform authentication handshake supporting token and PSK methods.
 
     Protocol:
-      - token-only (backward-compat): AUTH_REQUIRED\\n
-      - multi-method: AUTH_REQUIRED token,psk\\n
+      - Server sends: AUTH_REQUIRED <methods> <protocol_announcement()>\\n,
+        e.g. AUTH_REQUIRED token,psk protocol=2 caps=ping,limits
       - Client sends: AUTH <token>\\n  or  PSK_AUTH <key>\\n
       - Server sends: AUTH_OK\\n  or  AUTH_FAIL\\n
 
@@ -4515,11 +4742,10 @@ async def authenticate_client_multi(reader, writer, config):
         return True
 
     try:
-        if list(credentials) == ["token"]:
-            # Backward-compatible: bare AUTH_REQUIRED
-            writer.write(b"AUTH_REQUIRED\n")
-        else:
-            writer.write(f"AUTH_REQUIRED {','.join(credentials)}\n".encode())
+        # Clients of every version go by the first word and, with more than
+        # one method, the second. What follows is for newer clients.
+        writer.write(f"AUTH_REQUIRED {','.join(credentials)} "
+                     f"{protocol_announcement()}\n".encode())
         await writer.drain()
 
         data = await asyncio.wait_for(reader.readline(), timeout=10)

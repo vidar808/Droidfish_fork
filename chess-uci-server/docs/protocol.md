@@ -35,16 +35,21 @@ Client                          Server
 ### Token Authentication
 
 ```
-Server → Client: AUTH_REQUIRED\n
+Server → Client: AUTH_REQUIRED token protocol=2 caps=ping,limits\n
 Client → Server: AUTH <token>\n
 Server → Client: AUTH_OK\n        (success)
                   AUTH_FAIL\n      (failure, connection closed)
 ```
 
+A client goes by the first word, `AUTH_REQUIRED`. The second word lists the
+methods. What follows says what the server can do, see
+[Protocol version](#protocol-version). Servers before December 2026 sent a bare
+`AUTH_REQUIRED` for token login.
+
 ### PSK Authentication
 
 ```
-Server → Client: AUTH_REQUIRED psk\n
+Server → Client: AUTH_REQUIRED psk protocol=2 caps=ping,limits\n
 Client → Server: PSK_AUTH <key>\n
 Server → Client: AUTH_OK\n
                   AUTH_FAIL\n
@@ -55,7 +60,7 @@ Server → Client: AUTH_OK\n
 When both token and PSK are configured:
 
 ```
-Server → Client: AUTH_REQUIRED token,psk\n
+Server → Client: AUTH_REQUIRED token,psk protocol=2 caps=ping,limits\n
 Client → Server: AUTH <token>\n       (token method)
          or
 Client → Server: PSK_AUTH <key>\n     (PSK method)
@@ -122,6 +127,31 @@ Server → Client: info string Chess-UCI-Server refused address\n   (address not
 `address` comes instead of `AUTH_REQUIRED`; `full` comes after login, or after
 `ENGINE_SELECTED`. Clients on the internet get no reason. The line is a valid
 UCI informational message, so other UCI clients ignore it.
+
+## Protocol version
+
+A server from December 2026 on announces what it can do beyond plain UCI. The
+words `protocol=2 caps=ping,limits` come at the end of the `AUTH_REQUIRED` line
+and in a `SERVER` line of the `ENGINE_LIST` reply:
+
+```
+Client → Server: ENGINE_LIST\n
+Server → Client: ENGINE Stockfish\n
+                  SERVER protocol=2 caps=ping,limits\n
+                  ENGINES_END\n
+```
+
+Clients of every version read these lines by their first word and skip the
+rest, so an older app works with a newer server. A server that announces
+nothing is version 1. The capabilities:
+
+| Capability | Meaning |
+|------------|---------|
+| `ping` | A client line `PING` is answered with `PONG`. The engine never sees it. The app sends one every 15 seconds and treats 45 seconds without any line from the server as a lost connection, which TCP alone can take many minutes to report. |
+| `limits` | When the server drops or changes a client's command, it says so in a line `info string server: <text>`, for example `info string server: Threads is limited to 8 on this server` or `info string server: not forwarded: go movetime needs a whole number`. At most 20 such lines per connection. |
+
+`info string` lines are valid UCI, so other UCI clients show or ignore them.
+A notice names at most the command or option, shortened, never a value the client sent.
 
 ## Engine Selection (Single-Port Mode)
 

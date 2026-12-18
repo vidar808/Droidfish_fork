@@ -122,6 +122,8 @@ This workspace integrates two complementary open-source chess projects to create
 - Relay server support for NAT traversal (`relay_server.py`, ~460 lines)
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
 - Clients may send only UCI commands and set only options the engine declares; text options (file paths) need `"override"` in `custom_variables`. UPnP is refused without a token or PSK
+- Client limits: `max_threads` (0 = CPU count), `max_hash_mb` (1024), `max_search_seconds` (0 = none); the engine's advertised maxima are lowered to them; a `go` with an unknown or invalid argument is refused whole. Owner `custom_variables` are not limited
+- Protocol 2: `protocol=2 caps=ping,limits` ends the `AUTH_REQUIRED` line and is a `SERVER` line in the `ENGINE_LIST` reply; `PING` → `PONG` (never reaches the engine); dropped or changed commands are reported as `info string server: ...` (at most 20 per connection). See `chess-uci-server/docs/protocol.md`
 - Comprehensive logging and watchdog timer
 - Setup: `chess.py up` (configure, start, test every route, pair) and `chess.py doctor` in `server_setup.py`;
   both take `--json`. Installers and the Docker entrypoint only call `up`; `set_connect_mode()` is the one

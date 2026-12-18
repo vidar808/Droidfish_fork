@@ -15,7 +15,7 @@ The server auto-discovers engines in the `engine_directory` (default: `deploy/<p
 
 ### QR code not displaying (`--pair`)
 
-- The `qrcode` package must be installed: `pip install qrcode`
+- The `qrcode` package must be installed: `pip install qrcode`. The server does not install it while it runs; it says so and writes the connection file instead
 - Run the install script first, or `pip install -r requirements.txt`
 
 ### DroidFish can't find the server (mDNS)
@@ -30,6 +30,14 @@ The server auto-discovers engines in the `engine_directory` (default: `deploy/<p
 ### The engine ignores an option set in the app
 
 The server drops options that name files on the server, such as `SyzygyPath` and `Debug Log File`, and logs "Ignored command". Set them in `custom_variables` instead: see [Options clients may set](configuration.md#options-clients-may-set).
+
+### The app offers fewer threads or less hash than the engine has
+
+The server limits what a paired device can make an engine use: `Threads` to the number of CPUs, `Hash` to 1024 MB. Raise `max_threads` or `max_hash_mb` in `config.json`, or set the value yourself in `custom_variables`: see [Limits on engine resources](configuration.md#limits-on-engine-resources).
+
+### A search ends by itself
+
+`max_search_seconds` stops every search after that time; the log says "Stopping the search". Set it to `0` for analysis without a time limit.
 
 ### UPnP port mapping failed
 

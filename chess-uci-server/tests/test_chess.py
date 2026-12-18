@@ -36,6 +36,9 @@ import chess
 # ---------------------------------------------------------------------------
 
 
+ANNOUNCEMENT = b"protocol=2 caps=ping,limits"  # see chess.protocol_announcement()
+
+
 def _minimal_config():
     """Return a minimal valid config dict."""
     return {
@@ -790,7 +793,7 @@ class TestClientHandlerIntegration:
 
         # Should have sent AUTH_REQUIRED and AUTH_FAIL
         calls = [c.args[0] for c in writer.write.call_args_list]
-        assert b"AUTH_REQUIRED\n" in calls
+        assert calls[0].split()[:2] == [b"AUTH_REQUIRED", b"token"]
         assert b"AUTH_FAIL\n" in calls
 
     @pytest.mark.asyncio
@@ -819,7 +822,7 @@ class TestClientHandlerIntegration:
 
         # Should have sent AUTH_OK (engine spawn fails but auth passed)
         calls = [c.args[0] for c in writer.write.call_args_list]
-        assert b"AUTH_REQUIRED\n" in calls
+        assert calls[0].split()[:2] == [b"AUTH_REQUIRED", b"token"]
         assert b"AUTH_OK\n" in calls
 
     @pytest.mark.asyncio
@@ -847,7 +850,7 @@ class TestClientHandlerIntegration:
 
         # AUTH_REQUIRED should NOT have been sent
         calls = [c.args[0] for c in writer.write.call_args_list if c.args]
-        assert b"AUTH_REQUIRED\n" not in calls
+        assert not [c for c in calls if c.startswith(b"AUTH_REQUIRED")]
 
 
 # ===========================================================================
@@ -1814,7 +1817,8 @@ class TestPSKAuth:
 
     @pytest.mark.asyncio
     async def test_token_only_backward_compat(self):
-        """Token-only config sends bare AUTH_REQUIRED (no methods list)."""
+        """Every app version reads the line by its first word, so the method
+        and what the server can do may follow it."""
         config = _minimal_config()
         config["auth_method"] = "token"
         config["auth_token"] = "secret123"
@@ -1828,9 +1832,8 @@ class TestPSKAuth:
 
         result = await chess.authenticate_client_multi(reader, writer, config)
         assert result is True
-        # First write should be bare AUTH_REQUIRED (backward compat)
         first_write = writer.write.call_args_list[0].args[0]
-        assert first_write == b"AUTH_REQUIRED\n"
+        assert first_write == b"AUTH_REQUIRED token %s\n" % ANNOUNCEMENT
 
     @pytest.mark.asyncio
     async def test_multi_method_header(self):
@@ -1850,12 +1853,12 @@ class TestPSKAuth:
         assert result is True
         # First write should include methods list
         first_write = writer.write.call_args_list[0].args[0]
-        assert b"AUTH_REQUIRED token,psk\n" == first_write
+        assert b"AUTH_REQUIRED token,psk %s\n" % ANNOUNCEMENT == first_write
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("method, request_line, greeting", [
-        ("token", b"PSK_AUTH fixture-psk\n", b"AUTH_REQUIRED\n"),
-        ("psk", b"AUTH fixture-token\n", b"AUTH_REQUIRED psk\n"),
+        ("token", b"PSK_AUTH fixture-psk\n", b"AUTH_REQUIRED token %s\n" % ANNOUNCEMENT),
+        ("psk", b"AUTH fixture-token\n", b"AUTH_REQUIRED psk %s\n" % ANNOUNCEMENT),
     ])
     async def test_inactive_credential_is_refused(self, method, request_line, greeting):
         config = dict(auth_method=method, auth_token="fixture-token", psk_key="fixture-psk")
@@ -2965,15 +2968,15 @@ class TestResolveEndpoints:
 # ---------------------------------------------------------------------------
 
 
-class TestQRAutoInstall:
-    """Tests for qrcode auto-install in generate_pairing_qr."""
+class TestQRWithoutThePackage:
+    """generate_pairing_qr when the qrcode package is missing."""
 
-    def test_auto_install_attempted(self, capsys):
-        """When qrcode is missing, subprocess.run is called with pip args."""
+    def test_nothing_is_installed_while_running(self, capsys):
+        """A running server does not change the Python it runs on: it says
+        how to install the package, and the connection file still works."""
         cfg = _minimal_config()
         chess.ALL_ENGINES = cfg["engines"]
 
-        # Simulate qrcode not available, even after install attempt
         import builtins
         original_import = builtins.__import__
 
@@ -2987,34 +2990,10 @@ class TestQRAutoInstall:
                  patch("subprocess.run") as mock_run, \
                  patch("chess.get_local_ip", return_value="192.168.1.100"):
                 chess.generate_pairing_qr(cfg)
-                # subprocess.run should be called with pip install qrcode
-                mock_run.assert_called_once()
-                call_args = mock_run.call_args[0][0]
-                assert "pip" in call_args[1] or call_args[1] == "-m"
-                assert "qrcode" in call_args
-        finally:
-            chess.ALL_ENGINES = {}
-
-    def test_auto_install_failure_graceful(self, capsys):
-        """When auto-install fails, function completes with fallback text."""
-        cfg = _minimal_config()
-        chess.ALL_ENGINES = cfg["engines"]
-
-        import builtins
-        original_import = builtins.__import__
-
-        def mock_import(name, *args, **kwargs):
-            if name == "qrcode":
-                raise ImportError("no qrcode")
-            return original_import(name, *args, **kwargs)
-
-        try:
-            with patch("builtins.__import__", side_effect=mock_import), \
-                 patch("subprocess.run", side_effect=OSError("pip not found")), \
-                 patch("chess.get_local_ip", return_value="192.168.1.100"):
-                chess.generate_pairing_qr(cfg)
                 captured = capsys.readouterr()
-                assert "auto-install of qrcode failed" in captured.out
+                mock_run.assert_not_called()
+                assert "the qrcode package is not installed" in captured.out
+                assert "-m pip install qrcode" in captured.out
                 assert ".chessuci connection file" in captured.out
         finally:
             chess.ALL_ENGINES = {}
@@ -4170,7 +4149,20 @@ class TestClientHandlerAppliesOverrides:
             await server_env.shutdown_all()
         got = [l[len("info string got "):] for l in lines
                if l.startswith("info string got ")]
-        assert not [l for l in lines if "/tmp/x" in l or "No Such" in l]
+        notices = [l for l in lines if l.startswith("info string server: ")]
+        # The engine got none of the refused lines, and no notice repeats a value
+        assert not [l for l in lines if "No Such" in l and l not in notices]
+        assert not [l for l in lines if "/tmp/x" in l or "/client/tb" in l]
+        assert notices == ["info string server: " + text for text in (
+            "Skill Level is set by the owner of this server",
+            "Syzygy Path is set by the owner of this server",
+            "not forwarded: Debug Log File is a text option, which only the server's "
+            "owner can set",
+            "not forwarded: setoption could not be read",
+            "not forwarded: Debug Log File is a text option, which only the server's "
+            "owner can set",
+            "not forwarded: the engine has no option 'No Such Option'",
+            "not forwarded: 'export_net' is not a command a client may send")]
         assert got == [
             "setoption name Syzygy Path value /srv/tb",  # global, at startup
             "setoption name Skill Level value 20",       # per-engine, at startup
@@ -4222,7 +4214,7 @@ class TestClientCommandFilter:
         ("setoption name Clear Hash value x", "setoption name Clear Hash"),
         ("setoption name UCI_Opponent value", "setoption name UCI_Opponent value <empty>"),
         ("isready" + " " * 4095 + "setoption name SyzygyPath value /etc", "isready"),
-        ("go infinite unknown 3 depth x nodes 5", "go infinite nodes 5"),
+        ("go  infinite\tnodes  5", "go infinite nodes 5"),
         ("position startpos moves", "position startpos"),
     ])
     def test_engine_gets_a_line_built_by_the_server(self, command, forwarded):
@@ -4245,6 +4237,9 @@ class TestClientCommandFilter:
         "setoption name UCI_Opponent value " + "x" * 1025,
         "SetOption name Hash value 64",
         "export_net /home/user/.profile", "bench", "speedtest", "!ls", "",
+        # Left out, each of these would turn the command into another search
+        "go infinite unknown 3 depth x nodes 5", "go movetime 2000ms", "go perft 7",
+        "go depth", "go searchmoves", "go wtime 1000 btime", "go movetime -",
         "debug", "debug /x", "register /x",
         "isready\rsetoption name Debug Log File value /tmp/x",
         "isready\x0bsetoption name Debug Log File value /tmp/x",
@@ -4304,14 +4299,19 @@ class TestClientCommandFilter:
                 as_rodent = out[out.index(" name ") + 6:].split(" value ")[0]
                 assert as_stockfish == as_rodent
                 assert as_rodent in ("Hash", "UCI_Opponent", "Style")
-        assert forwarded > 1000
+        assert forwarded > 900
 
     @pytest.mark.parametrize("line, expected", [
-        ("option name Hash type spin default 16 min 1 max 1024", ("Hash", "spin", ())),
-        ("option name Debug Log File type string default", ("Debug Log File", "string", ())),
-        ("option name Clear Hash type button", ("Clear Hash", "button", ())),
-        ("option name Style type combo default Very Risky var Solid var Very Risky",
-         ("Style", "combo", ("Solid", "Very Risky"))),
+        ("option name Hash type spin default 16 min 1 max 1024",
+         ("Hash", "spin", (), 1, 1024)),
+        ("option name Contempt type spin default 0 min -100 max 100",
+         ("Contempt", "spin", (), -100, 100)),
+        ("option name Odd type spin default 0 max", ("Odd", "spin", (), None, None)),
+        ("option name Debug Log File type string default",
+         ("Debug Log File", "string", (), None, None)),
+        ("option name Clear Hash type button", ("Clear Hash", "button", (), None, None)),
+        ("option name Style type combo default max var min 3 var Very Risky",
+         ("Style", "combo", ("min 3", "Very Risky"), None, None)),
         ("option name Broken type", None), ("option name type spin", None),
         ("id name Stockfish", None), ("uciok", None), ("", None),
     ])
