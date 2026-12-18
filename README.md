@@ -59,7 +59,7 @@ The current release still carries the earlier name, *DroidFish 1.90-custom*. Paw
 | **Windows** | Double-click `chess-uci-server\deploy\windows\install.bat` |
 | **Linux** | `./chess-uci-server/deploy/linux/install.sh` |
 
-On Windows this opens a window to manage the server. Setup downloads Stockfish if you have no engine, turns on encryption and an access token, starts the server, tests every way to connect and shows a QR code. Scan it in the app under *Manage Chess Engines > Configure Network Server > New Server*.
+On Windows this opens a window to manage the server. Setup downloads Stockfish if you have no engine, turns on encryption and an access token, starts the server, tests every way to connect and shows a QR code. Scan it in the app under *Manage Chess Engines > Configure Network Server > New Server*, or choose *Enter Code* there and type the 6 digits shown with it.
 
 Only devices on your own network can connect. To play away from home, install [Tailscale](chess-uci-server/docs/tailscale.md) on the computer and the phone. If something does not work, `python3 chess.py doctor` in the same folder says what to fix.
 

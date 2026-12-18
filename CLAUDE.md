@@ -105,6 +105,9 @@ This workspace integrates two complementary open-source chess projects to create
 ### DroidFish Discovery
 - **NetworkDiscovery.java**: NsdManager-based mDNS discovery of `_chess-uci._tcp` services
 - **QR Scanner**: ZXing integration parses JSON payload (host, engines, tls, token)
+- **Enter Code**: pairing by the 6-digit code the server shows (`chess.py pair`); `CodePairing` (SPAKE2, the code is
+  never sent) and `ServerLink.pair()`; the server side is "Pairing by code" in `chess.py`. Both must give the test
+  values in `tests/test_pairing.py` / `CodePairingTest`; the messages are in `chess-uci-server/docs/protocol.md`
 - Both accessed via buttons in network engine config dialog
 
 ### Chess-UCI-Server (Python Server)
@@ -117,7 +120,7 @@ This workspace integrates two complementary open-source chess projects to create
 - mDNS advertisement via zeroconf (`_chess-uci._tcp`)
 - Tailscale (`enable_tailscale`, default on): advertises the tailnet IPv4 in QR/connection files and trusts peers verified by `tailscale whois` (see `chess-uci-server/docs/tailscale.md`)
 - UPnP automatic port mapping
-- QR code pairing, connection file generation
+- QR code pairing, pairing by a typed code, connection file generation
 - Relay server support for NAT traversal (`relay_server.py`, ~460 lines)
 - Security: trusted IPs, subnets, auto-trust, firewall abstraction
 - Clients may send only UCI commands and set only options the engine declares; text options (file paths) need `"override"` in `custom_variables`. UPnP is refused without a token or PSK

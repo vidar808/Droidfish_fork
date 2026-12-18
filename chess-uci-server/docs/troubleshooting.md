@@ -70,6 +70,19 @@ The app tests all routes after pairing. To test again, open the server in **Mana
 
 Pairing again updates the connection in the app; you do not need to delete the old one.
 
+### Pairing by code
+
+For a phone that cannot scan the QR code: `python3 chess.py pair` (or *Pair by code...* in the window) shows 6 digits. In the app choose **Enter Code** and type them. A code works once, for 10 minutes.
+
+| The app says | What it means |
+|---|---|
+| No chess server was found on this network | The phone is on another network (mobile data, guest Wi-Fi), or the network does not pass on the server's announcement. Type the address shown next to the code, e.g. `192.168.1.20`. Away from home, type the Tailscale address |
+| The server shows no code right now | The 10 minutes are over, the code was used, or the server was set up again. Show a new one. This also appears if the phone reaches the server over the internet: pairing by code works at home and over Tailscale only |
+| The code is not right | A typing mistake, or the code of another server on the network: then also type the address. After 5 wrong tries the server needs a new code |
+| This server cannot pair by code | The server is older, or runs without encryption or without a login. Run `python3 chess.py up` with the current version, or use the QR code or the pairing file |
+
+`python3 chess.py doctor` shows a wrong code under *Last client*.
+
 ### "Untrusted source" / connection rejected
 
 The default config only admits localhost, private LAN ranges and (with `enable_tailscale`) verified Tailscale devices. The server log names the rejected IP:

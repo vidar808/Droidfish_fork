@@ -16,7 +16,7 @@ Afterwards, in this directory:
 
 ```bash
 python3 chess.py doctor     # test everything, explain problems
-python3 chess.py pair       # show the QR code again
+python3 chess.py pair       # show the QR code again, and a code to type
 python3 chess.py up         # apply changes, e.g. after adding an engine
 python3 chess.py down       # stop
 ./uninstall.sh              # remove the server, service and packages

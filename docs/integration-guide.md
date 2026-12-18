@@ -248,7 +248,7 @@ Example with config:
 
 Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-server/`, then scan the QR code in the app under "Manage Chess Engines" → "Configure Network Server" → "New Server" → "Scan QR Code". The [server README](../chess-uci-server/README.md) describes this, who can connect, and use by scripts and agents. For Docker see the [Linux guide](../chess-uci-server/deploy/linux/README.md#docker).
 
-Without a camera, copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
+Without a camera, choose "Enter Code" and type the 6 digits that the server shows with the QR code (`python3 chess.py pair`, or "Pair by code..." in the server window). The code is not sent over the network; see [Pairing by Code](../chess-uci-server/docs/protocol.md#pairing-by-code). Or copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
 
 ### Verifying the Connection
 

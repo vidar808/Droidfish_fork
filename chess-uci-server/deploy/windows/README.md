@@ -4,11 +4,11 @@ Double-click `install.bat`. It installs what is needed and opens the server wind
 
 ![The server window](../../docs/images/server-window.png)
 
-Choose *Set up the server*, then scan the QR code with your phone. Later, open the window from the Start menu (*Chess Server*) or with `Chess Server.bat`. The server keeps running when you close it.
+Choose *Set up the server*, then scan the QR code with your phone. If it cannot scan, choose *Pair by code...* and type the 6 digits into the app under *Enter Code*. Later, open the window from the Start menu (*Chess Server*) or with `Chess Server.bat`. The server keeps running when you close it.
 
 | In the window | |
 |---|---|
-| **Connect your phone** | The QR code, the last device that connected or was refused, and a pairing file for phones without a camera |
+| **Connect your phone** | The QR code, the last device that connected or was refused, and for phones without a camera a code to type or a pairing file |
 | **Connection test** | What works and what does not, with a button for each problem that can be fixed for you |
 | **Who can connect** | Your network, only Tailscale, or the internet. See [Who can connect](../../README.md#who-can-connect) |
 | **Engines** | Add and remove engines |
@@ -29,7 +29,7 @@ Afterwards, in this directory:
 
 ```cmd
 python chess.py doctor     &REM test everything, explain problems
-python chess.py pair       &REM show the QR code again
+python chess.py pair       &REM show the QR code again, and a code to type
 python chess.py up         &REM apply changes, e.g. after adding an engine
 python chess.py down       &REM stop
 uninstall.bat              &REM remove the server, service and packages
