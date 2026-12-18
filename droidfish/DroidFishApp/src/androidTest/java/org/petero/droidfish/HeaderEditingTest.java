@@ -63,19 +63,22 @@ public class HeaderEditingTest extends BoardTestFixture {
     }
 
     /** Choose a result in the list. While the dialog is still settling, the tap that
-     *  opens the list can miss (seen on Android 8): then the list is opened again. */
+     *  opens the list can miss (seen on Android 8), and a tap on a row can land
+     *  beside it while the list is still opening (seen on Android 5): then the
+     *  list is opened again, until the dialog shows the result. */
     private void pick(int label) {
         for (int attempt = 1; ; attempt++) {
             onView(withId(R.id.ed_game_result)).inRoot(isDialog()).perform(scrollTo(), click());
             try {
                 TestWindows.retry(() -> onView(withText(label)).inRoot(isPlatformPopup()).perform(click()));
-                break;
-            } catch (androidx.test.espresso.NoMatchingRootException e) {
-                if (attempt == 3)
+                onView(withText(label)).inRoot(isDialog()).check(matches(isDisplayed()));
+                return;
+            } catch (androidx.test.espresso.NoMatchingRootException
+                     | androidx.test.espresso.NoMatchingViewException e) {
+                if (attempt == 4)
                     throw e;
             }
         }
-        onView(withText(label)).inRoot(isDialog()).check(matches(isDisplayed()));
     }
 
     private void fixed(int score, int reason) {

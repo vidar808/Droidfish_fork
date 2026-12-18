@@ -19,6 +19,7 @@ import static android.view.View.MeasureSpec.UNSPECIFIED;
 import static android.view.View.MeasureSpec.makeMeasureSpec;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
@@ -46,12 +47,14 @@ public class PlayControlsTest extends BoardTestFixture {
             assertTrue(mode.getText().toString().contains(activity.getString(R.string.two_players)));
             assertTrue(mode.getHeight() >= dp(mode, 48));
         });
-        TestWindows.retry(() -> onView(withId(R.id.quickPlayButton)).perform(click()));
-        TestWindows.retry(() -> onView(withId(android.R.id.button2)).perform(click()));
+        TestWindows.openAndThen(
+                () -> onView(withId(R.id.quickPlayButton)).perform(click()),
+                () -> onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click()));
         TestWindows.awaitFocus(instrumentation, activity);
         main(() -> assertEquals(GameMode.TWO_PLAYERS, activity.ctrl.getGameMode().getModeNr()));
-        TestWindows.retry(() -> onView(withId(R.id.modeButton)).perform(click()));
-        TestWindows.retry(() -> onView(withText(R.string.edit_replay_game)).perform(click()));
+        TestWindows.openAndThen(
+                () -> onView(withId(R.id.modeButton)).perform(click()),
+                () -> onView(withText(R.string.edit_replay_game)).inRoot(isDialog()).perform(click()));
         TestWindows.awaitFocus(instrumentation, activity);
         main(() -> {
             assertEquals(GameMode.EDIT_GAME, activity.ctrl.getGameMode().getModeNr());

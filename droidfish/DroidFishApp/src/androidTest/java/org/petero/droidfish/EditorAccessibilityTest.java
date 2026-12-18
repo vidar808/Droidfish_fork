@@ -67,8 +67,9 @@ public class EditorAccessibilityTest {
             View titleRow = (View)activity.findViewById(R.id.title_text_summary).getParent();
             assertTrue(titleRow.performClick());
         });
-        onData(hasToString(activity.getString(R.string.move_counters)))
-                .inAdapterView(withId(R.id.left_drawer)).perform(androidx.test.espresso.action.ViewActions.click());
+        // The drawer is there but hidden until it starts to slide in
+        TestWindows.retry(() -> onData(hasToString(activity.getString(R.string.move_counters)))
+                .inAdapterView(withId(R.id.left_drawer)).perform(androidx.test.espresso.action.ViewActions.click()));
         onView(withText(R.string.halfmove)).check((v, e) -> assertEquals(R.id.ed_cnt_halfmove, v.getLabelFor()));
         onView(withText(R.string.fullmove)).check((v, e) -> assertEquals(R.id.ed_cnt_fullmove, v.getLabelFor()));
         onView(withId(R.id.ed_cnt_halfmove)).perform(replaceText("12"));

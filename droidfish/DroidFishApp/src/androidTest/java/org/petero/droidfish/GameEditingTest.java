@@ -283,15 +283,25 @@ public class GameEditingTest extends BoardTestFixture {
 
     @Test public void accessibilityHoldOnAnotherMoveNamesBoardSelection() {
         load();
-        AccessibilityNodeInfo other = findMove(automation.getRootInActiveWindow());
-        assertNotNull(other);
-        assertFalse(other.isSelected());
-        boolean labeled = false;
-        for (AccessibilityNodeInfo.AccessibilityAction action : other.getActionList())
-            if (action.getId() == AccessibilityNodeInfo.ACTION_LONG_CLICK)
-                labeled = activity.getString(R.string.edit_selected).contentEquals(action.getLabel());
-        assertTrue(labeled);
-        assertTrue(other.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        // A screen reader's copy of a move is no longer valid once the move list has
+        // been drawn again, which a slow device does shortly after loading a game
+        // (seen once on Android 5 on a busy machine). Then it is read again.
+        boolean held = false;
+        for (int attempt = 1; !held; attempt++) {
+            AccessibilityNodeInfo other = findMove(automation.getRootInActiveWindow());
+            assertNotNull(other);
+            assertFalse(other.isSelected());
+            boolean labeled = false;
+            for (AccessibilityNodeInfo.AccessibilityAction action : other.getActionList())
+                if (action.getId() == AccessibilityNodeInfo.ACTION_LONG_CLICK)
+                    labeled = activity.getString(R.string.edit_selected).contentEquals(action.getLabel());
+            assertTrue(labeled);
+            held = other.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
+            if (!held) {
+                assertTrue("The move did not take the hold", attempt < 5);
+                SystemClock.sleep(300);
+            }
+        }
         selected(E5);
         choose(R.string.edit_comments);
         onView(withId(R.id.ed_comments_post)).check(matches(withText("Open game")));

@@ -79,8 +79,9 @@ public class BookChooserTest extends BoardTestFixture {
 
     private void openFromBoard() {
         onView(withId(R.id.white_clock)).perform(click());
-        onData(hasToString(activity.getString(R.string.option_select_book)))
-                .inAdapterView(withId(R.id.left_drawer)).perform(click());
+        // The drawer is there but hidden until it starts to slide in
+        TestWindows.retry(() -> onData(hasToString(activity.getString(R.string.option_select_book)))
+                .inAdapterView(withId(R.id.left_drawer)).perform(click()));
         onView(withText(R.string.book_for_play)).inRoot(isDialog()).check(matches(isDisplayed()));
     }
 

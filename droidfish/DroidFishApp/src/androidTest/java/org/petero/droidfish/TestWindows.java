@@ -27,6 +27,7 @@ import android.view.View;
 
 import androidx.test.espresso.NoMatchingRootException;
 import androidx.test.espresso.NoMatchingViewException;
+import androidx.test.espresso.PerformException;
 
 /** Waits that keep UI tests independent of device speed. On a busy device a
  *  resumed activity can still lack window focus (key and accessibility events then
@@ -99,17 +100,35 @@ final class TestWindows {
             SystemClock.sleep(50);
     }
 
-    /** Run an Espresso step, retrying while its view or window has not appeared yet. */
+    /** Run an Espresso step, retrying while its view or window has not appeared yet,
+     *  or is there but not shown yet (a menu drawer before it starts to slide in). */
     static void retry(Runnable step) {
         long deadline = SystemClock.uptimeMillis() + 5000;
         while (true) {
             try {
                 step.run();
                 return;
-            } catch (NoMatchingViewException | NoMatchingRootException e) {
+            } catch (NoMatchingViewException | NoMatchingRootException | PerformException e) {
                 if (SystemClock.uptimeMillis() > deadline)
                     throw e;
                 SystemClock.sleep(100);
+            }
+        }
+    }
+
+    /** Tap something that opens a dialog or list ("open"), then act in what it opened
+     *  ("then", which must name that window with inRoot). A tap sent while the window
+     *  before is still closing can be lost, as seen on slow devices: then nothing
+     *  opens, and the tap is sent again. */
+    static void openAndThen(Runnable open, Runnable then) {
+        for (int attempt = 1; ; attempt++) {
+            retry(open);
+            try {
+                retry(then);
+                return;
+            } catch (NoMatchingViewException | NoMatchingRootException e) {
+                if (attempt == 3)
+                    throw e;
             }
         }
     }
