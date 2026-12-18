@@ -817,4 +817,205 @@
     <plurals name="explorer_source_games">
         <item quantity="other">%1$s 局</item>
     </plurals>
+    <string name="board_empty">空</string>
+    <string name="board_king">王</string>
+    <string name="board_queen">后</string>
+    <string name="board_rook">车</string>
+    <string name="board_bishop">象</string>
+    <string name="board_knight">马</string>
+    <string name="board_pawn">兵</string>
+    <string name="board_piece">%1$s%2$s</string>
+    <string name="board_selected">已选中</string>
+    <string name="board_legal_destination">可走</string>
+    <string name="board_move">%1$s，从 %2$s 走到 %3$s</string>
+    <string name="board_capture">吃子</string>
+    <string name="board_promotion">升变为%1$s</string>
+    <string name="board_check">将军</string>
+    <string name="board_checkmate">将杀</string>
+    <string name="prefs_bookGambitStyle_title">弃兵风格</string>
+    <string name="prefs_bookGambitStyle_summary">电脑如何从开局书中选择弃兵变例（以颜色标示）。选择“优先弃兵”时，如果开局书中有轮走棋方的弃兵着法，会以四分之三的比例选择弃兵。</string>
+    <string name="prefs_thermalPause_title">过热时暂停分析</string>
+    <string name="prefs_thermalPause_summary">设备报告严重过热时停止无限分析，冷却后继续</string>
+    <string name="thermal_paused">分析已暂停：设备过热</string>
+    <string name="thermal_resumed">分析已恢复</string>
+    <string name="import_files">导入文件…</string>
+    <string name="export_game">导出对局…</string>
+    <string name="use_shared_folder">使用共享的 DroidFish 文件夹…</string>
+    <string name="game_exported">对局已导出</string>
+    <string name="export_failed">失败</string>
+    <string name="no_file_picker">没有可用的文件选择器</string>
+    <string name="files_imported">已导入文件：%1$d</string>
+    <string name="files_skipped">已跳过（不支持的类型）：%1$d</string>
+    <string name="prefs_lichessApiToken_title">Lichess API 令牌</string>
+    <string name="prefs_lichessExplorer_title">Lichess 开局浏览器</string>
+    <string name="prefs_lichessExplorer_summary">在“选择开局书”中启用可选的在线开局书。需要联网和上面的 API 令牌。</string>
+    <string name="prefs_lichessExplorerDb_title">浏览器数据库</string>
+    <string name="prefs_lichessExplorerDb_summary">选择要查询的对局数据库</string>
+    <string name="prefs_lichessPlayerName_title">Lichess 用户名</string>
+    <string name="prefs_lichessPlayerName_summary">你的 Lichess 用户名（用于棋手数据库）</string>
+    <string name="prefs_lichessPlayerColor_title">棋手执色</string>
+    <string name="prefs_lichessPlayerColor_summary">显示该棋手执此颜色的对局（用于棋手数据库）</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">配置网络引擎</string>
+    <string name="engine_activated_toast">引擎已启用。连接后请使用\u2018设置选项\u2019。</string>
+    <string name="engine_connecting_toast">引擎仍在连接中。就绪后请再试\u2018设置选项\u2019。</string>
+    <string name="net_engine_setup_guide">设置指南</string>
+    <string name="net_config_port_hint">你可能需要在防火墙中开放此端口</string>
+    <string name="net_config_host_hint">例如 192.168.1.100 或 my-server.local</string>
+    <string name="use_tls">使用 TLS 加密</string>
+    <string name="auth_token">认证令牌</string>
+    <string name="auth_token_hint">留空则不认证</string>
+    <string name="scan_qr_code">扫描 QR 码</string>
+    <string name="qr_scan_failed">QR 扫描失败或已取消</string>
+    <string name="qr_invalid_payload">无效的 QR 码（不是 chess-uci-server 的代码）</string>
+    <string name="qr_engines_found">在 %2$s 上找到 %1$d 个引擎</string>
+    <string name="qr_camera_permission">扫描 QR 码需要相机权限</string>
+    <string name="discover_servers">发现</string>
+    <string name="discovering_servers">正在搜索服务器...</string>
+    <string name="no_servers_found">在本地网络中未找到服务器</string>
+    <string name="select_discovered_engine">选择引擎</string>
+    <string name="quick_play_elo">Elo：%1$d</string>
+    <string name="quick_play_full_strength">此引擎没有强度设置，将以全部棋力对弈。</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 分钟（超快棋）</item>
+        <item>3 分钟（快棋）</item>
+        <item>5 分钟（快棋）</item>
+        <item>10 分钟（中速棋）</item>
+        <item>15+10（中速棋）</item>
+        <item>30 分钟（慢棋）</item>
+        <item>使用设置中的时间限制</item>
+    </string-array>
+    <string name="net_config_section_discovery">发现</string>
+    <string name="net_config_section_connection">连接</string>
+    <string name="net_config_section_security">安全</string>
+    <string name="net_config_security_method">方式</string>
+    <string name="net_config_psk_key">PSK 密钥</string>
+    <string name="net_config_fingerprint">证书指纹</string>
+    <string name="net_config_test_connection">测试连接</string>
+    <string name="net_config_save">保存</string>
+    <string name="net_config_configure_all">全部配置</string>
+    <string name="net_config_select_engines">选择要配置的引擎</string>
+    <string name="net_config_auth_none">无</string>
+    <string name="net_config_auth_token">TLS + 令牌</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">证书指纹不匹配</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">例如 myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">可选。服务器的 Tailscale 名称或 100.x 地址，在你离家且本设备运行 Tailscale 时使用。</string>
+    <string name="engine_recovery_gave_up">引擎连续多次丢失，已停止自动恢复。引擎或连接可用时，请重新开始搜索。</string>
+    <string name="net_config_trust_cert_title">信任服务器证书？</string>
+    <string name="net_config_trust_cert_msg">该服务器提供了尚未受信任的证书。\n\nSHA-256 指纹：\n%1$s\n\n仅当它与服务器显示的指纹（启动日志、QR 码或连接文件）一致时才信任。</string>
+    <string name="net_config_cert_changed_title">服务器证书已更改！</string>
+    <string name="net_config_cert_changed_msg">服务器提供的证书与已信任的证书不同。重新生成服务器证书后会出现这种情况，但也可能意味着有人正在拦截连接。\n\n已信任：\n%1$s\n\n当前提供：\n%2$s\n\n仅当证书是你自己重新生成的时才信任新证书。</string>
+    <string name="net_config_trust_cert_button">信任</string>
+    <string name="net_config_cert_not_trusted">证书未受信任</string>
+    <string name="net_config_title">网络服务器配置</string>
+    <string name="net_config_import_file">导入连接文件</string>
+    <string name="net_config_not_chessuci">不是 .chessuci 文件</string>
+    <string name="prefs_show_wdl_title">显示胜/和/负</string>
+    <string name="prefs_show_wdl_summary">引擎提供时，在分析行中显示胜、和、负的概率</string>
+    <string name="prefs_show_eval_bar_title">显示评估条</string>
+    <string name="prefs_show_eval_bar_summary">分析时在棋盘旁显示白方胜率条</string>
+    <string name="wdl_text_format">胜 %1$d%% 和 %2$d%% 负 %3$d%%</string>
+    <string name="eval_bar_description">评估：白方 %1$s</string>
+    <string name="eval_bar_description_white_mates">评估：白方 %1$d 步将杀</string>
+    <string name="eval_bar_description_black_mates">评估：黑方 %1$d 步将杀</string>
+    <string name="prefs_gambitArrows_title">弃兵箭头颜色</string>
+    <string name="prefs_gambitArrows_summary">用不同的箭头颜色显示开局书中的弃兵着法</string>
+    <string name="prefs_bookUserOnly_title">仅使用所选开局书</string>
+    <string name="prefs_guideShowOnStart_title">欢迎提示</string>
+    <string name="prefs_guideShowOnStart_summary">下次启动程序时显示欢迎提示。</string>
+    <string name="welcome_title">欢迎使用 Pawncraft</string>
+    <string name="welcome_dismiss">知道了</string>
+    <string name="buttonDesc_flip">翻转棋盘</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>正常（按热门程度）</item>
+        <item>优先弃兵</item>
+        <item>仅弃兵（如有）</item>
+        <item>避免弃兵</item>
+    </string-array>
+    <string name="repertoire_training">开局体系训练</string>
+    <string name="repertoire_loading">正在加载你的开局体系…</string>
+    <string name="repertoire_none">没有导入的开局体系。请在开局浏览器中（导入）导入包含你的开局变例的 PGN。</string>
+    <string name="repertoire_empty">你导入的开局体系中没有该颜色的着法。</string>
+    <string name="repertoire_import">导入开局体系…</string>
+    <string name="repertoire_your_move">轮到你：请走出你准备好的应着。</string>
+    <string name="repertoire_line_done">本变例已完成。请点击“下一变例”。</string>
+    <string name="repertoire_correct">正确。</string>
+    <string name="repertoire_wrong">%1$s 不在你此处的开局体系中。请重试或点击“显示”。</string>
+    <string name="repertoire_answer_was">你准备的着法：%1$s</string>
+    <string name="repertoire_show">显示</string>
+    <string name="repertoire_next">下一变例</string>
+    <string name="repertoire_as_white">练习白方</string>
+    <string name="repertoire_as_black">练习黑方</string>
+    <string name="repertoire_status">%1$s开局体系 · 局面：%2$d · 已掌握：%3$d · 待复习：%4$d</string>
+    <string name="explorer_local_book">内置开局书（离线）</string>
+    <string name="explorer_imported_book">我导入的开局书</string>
+    <string name="explorer_online_book">Lichess 在线开局书</string>
+    <string name="explorer_play_selected">已选为电脑对弈的开局书</string>
+    <string name="explorer_local_description">离线基础库 + 精选开局。“精选”表示没有对局统计的精选着法。</string>
+    <string name="explorer_imported_description">选择用于对弈时，优先使用你的开局书中的着法；缺漏部分由内置开局书补充。</string>
+    <string name="explorer_import_help">从设备导入 PGN（对局或带变例的开局体系）、预先准备的 Pawncraft 浏览器 .db，或 Polyglot .bin / Arena .abk 开局书。</string>
+    <string name="explorer_import_ctg">CTG 开局书需要 .ctg、.ctb 和 .cto 三个文件一起使用；请将这三个文件都复制到 DroidFish/book 文件夹。</string>
+    <string name="explorer_book_file_installed">已安装 %1$s 并选为对弈用开局书</string>
+    <string name="import_book_file">导入开局书文件…</string>
+    <string name="explorer_import_success">开局书已导入</string>
+    <string name="explorer_import_failed">无法导入开局书：%1$s</string>
+    <string name="book_import_cannot_open">无法打开所选文件</string>
+    <string name="book_import_cannot_install">无法安装导入的开局书</string>
+    <string name="book_import_game_limit">导入上限：%1$d 局。更大的合集请使用预先准备的开局书。</string>
+    <string name="book_import_no_games">未找到从标准初始局面开始的合法对局或开局变例</string>
+    <string name="book_import_position_limit">导入上限：%1$d 个局面。请使用预先准备的开局书。</string>
+    <string name="book_import_cannot_store">无法存储开局局面</string>
+    <string name="book_import_cancelled">开局书导入已取消</string>
+    <string name="book_import_size_limit">导入上限：%1$d MB</string>
+    <string name="book_invalid_version">不支持的开局书版本</string>
+    <string name="book_not_pawncraft">此文件不是 Pawncraft 开局书</string>
+    <string name="book_invalid_metadata">开局书的覆盖范围或来源信息缺失或无效</string>
+    <string name="book_damaged">开局书已损坏</string>
+    <string name="book_broken_refs">开局书已损坏（引用失效）</string>
+    <string name="explorer_book_error">无法读取开局书：%1$s</string>
+    <string name="explorer_local_no_data">此开局书中没有后续着法。你可以导入更大的 PGN 合集或浏览器开局书。</string>
+    <string name="explorer_online_description">在线来源 · 需要联网和 Lichess API 令牌</string>
+    <string name="explorer_loading">正在加载\u2026</string>
+    <string name="explorer_no_data">未找到此局面的对局</string>
+    <string name="explorer_api_token_required">需要 Lichess API 令牌。请在 设置 → 开局书设置 中设置。</string>
+    <string name="explorer_player_name_required">请在 设置 \u2192 开局书 中设置 Lichess 用户名，以使用棋手数据库</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="invalid_connection_file">无效的连接文件</string>
+    <string name="import_failed">导入连接文件失败</string>
+    <string name="connecting_via_lan">正在通过 LAN 连接</string>
+    <string name="connecting_via_upnp">正在通过 UPnP 连接</string>
+    <string name="connecting_via_relay">正在通过中继连接</string>
+    <string name="connecting_via_mdns">正在通过 mDNS 发现连接</string>
+    <string name="fetch_engines">获取引擎列表</string>
+    <string name="select_server_engine">选择服务器引擎</string>
+    <string name="server_engine_selected">服务器引擎：%s</string>
+    <string name="no_engine_selection">服务器不支持选择引擎</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>白方</item>
+        <item>黑方</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>大师（线下 2200+ FIDE）</item>
+        <item>Lichess（在线对局）</item>
+        <item>棋手（个人开局体系）</item>
+    </string-array>
+    <string name="rodent_personality_info_title">个性指南</string>
 </resources>

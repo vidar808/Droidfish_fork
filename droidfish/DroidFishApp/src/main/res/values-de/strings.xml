@@ -841,4 +841,158 @@ Um gegebenenfalls Strom zu sparen, ist es empfehlenswert, dass Sie diese Paramet
     <string name="explorer_hdr_move">Zug</string>
     <string name="explorer_hdr_games">Partien</string>
     <string name="explorer_hdr_wdb">Weiß / Remis / Schwarz</string>
+    <string name="board_empty">leer</string>
+    <string name="board_king">König</string>
+    <string name="board_queen">Dame</string>
+    <string name="board_rook">Turm</string>
+    <string name="board_bishop">Läufer</string>
+    <string name="board_knight">Springer</string>
+    <string name="board_pawn">Bauer</string>
+    <string name="board_piece">%2$s (%1$s)</string>
+    <string name="board_selected">ausgewählt</string>
+    <string name="board_legal_destination">mögliches Zielfeld</string>
+    <string name="board_move">%1$s, %2$s nach %3$s</string>
+    <string name="board_capture">schlägt</string>
+    <string name="board_promotion">Umwandlung in %1$s</string>
+    <string name="board_check">Schach</string>
+    <string name="board_checkmate">Schachmatt</string>
+    <string name="prefs_thermalPause_title">Analyse bei Überhitzung anhalten</string>
+    <string name="prefs_thermalPause_summary">Endlose Analyse anhalten, solange das Gerät starke Überhitzung meldet; fortsetzen, wenn es abgekühlt ist</string>
+    <string name="thermal_paused">Analyse angehalten: Das Gerät ist zu heiß</string>
+    <string name="thermal_resumed">Analyse fortgesetzt</string>
+    <string name="import_files">Dateien importieren…</string>
+    <string name="export_game">Partie exportieren…</string>
+    <string name="use_shared_folder">Gemeinsamen DroidFish-Ordner verwenden…</string>
+    <string name="game_exported">Partie exportiert</string>
+    <string name="export_failed">Fehlgeschlagen</string>
+    <string name="no_file_picker">Keine Dateiauswahl verfügbar</string>
+    <string name="files_imported">Importierte Dateien: %1$d</string>
+    <string name="files_skipped">Übersprungen (nicht unterstützter Typ): %1$d</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">Netzserver-Engine konfigurieren</string>
+    <string name="engine_activated_toast">Engine aktiviert. Nach dem Verbinden \u201EEinstellungen festlegen\u201C verwenden.</string>
+    <string name="engine_connecting_toast">Engine verbindet sich noch. \u201EEinstellungen festlegen\u201C verwenden, sobald sie bereit ist.</string>
+    <string name="net_engine_setup_guide">Einrichtungsanleitung</string>
+    <string name="net_config_port_hint">Dieser Port muss eventuell in der Firewall geöffnet werden</string>
+    <string name="net_config_host_hint">z. B. 192.168.1.100 oder my-server.local</string>
+    <string name="use_tls">TLS-Verschlüsselung verwenden</string>
+    <string name="auth_token">Auth-Token</string>
+    <string name="auth_token_hint">Leer lassen für keine Authentifizierung</string>
+    <string name="scan_qr_code">QR-Code scannen</string>
+    <string name="qr_scan_failed">QR-Scan fehlgeschlagen oder abgebrochen</string>
+    <string name="qr_invalid_payload">Ungültiger QR-Code (kein chess-uci-server-Code)</string>
+    <string name="qr_engines_found">%1$d Engine(s) auf %2$s gefunden</string>
+    <string name="qr_camera_permission">Zum Scannen von QR-Codes ist die Kameraberechtigung erforderlich</string>
+    <string name="discover_servers">Suchen</string>
+    <string name="discovering_servers">Suche nach Servern...</string>
+    <string name="no_servers_found">Keine Server im lokalen Netzwerk gefunden</string>
+    <string name="select_discovered_engine">Engine auswählen</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">Diese Engine hat keine Einstellung für die Spielstärke und spielt mit voller Stärke.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 Min. (Bullet)</item>
+        <item>3 Min. (Blitz)</item>
+        <item>5 Min. (Blitz)</item>
+        <item>10 Min. (Schnellschach)</item>
+        <item>15+10 (Schnellschach)</item>
+        <item>30 Min. (Klassisch)</item>
+        <item>Bedenkzeit aus den Einstellungen</item>
+    </string-array>
+    <string name="net_config_section_discovery">Servererkennung</string>
+    <string name="net_config_section_connection">Verbindung</string>
+    <string name="net_config_section_security">Sicherheit</string>
+    <string name="net_config_security_method">Methode</string>
+    <string name="net_config_psk_key">PSK-Schlüssel</string>
+    <string name="net_config_fingerprint">Zertifikat-Fingerabdruck</string>
+    <string name="net_config_test_connection">Verbindung testen</string>
+    <string name="net_config_save">Speichern</string>
+    <string name="net_config_configure_all">Alle konfigurieren</string>
+    <string name="net_config_select_engines">Zu konfigurierende Engines auswählen</string>
+    <string name="net_config_auth_none">Keine</string>
+    <string name="net_config_auth_token">TLS + Token</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">Zertifikat-Fingerabdruck stimmt nicht überein</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">z. B. myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">Optional. Der Tailscale-Name oder die 100.x-Adresse des Servers; wird verwendet, wenn Sie unterwegs sind und Tailscale auf diesem Gerät läuft.</string>
+    <string name="engine_recovery_gave_up">Die Engine ging mehrmals hintereinander verloren, daher wurde die automatische Wiederherstellung beendet. Starten Sie die Suche erneut, wenn die Engine oder die Verbindung verfügbar ist.</string>
+    <string name="net_config_trust_cert_title">Serverzertifikat vertrauen?</string>
+    <string name="net_config_trust_cert_msg">Dieser Server hat ein Zertifikat vorgelegt, das noch nicht vertrauenswürdig ist.\n\nSHA-256-Fingerabdruck:\n%1$s\n\nVertrauen Sie ihm nur, wenn es mit dem vom Server angezeigten Fingerabdruck übereinstimmt (Startprotokoll, QR-Code oder Verbindungsdatei).</string>
+    <string name="net_config_cert_changed_title">Serverzertifikat geändert!</string>
+    <string name="net_config_cert_changed_msg">Der Server hat ein anderes als das vertrauenswürdige Zertifikat vorgelegt. Das passiert, wenn das Serverzertifikat neu erzeugt wurde, kann aber auch bedeuten, dass jemand die Verbindung abfängt.\n\nVertrauenswürdig:\n%1$s\n\nVorgelegt:\n%2$s\n\nVertrauen Sie dem neuen Zertifikat nur, wenn Sie es selbst neu erzeugt haben.</string>
+    <string name="net_config_trust_cert_button">Vertrauen</string>
+    <string name="net_config_cert_not_trusted">Zertifikat nicht vertrauenswürdig</string>
+    <string name="net_config_title">Netzwerkserver-Konfiguration</string>
+    <string name="net_config_import_file">Verbindungsdatei importieren</string>
+    <string name="net_config_not_chessuci">Keine .chessuci-Datei</string>
+    <string name="prefs_show_wdl_title">Gewinn/Remis/Verlust anzeigen</string>
+    <string name="prefs_show_wdl_summary">Gewinn-, Remis- und Verlustchancen in den Analysezeilen anzeigen, wenn die Engine sie meldet</string>
+    <string name="prefs_show_eval_bar_title">Bewertungsbalken anzeigen</string>
+    <string name="prefs_show_eval_bar_summary">Während der Analyse neben dem Brett einen Balken mit der Gewinnchance von Weiß anzeigen</string>
+    <string name="wdl_text_format">S %1$d%% R %2$d%% N %3$d%%</string>
+    <string name="eval_bar_description">Bewertung: Weiß %1$s</string>
+    <string name="eval_bar_description_white_mates">Bewertung: Weiß setzt matt in %1$d</string>
+    <string name="eval_bar_description_black_mates">Bewertung: Schwarz setzt matt in %1$d</string>
+    <string name="prefs_gambitArrows_title">Gambit-Pfeilfarben</string>
+    <string name="prefs_gambitArrows_summary">Gambit-Buchzüge mit eigenen Pfeilfarben anzeigen</string>
+    <string name="prefs_guideShowOnStart_title">Willkommenshinweis</string>
+    <string name="prefs_guideShowOnStart_summary">Beim nächsten Programmstart einen Willkommenshinweis anzeigen.</string>
+    <string name="welcome_title">Willkommen bei Pawncraft</string>
+    <string name="welcome_dismiss">Verstanden</string>
+    <string name="buttonDesc_flip">Brett drehen</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string name="repertoire_training">Repertoire-Training</string>
+    <string name="repertoire_loading">Repertoire wird geladen…</string>
+    <string name="repertoire_none">Kein importiertes Repertoire. Importieren Sie im Eröffnungs-Explorer eine PGN mit Ihren Eröffnungsvarianten (Importieren).</string>
+    <string name="repertoire_empty">Ihr importiertes Repertoire enthält keine Züge für diese Farbe.</string>
+    <string name="repertoire_import">Repertoire importieren…</string>
+    <string name="repertoire_your_move">Sie sind am Zug: Spielen Sie Ihre vorbereitete Antwort.</string>
+    <string name="repertoire_line_done">Variante abgeschlossen. Tippen Sie auf „Nächste Variante“.</string>
+    <string name="repertoire_correct">Richtig.</string>
+    <string name="repertoire_wrong">%1$s ist hier nicht in Ihrem Repertoire. Versuchen Sie es erneut oder tippen Sie auf „Zeigen“.</string>
+    <string name="repertoire_answer_was">Ihr vorbereiteter Zug: %1$s</string>
+    <string name="repertoire_show">Zeigen</string>
+    <string name="repertoire_next">Nächste Variante</string>
+    <string name="repertoire_as_white">Weiß trainieren</string>
+    <string name="repertoire_as_black">Schwarz trainieren</string>
+    <string name="repertoire_status">Repertoire %1$s · Stellungen: %2$d · gelernt: %3$d · fällig: %4$d</string>
+    <string name="book_import_cannot_open">Die gewählte Datei kann nicht geöffnet werden</string>
+    <string name="book_import_cannot_install">Das importierte Buch kann nicht installiert werden</string>
+    <string name="book_import_game_limit">Importgrenze: %1$d Partien. Für größere Sammlungen ein vorbereitetes Buch verwenden.</string>
+    <string name="book_import_no_games">Keine regelgerechten Partien oder Eröffnungsvarianten ab der normalen Grundstellung gefunden</string>
+    <string name="book_import_position_limit">Importgrenze: %1$d Stellungen. Ein vorbereitetes Buch verwenden.</string>
+    <string name="book_import_cannot_store">Eine Eröffnungsstellung kann nicht gespeichert werden</string>
+    <string name="book_import_cancelled">Import des Eröffnungsbuchs abgebrochen</string>
+    <string name="book_import_size_limit">Importgrenze: %1$d MB</string>
+    <string name="book_invalid_version">Nicht unterstützte Buchversion</string>
+    <string name="book_not_pawncraft">Diese Datei ist kein Pawncraft-Eröffnungsbuch</string>
+    <string name="book_invalid_metadata">Angaben zu Abdeckung oder Quelle fehlen im Buch oder sind ungültig</string>
+    <string name="book_damaged">Beschädigtes Eröffnungsbuch</string>
+    <string name="book_broken_refs">Beschädigtes Eröffnungsbuch (fehlerhafte Verweise)</string>
+    <string name="invalid_connection_file">Ungültige Verbindungsdatei</string>
+    <string name="import_failed">Verbindungsdatei konnte nicht importiert werden</string>
+    <string name="connecting_via_lan">Verbindung über LAN</string>
+    <string name="connecting_via_upnp">Verbindung über UPnP</string>
+    <string name="connecting_via_relay">Verbindung über Relay</string>
+    <string name="connecting_via_mdns">Verbindung über mDNS-Erkennung</string>
+    <string name="fetch_engines">Engines abrufen</string>
+    <string name="select_server_engine">Server-Engine auswählen</string>
+    <string name="server_engine_selected">Server-Engine: %s</string>
+    <string name="no_engine_selection">Der Server unterstützt keine Engine-Auswahl</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string name="rodent_personality_info_title">Persönlichkeiten</string>
 </resources>

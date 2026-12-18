@@ -25,6 +25,7 @@ import android.system.Os;
 import android.system.StructStat;
 
 import org.petero.droidfish.FileUtil;
+import org.petero.droidfish.R;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -134,12 +135,12 @@ public final class UserBookFiles {
         try {
             long total = 0;
             try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new IOException("Cannot open selected file");
+                if (in == null) throw LocalBookImporter.userError(R.string.book_import_cannot_open);
                 try (FileOutputStream out = new FileOutputStream(temporary)) {
                     byte[] buffer = new byte[65536];
                     int n;
                     while ((n = in.read(buffer)) != -1) {
-                        if (Thread.currentThread().isInterrupted()) throw new IOException("Book import cancelled");
+                        if (Thread.currentThread().isInterrupted()) throw LocalBookImporter.userError(R.string.book_import_cancelled);
                         total += n;
                         if (total > MAX_BYTES) throw new IOException("Book file limit: 512 MB");
                         out.write(buffer, 0, n);
@@ -148,7 +149,7 @@ public final class UserBookFiles {
                 }
             }
             validate(name, total);
-            if (Thread.currentThread().isInterrupted()) throw new IOException("Book import cancelled");
+            if (Thread.currentThread().isInterrupted()) throw LocalBookImporter.userError(R.string.book_import_cancelled);
             if (!temporary.renameTo(target)) throw new IOException("Cannot install book file");
             return target;
         } finally {

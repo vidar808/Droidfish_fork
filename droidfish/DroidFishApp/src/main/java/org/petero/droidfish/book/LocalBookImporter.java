@@ -1,5 +1,9 @@
 package org.petero.droidfish.book;
 
+import org.petero.droidfish.R;
+
+import org.petero.droidfish.DroidFishApp;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -27,12 +31,20 @@ public final class LocalBookImporter {
     private static final long MAX_BYTES = 128L * 1024 * 1024;
     private LocalBookImporter() { }
 
+    /** An IOException whose message is shown to the user, in the app's language. */
+    static IOException userError(int resId, Object... args) {
+        Context context = DroidFishApp.getContext();
+        if (context == null)
+            return new IOException("Opening book import failed (" + resId + ")");
+        return new IOException(context.getString(resId, args));
+    }
+
     public static synchronized void importBook(Context context, Uri uri, String name) throws Exception {
         File target = LocalBookDatabase.importedFile(context);
         File temporary = File.createTempFile("opening-import-", ".db", context.getFilesDir());
         try {
             InputStream input = context.getContentResolver().openInputStream(uri);
-            if (input == null) throw new IOException("Cannot open selected file");
+            if (input == null) throw userError(R.string.book_import_cannot_open);
             try (PushbackInputStream in = new PushbackInputStream(new LimitedInput(input), 16)) {
                 byte[] magic = new byte[16];
                 int count = 0, n;
@@ -50,7 +62,7 @@ public final class LocalBookImporter {
             }
             LocalBookDatabase.validateImport(temporary);
             checkCancelled();
-            if (!temporary.renameTo(target)) throw new IOException("Cannot install imported book");
+            if (!temporary.renameTo(target)) throw userError(R.string.book_import_cannot_install);
             DroidBook.getInstance().reloadImportedBook();
         } finally {
             temporary.delete();
@@ -82,7 +94,7 @@ public final class LocalBookImporter {
                     try { record = OpeningPgnReader.parseBook(text, PLIES); }
                     catch (ChessParseError | IllegalArgumentException e) { record = null; }
                     if (record == null) { skipped++; continue; }
-                    if (++accepted > 50000) throw new IOException("Import limit: 50,000 games; use a prepared book for larger collections");
+                    if (++accepted > 50000) throw userError(R.string.book_import_game_limit, 50000);
                     boolean finished = record.result >= 0;
                     // A finished game's main line adds results; unfinished lines and
                     // variations are prepared repertoire moves (line_count). Each
@@ -127,7 +139,7 @@ public final class LocalBookImporter {
                         }
                     }
                 }
-                if (accepted == 0) throw new IOException("No legal standard-start games or opening lines found");
+                if (accepted == 0) throw userError(R.string.book_import_no_games);
                 metadata(db, "schema", "1");
                 metadata(db, "source", name);
                 metadata(db, "games", Integer.toString(games));
@@ -153,10 +165,10 @@ public final class LocalBookImporter {
     private static long positionId(SQLiteDatabase db, Map<String,Long> ids, String key) throws IOException {
         Long found = ids.get(key);
         if (found != null) return found;
-        if (ids.size() >= 250000) throw new IOException("Import limit: 250,000 positions; use a prepared book");
+        if (ids.size() >= 250000) throw userError(R.string.book_import_position_limit, 250000);
         db.execSQL("INSERT OR IGNORE INTO positions VALUES (NULL,?,'',0,0,0,0)", new Object[]{key});
         try (Cursor c = db.rawQuery("SELECT id FROM positions WHERE fen=?", new String[]{key})) {
-            if (!c.moveToFirst()) throw new IOException("Cannot store opening position");
+            if (!c.moveToFirst()) throw userError(R.string.book_import_cannot_store);
             long id = c.getLong(0);
             ids.put(key, id);
             return id;
@@ -168,7 +180,7 @@ public final class LocalBookImporter {
     }
 
     private static void checkCancelled() throws IOException {
-        if (Thread.currentThread().isInterrupted()) throw new IOException("Opening book import cancelled");
+        if (Thread.currentThread().isInterrupted()) throw userError(R.string.book_import_cancelled);
     }
 
     private static final class LimitedInput extends FilterInputStream {
@@ -176,7 +188,7 @@ public final class LocalBookImporter {
         LimitedInput(InputStream input) { super(input); }
         private void count(long n) throws IOException {
             checkCancelled();
-            if (n > 0 && (total += n) > MAX_BYTES) throw new IOException("Opening book import limit: 128 MB");
+            if (n > 0 && (total += n) > MAX_BYTES) throw userError(R.string.book_import_size_limit, MAX_BYTES / (1024 * 1024));
         }
         @Override public int read() throws IOException { int n = in.read(); count(n < 0 ? 0 : 1); return n; }
         @Override public int read(byte[] b, int off, int len) throws IOException {

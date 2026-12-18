@@ -820,4 +820,205 @@
         <item quantity="many">%1$s партій</item>
         <item quantity="other">%1$s партії</item>
     </plurals>
+    <string name="board_empty">порожньо</string>
+    <string name="board_king">король</string>
+    <string name="board_queen">ферзь</string>
+    <string name="board_rook">тура</string>
+    <string name="board_bishop">слон</string>
+    <string name="board_knight">кінь</string>
+    <string name="board_pawn">пішак</string>
+    <string name="board_piece">%1$s: %2$s</string>
+    <string name="board_selected">вибрано</string>
+    <string name="board_legal_destination">допустиме поле</string>
+    <string name="board_move">%1$s, з %2$s на %3$s</string>
+    <string name="board_capture">взяття</string>
+    <string name="board_promotion">перетворення: %1$s</string>
+    <string name="board_check">шах</string>
+    <string name="board_checkmate">мат</string>
+    <string name="prefs_bookGambitStyle_title">Стиль гамбітів</string>
+    <string name="prefs_bookGambitStyle_summary">Як комп\'ютер вибирає гамбітні варіанти (позначені кольором) з дебютної книги. «Віддавати перевагу» дає гамбітам три чверті вибору, якщо в книзі є гамбіт для сторони, що ходить.</string>
+    <string name="prefs_thermalPause_title">Пауза аналізу при перегріві</string>
+    <string name="prefs_thermalPause_summary">Зупиняти нескінченний аналіз, поки пристрій повідомляє про сильний перегрів; продовжувати, коли він охолоне</string>
+    <string name="thermal_paused">Аналіз призупинено: пристрій перегрівся</string>
+    <string name="thermal_resumed">Аналіз відновлено</string>
+    <string name="import_files">Імпорт файлів…</string>
+    <string name="export_game">Експорт партії…</string>
+    <string name="use_shared_folder">Спільна папка DroidFish…</string>
+    <string name="game_exported">Партію експортовано</string>
+    <string name="export_failed">Помилка</string>
+    <string name="no_file_picker">Немає програми для вибору файлів</string>
+    <string name="files_imported">Імпортовано файлів: %1$d</string>
+    <string name="files_skipped">Пропущено (непідтримуваний тип): %1$d</string>
+    <string name="prefs_lichessApiToken_title">API-токен Lichess</string>
+    <string name="prefs_lichessExplorer_title">Дебютний довідник Lichess</string>
+    <string name="prefs_lichessExplorer_summary">Увімкнути необов\'язкову онлайн-книгу в меню «Обрати книгу, яка відкривається». Потрібні інтернет і API-токен вище.</string>
+    <string name="prefs_lichessExplorerDb_title">База довідника</string>
+    <string name="prefs_lichessExplorerDb_summary">Виберіть базу партій для запитів</string>
+    <string name="prefs_lichessPlayerName_title">Ім\'я на Lichess</string>
+    <string name="prefs_lichessPlayerName_summary">Ваше ім\'я користувача Lichess (для бази «Гравець»)</string>
+    <string name="prefs_lichessPlayerColor_title">Колір гравця</string>
+    <string name="prefs_lichessPlayerColor_summary">Показувати партії гравця цим кольором (для бази «Гравець»)</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">Налаштувати мережевий рушій</string>
+    <string name="engine_activated_toast">Рушій увімкнено. Після підключення скористайтеся «Параметри SET».</string>
+    <string name="engine_connecting_toast">Рушій ще підключається. Спробуйте «Параметри SET», коли він буде готовий.</string>
+    <string name="net_engine_setup_guide">Інструкція з налаштування</string>
+    <string name="net_config_port_hint">Можливо, цей порт треба відкрити в брандмауері</string>
+    <string name="net_config_host_hint">напр., 192.168.1.100 або my-server.local</string>
+    <string name="use_tls">Шифрування TLS</string>
+    <string name="auth_token">Токен доступу</string>
+    <string name="auth_token_hint">Залиште порожнім без автентифікації</string>
+    <string name="scan_qr_code">Сканувати QR-код</string>
+    <string name="qr_scan_failed">Сканування QR-коду не вдалося або скасовано</string>
+    <string name="qr_invalid_payload">Недійсний QR-код (не код chess-uci-server)</string>
+    <string name="qr_engines_found">Знайдено рушіїв: %1$d на %2$s</string>
+    <string name="qr_camera_permission">Для сканування QR-кодів потрібен доступ до камери</string>
+    <string name="discover_servers">Пошук</string>
+    <string name="discovering_servers">Пошук серверів...</string>
+    <string name="no_servers_found">У локальній мережі сервери не знайдено</string>
+    <string name="select_discovered_engine">Вибір рушія</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">Цей рушій не має налаштування сили й грає на повну силу.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 хв (куля)</item>
+        <item>3 хв (бліц)</item>
+        <item>5 хв (бліц)</item>
+        <item>10 хв (рапід)</item>
+        <item>15+10 (рапід)</item>
+        <item>30 хв (класика)</item>
+        <item>Контроль часу з налаштувань</item>
+    </string-array>
+    <string name="net_config_section_discovery">Виявлення</string>
+    <string name="net_config_section_connection">Підключення</string>
+    <string name="net_config_section_security">Безпека</string>
+    <string name="net_config_security_method">Метод</string>
+    <string name="net_config_psk_key">Ключ PSK</string>
+    <string name="net_config_fingerprint">Відбиток сертифіката</string>
+    <string name="net_config_test_connection">Перевірити підключення</string>
+    <string name="net_config_save">Зберегти</string>
+    <string name="net_config_configure_all">Налаштувати всі</string>
+    <string name="net_config_select_engines">Виберіть рушії для налаштування</string>
+    <string name="net_config_auth_none">Немає</string>
+    <string name="net_config_auth_token">TLS + токен</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">Відбиток сертифіката не збігається</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">напр., myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">Необов\'язково. Ім\'я сервера в Tailscale або адреса 100.x; використовується поза домом, коли на цьому пристрої працює Tailscale.</string>
+    <string name="engine_recovery_gave_up">Зв\'язок із рушієм кілька разів поспіль втрачався, тому автоматичне відновлення зупинено. Почніть пошук знову, коли рушій або з\'єднання будуть доступні.</string>
+    <string name="net_config_trust_cert_title">Довіряти сертифікату сервера?</string>
+    <string name="net_config_trust_cert_msg">Цей сервер надав сертифікат, який ще не позначено як довірений.\n\nВідбиток SHA-256:\n%1$s\n\nДовіряйте йому, лише якщо він збігається з відбитком, який показує сервер (журнал запуску, QR-код або файл підключення).</string>
+    <string name="net_config_cert_changed_title">Сертифікат сервера змінився!</string>
+    <string name="net_config_cert_changed_msg">Сервер надав сертифікат, відмінний від довіреного. Так буває, якщо сертифікат сервера створили заново, але це також може означати, що хтось перехоплює з\'єднання.\n\nДовірений:\n%1$s\n\nНаданий:\n%2$s\n\nДовіряйте новому сертифікату, лише якщо ви самі створили його заново.</string>
+    <string name="net_config_trust_cert_button">Довіряти</string>
+    <string name="net_config_cert_not_trusted">Сертифікат не є довіреним</string>
+    <string name="net_config_title">Налаштування мережевого сервера</string>
+    <string name="net_config_import_file">Імпорт файлу підключення</string>
+    <string name="net_config_not_chessuci">Це не файл .chessuci</string>
+    <string name="prefs_show_wdl_title">Показувати виграш/нічию/програш</string>
+    <string name="prefs_show_wdl_summary">Показувати шанси на виграш, нічию й програш у лініях аналізу, якщо рушій їх повідомляє</string>
+    <string name="prefs_show_eval_bar_title">Показувати шкалу оцінки</string>
+    <string name="prefs_show_eval_bar_summary">Показувати біля дошки шкалу з шансами білих на перемогу під час аналізу</string>
+    <string name="wdl_text_format">В %1$d%% Н %2$d%% П %3$d%%</string>
+    <string name="eval_bar_description">Оцінка: білі %1$s</string>
+    <string name="eval_bar_description_white_mates">Оцінка: білі ставлять мат (ходів: %1$d)</string>
+    <string name="eval_bar_description_black_mates">Оцінка: чорні ставлять мат (ходів: %1$d)</string>
+    <string name="prefs_gambitArrows_title">Кольори стрілок гамбітів</string>
+    <string name="prefs_gambitArrows_summary">Показувати гамбітні ходи з книги стрілками окремого кольору</string>
+    <string name="prefs_bookUserOnly_title">Лише вибрана книга</string>
+    <string name="prefs_guideShowOnStart_title">Вітальна підказка</string>
+    <string name="prefs_guideShowOnStart_summary">Показати вітальну підказку під час наступного запуску програми.</string>
+    <string name="welcome_title">Ласкаво просимо до Pawncraft</string>
+    <string name="welcome_dismiss">Зрозуміло</string>
+    <string name="buttonDesc_flip">Перевернути дошку</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>Звичайний (за популярністю)</item>
+        <item>Віддавати перевагу гамбітам</item>
+        <item>Лише гамбіти, якщо є</item>
+        <item>Уникати гамбітів</item>
+    </string-array>
+    <string name="repertoire_training">Тренування репертуару</string>
+    <string name="repertoire_loading">Завантаження репертуару…</string>
+    <string name="repertoire_none">Немає імпортованого репертуару. Імпортуйте PGN зі своїми дебютними варіантами в дебютному довіднику («Імпорт»).</string>
+    <string name="repertoire_empty">В імпортованому репертуарі немає ходів за цей колір.</string>
+    <string name="repertoire_import">Імпорт репертуару…</string>
+    <string name="repertoire_your_move">Ваш хід: зіграйте підготовлену відповідь.</string>
+    <string name="repertoire_line_done">Варіант пройдено. Натисніть «Наступний варіант».</string>
+    <string name="repertoire_correct">Правильно.</string>
+    <string name="repertoire_wrong">Ходу %1$s тут немає у вашому репертуарі. Спробуйте ще раз або натисніть «Показати».</string>
+    <string name="repertoire_answer_was">Ваш підготовлений хід: %1$s</string>
+    <string name="repertoire_show">Показати</string>
+    <string name="repertoire_next">Наступний варіант</string>
+    <string name="repertoire_as_white">Тренувати за білих</string>
+    <string name="repertoire_as_black">Тренувати за чорних</string>
+    <string name="repertoire_status">Репертуар: %1$s · позицій: %2$d · вивчено: %3$d · до повторення: %4$d</string>
+    <string name="explorer_local_book">Вбудована дебютна книга (офлайн)</string>
+    <string name="explorer_imported_book">Моя імпортована книга</string>
+    <string name="explorer_online_book">Онлайн-книга Lichess</string>
+    <string name="explorer_play_selected">Дебютну книгу вибрано для гри з комп\'ютером</string>
+    <string name="explorer_local_description">Офлайн-база та відібрані дебюти. «Лінія» — відібраний хід без статистики партій.</string>
+    <string name="explorer_imported_description">Якщо вашу книгу вибрано для гри, ходи спершу беруться з неї; прогалини заповнює вбудована книга.</string>
+    <string name="explorer_import_help">Імпортуйте з пристрою PGN (партії або репертуар з варіантами), готовий .db довідника Pawncraft або книгу Polyglot .bin / Arena .abk.</string>
+    <string name="explorer_import_ctg">Книгам CTG потрібні разом файли .ctg, .ctb і .cto; скопіюйте всі три в папку DroidFish/book.</string>
+    <string name="explorer_book_file_installed">%1$s встановлено й вибрано для гри</string>
+    <string name="import_book_file">Імпорт файлу книги…</string>
+    <string name="explorer_import_success">Дебютну книгу імпортовано</string>
+    <string name="explorer_import_failed">Не вдалося імпортувати книгу: %1$s</string>
+    <string name="book_import_cannot_open">Не вдається відкрити вибраний файл</string>
+    <string name="book_import_cannot_install">Не вдається встановити імпортовану книгу</string>
+    <string name="book_import_game_limit">Максимум партій для імпорту: %1$d. Для більших колекцій використовуйте готову книгу.</string>
+    <string name="book_import_no_games">Не знайдено допустимих партій або дебютних варіантів зі стандартної початкової позиції</string>
+    <string name="book_import_position_limit">Максимум позицій для імпорту: %1$d. Використовуйте готову книгу.</string>
+    <string name="book_import_cannot_store">Не вдається зберегти дебютну позицію</string>
+    <string name="book_import_cancelled">Імпорт дебютної книги скасовано</string>
+    <string name="book_import_size_limit">Максимальний розмір імпорту: %1$d МБ</string>
+    <string name="book_invalid_version">Непідтримувана версія книги</string>
+    <string name="book_not_pawncraft">Цей файл не є дебютною книгою Pawncraft</string>
+    <string name="book_invalid_metadata">У книзі відсутні або недійсні відомості про покриття чи джерела</string>
+    <string name="book_damaged">Дебютну книгу пошкоджено</string>
+    <string name="book_broken_refs">Дебютну книгу пошкоджено (недійсні посилання)</string>
+    <string name="explorer_book_error">Не вдалося прочитати книгу: %1$s</string>
+    <string name="explorer_local_no_data">У цій книзі немає продовження. Можна імпортувати більшу колекцію PGN або книгу довідника.</string>
+    <string name="explorer_online_description">Онлайн-джерело · потрібні інтернет і API-токен Lichess</string>
+    <string name="explorer_loading">Завантаження\u2026</string>
+    <string name="explorer_no_data">Для цієї позиції партій не знайдено</string>
+    <string name="explorer_api_token_required">Потрібен API-токен Lichess. Укажіть його в Налаштування → Налаштування дебютних книг.</string>
+    <string name="explorer_player_name_required">Щоб використовувати базу «Гравець», укажіть ім\'я на Lichess у Налаштування \u2192 Налаштування дебютних книг</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="invalid_connection_file">Недійсний файл підключення</string>
+    <string name="import_failed">Не вдалося імпортувати файл підключення</string>
+    <string name="connecting_via_lan">Підключення через LAN</string>
+    <string name="connecting_via_upnp">Підключення через UPnP</string>
+    <string name="connecting_via_relay">Підключення через ретранслятор</string>
+    <string name="connecting_via_mdns">Підключення через виявлення mDNS</string>
+    <string name="fetch_engines">Отримати рушії</string>
+    <string name="select_server_engine">Вибір рушія сервера</string>
+    <string name="server_engine_selected">Рушій сервера: %s</string>
+    <string name="no_engine_selection">Сервер не підтримує вибір рушія</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>Білі</item>
+        <item>Чорні</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>Майстри (OTB 2200+ FIDE)</item>
+        <item>Lichess (онлайн-партії)</item>
+        <item>Гравець (особистий репертуар)</item>
+    </string-array>
+    <string name="rodent_personality_info_title">Опис особистостей</string>
 </resources>

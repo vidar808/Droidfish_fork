@@ -1,5 +1,7 @@
 package org.petero.droidfish.book;
 
+import org.petero.droidfish.R;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -135,10 +137,10 @@ public final class LocalBookDatabase implements AutoCloseable {
     }
 
     public static void validate(SQLiteDatabase db) throws IOException {
-        if (db.getVersion() != SCHEMA_VERSION) throw new IOException("Unsupported book version");
+        if (db.getVersion() != SCHEMA_VERSION) throw LocalBookImporter.userError(R.string.book_invalid_version);
         try (Cursor c = db.rawQuery("PRAGMA application_id", null)) {
             if (!c.moveToFirst() || c.getInt(0) != APPLICATION_ID)
-                throw new IOException("This file is not a Pawncraft opening book");
+                throw LocalBookImporter.userError(R.string.book_not_pawncraft);
         }
         // Query every required column; fail before publication on incompatible packs.
         db.rawQuery("SELECT id,fen,opening,games,white,draws,black FROM positions LIMIT 0", null).close();
@@ -155,14 +157,16 @@ public final class LocalBookDatabase implements AutoCloseable {
                         book.metadata("source").trim().isEmpty() || book.metadata("license").trim().isEmpty())
                     throw new IllegalArgumentException();
             } catch (IllegalArgumentException e) {
-                throw new IOException("Missing or invalid book coverage/source information", e);
+                IOException err = LocalBookImporter.userError(R.string.book_invalid_metadata);
+                err.initCause(e);
+                throw err;
             }
             try (Cursor c = book.db.rawQuery("PRAGMA quick_check", null)) {
                 if (!c.moveToFirst() || !"ok".equals(c.getString(0)))
-                    throw new IOException("Damaged opening book");
+                    throw LocalBookImporter.userError(R.string.book_damaged);
             }
             try (Cursor c = book.db.rawQuery("PRAGMA foreign_key_check", null)) {
-                if (c.moveToFirst()) throw new IOException("Broken opening book references");
+                if (c.moveToFirst()) throw LocalBookImporter.userError(R.string.book_broken_refs);
             }
             for (String table : new String[]{"positions", "moves"}) {
                 try (Cursor c = book.db.rawQuery("SELECT 1 FROM " + table +
@@ -184,9 +188,9 @@ public final class LocalBookDatabase implements AutoCloseable {
                 Position position = null;
                 ArrayList<Move> legal = null;
                 while (c.moveToNext()) {
-                    if (Thread.currentThread().isInterrupted()) throw new IOException("Opening book import cancelled");
+                    if (Thread.currentThread().isInterrupted()) throw LocalBookImporter.userError(R.string.book_import_cancelled);
                     String fen = c.getString(1), target = c.getString(2);
-                    if (fen == null || target == null) throw new IOException("Broken opening book references");
+                    if (fen == null || target == null) throw LocalBookImporter.userError(R.string.book_broken_refs);
                     try {
                         if (!fen.equals(previous)) {
                             position = TextIO.readFEN(fen + " 0 1");

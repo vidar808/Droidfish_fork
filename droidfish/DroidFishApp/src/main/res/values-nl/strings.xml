@@ -818,4 +818,205 @@ Als uw telefoon op batterij werkt is het aan te raden om deze instellingen te wi
         <item quantity="one">%1$s partij</item>
         <item quantity="other">%1$s partijen</item>
     </plurals>
+    <string name="board_empty">leeg</string>
+    <string name="board_king">koning</string>
+    <string name="board_queen">dame</string>
+    <string name="board_rook">toren</string>
+    <string name="board_bishop">loper</string>
+    <string name="board_knight">paard</string>
+    <string name="board_pawn">pion</string>
+    <string name="board_piece">%2$s (%1$s)</string>
+    <string name="board_selected">geselecteerd</string>
+    <string name="board_legal_destination">toegestaan doelveld</string>
+    <string name="board_move">%1$s, %2$s naar %3$s</string>
+    <string name="board_capture">slaat</string>
+    <string name="board_promotion">promotie tot %1$s</string>
+    <string name="board_check">schaak</string>
+    <string name="board_checkmate">schaakmat</string>
+    <string name="prefs_bookGambitStyle_title">Gambietstijl</string>
+    <string name="prefs_bookGambitStyle_summary">Hoe de computer gambietvarianten (in kleur gemarkeerd) uit het openingsboek kiest. ‘Voorkeur voor gambieten’ geeft gambieten driekwart van de keuze als het boek er een heeft voor de partij aan zet.</string>
+    <string name="prefs_thermalPause_title">Analyse pauzeren bij hitte</string>
+    <string name="prefs_thermalPause_summary">Oneindige analyse stoppen zolang het apparaat ernstige oververhitting meldt; hervatten als het is afgekoeld</string>
+    <string name="thermal_paused">Analyse gepauzeerd: het apparaat is te warm</string>
+    <string name="thermal_resumed">Analyse hervat</string>
+    <string name="import_files">Bestanden importeren…</string>
+    <string name="export_game">Partij exporteren…</string>
+    <string name="use_shared_folder">Gedeelde DroidFish-map gebruiken…</string>
+    <string name="game_exported">Partij geëxporteerd</string>
+    <string name="export_failed">Mislukt</string>
+    <string name="no_file_picker">Geen bestandskiezer beschikbaar</string>
+    <string name="files_imported">Geïmporteerde bestanden: %1$d</string>
+    <string name="files_skipped">Overgeslagen (niet-ondersteund type): %1$d</string>
+    <string name="prefs_lichessApiToken_title">Lichess API-token</string>
+    <string name="prefs_lichessExplorer_title">Lichess openingsverkenner</string>
+    <string name="prefs_lichessExplorer_summary">Schakel het optionele online boek in bij ‘Selecteer openingsboek’. Internet en het API-token hierboven zijn vereist.</string>
+    <string name="prefs_lichessExplorerDb_title">Verkennerdatabase</string>
+    <string name="prefs_lichessExplorerDb_summary">Kies welke partijdatabase wordt doorzocht</string>
+    <string name="prefs_lichessPlayerName_title">Lichess-gebruikersnaam</string>
+    <string name="prefs_lichessPlayerName_summary">Je Lichess-gebruikersnaam (voor de Speler-database)</string>
+    <string name="prefs_lichessPlayerColor_title">Spelerskleur</string>
+    <string name="prefs_lichessPlayerColor_summary">Toon de partijen van de speler met deze kleur (voor de Speler-database)</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">Netwerkengine configureren</string>
+    <string name="engine_activated_toast">Engine geactiveerd. Gebruik \u2018Opties\u2019 na het verbinden.</string>
+    <string name="engine_connecting_toast">Engine maakt nog verbinding. Probeer \u2018Opties\u2019 zodra die klaar is.</string>
+    <string name="net_engine_setup_guide">Installatiehandleiding</string>
+    <string name="net_config_port_hint">Mogelijk moet je deze poort openen in je firewall</string>
+    <string name="net_config_host_hint">bijv. 192.168.1.100 of my-server.local</string>
+    <string name="use_tls">TLS-versleuteling gebruiken</string>
+    <string name="auth_token">Auth-token</string>
+    <string name="auth_token_hint">Leeg laten voor geen authenticatie</string>
+    <string name="scan_qr_code">QR-code scannen</string>
+    <string name="qr_scan_failed">QR-scan mislukt of geannuleerd</string>
+    <string name="qr_invalid_payload">Ongeldige QR-code (geen chess-uci-server-code)</string>
+    <string name="qr_engines_found">%1$d engine(s) gevonden op %2$s</string>
+    <string name="qr_camera_permission">Cameratoestemming is vereist om QR-codes te scannen</string>
+    <string name="discover_servers">Zoeken</string>
+    <string name="discovering_servers">Servers zoeken...</string>
+    <string name="no_servers_found">Geen servers gevonden op het lokale netwerk</string>
+    <string name="select_discovered_engine">Selecteer engine</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">Deze engine heeft geen sterkte-instelling en speelt op volle sterkte.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 min (bullet)</item>
+        <item>3 min (blitz)</item>
+        <item>5 min (blitz)</item>
+        <item>10 min (rapid)</item>
+        <item>15+10 (rapid)</item>
+        <item>30 min (klassiek)</item>
+        <item>Bedenktijd uit Instellingen</item>
+    </string-array>
+    <string name="net_config_section_discovery">Serverdetectie</string>
+    <string name="net_config_section_connection">Verbinding</string>
+    <string name="net_config_section_security">Beveiliging</string>
+    <string name="net_config_security_method">Methode</string>
+    <string name="net_config_psk_key">PSK-sleutel</string>
+    <string name="net_config_fingerprint">Certificaatvingerafdruk</string>
+    <string name="net_config_test_connection">Verbinding testen</string>
+    <string name="net_config_save">Opslaan</string>
+    <string name="net_config_configure_all">Alles configureren</string>
+    <string name="net_config_select_engines">Selecteer te configureren engines</string>
+    <string name="net_config_auth_none">Geen</string>
+    <string name="net_config_auth_token">TLS + token</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">Certificaatvingerafdruk komt niet overeen</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">bijv. myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">Optioneel. De Tailscale-naam of het 100.x-adres van de server, gebruikt als je niet thuis bent en Tailscale op dit apparaat draait.</string>
+    <string name="engine_recovery_gave_up">De engine is meerdere keren achter elkaar weggevallen, daarom is automatisch herstel gestopt. Start het zoeken opnieuw zodra de engine of verbinding beschikbaar is.</string>
+    <string name="net_config_trust_cert_title">Servercertificaat vertrouwen?</string>
+    <string name="net_config_trust_cert_msg">Deze server toonde een certificaat dat nog niet wordt vertrouwd.\n\nSHA-256-vingerafdruk:\n%1$s\n\nVertrouw het alleen als het overeenkomt met de vingerafdruk die de server toont (opstartlog, QR-code of verbindingsbestand).</string>
+    <string name="net_config_cert_changed_title">Servercertificaat gewijzigd!</string>
+    <string name="net_config_cert_changed_msg">De server toonde een ander certificaat dan het vertrouwde. Dit gebeurt als het servercertificaat opnieuw is aangemaakt, maar het kan ook betekenen dat iemand de verbinding onderschept.\n\nVertrouwd:\n%1$s\n\nGetoond:\n%2$s\n\nVertrouw het nieuwe certificaat alleen als je het zelf opnieuw hebt aangemaakt.</string>
+    <string name="net_config_trust_cert_button">Vertrouwen</string>
+    <string name="net_config_cert_not_trusted">Certificaat niet vertrouwd</string>
+    <string name="net_config_title">Netwerkserver-configuratie</string>
+    <string name="net_config_import_file">Verbindingsbestand importeren</string>
+    <string name="net_config_not_chessuci">Geen .chessuci-bestand</string>
+    <string name="prefs_show_wdl_title">Winst/remise/verlies tonen</string>
+    <string name="prefs_show_wdl_summary">Toon de kansen op winst, remise en verlies in de analyseregels als de engine ze meldt</string>
+    <string name="prefs_show_eval_bar_title">Evaluatiebalk tonen</string>
+    <string name="prefs_show_eval_bar_summary">Toon tijdens analyse naast het bord een balk met de winstkans van wit</string>
+    <string name="wdl_text_format">W %1$d%% R %2$d%% V %3$d%%</string>
+    <string name="eval_bar_description">Evaluatie: wit %1$s</string>
+    <string name="eval_bar_description_white_mates">Evaluatie: wit geeft mat in %1$d</string>
+    <string name="eval_bar_description_black_mates">Evaluatie: zwart geeft mat in %1$d</string>
+    <string name="prefs_gambitArrows_title">Pijlkleuren voor gambieten</string>
+    <string name="prefs_gambitArrows_summary">Toon gambietzetten uit het boek met aparte pijlkleuren</string>
+    <string name="prefs_bookUserOnly_title">Alleen het gekozen boek gebruiken</string>
+    <string name="prefs_guideShowOnStart_title">Welkomsttip</string>
+    <string name="prefs_guideShowOnStart_summary">Toon een welkomsttip bij de volgende start van het programma.</string>
+    <string name="welcome_title">Welkom bij Pawncraft</string>
+    <string name="welcome_dismiss">Begrepen</string>
+    <string name="buttonDesc_flip">Bord draaien</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>Normaal (op populariteit)</item>
+        <item>Voorkeur voor gambieten</item>
+        <item>Alleen gambieten, indien beschikbaar</item>
+        <item>Gambieten vermijden</item>
+    </string-array>
+    <string name="repertoire_training">Repertoiretraining</string>
+    <string name="repertoire_loading">Je repertoire wordt geladen…</string>
+    <string name="repertoire_none">Geen geïmporteerd repertoire. Importeer een PGN met je openingsvarianten in de Openingsverkenner (Importeren).</string>
+    <string name="repertoire_empty">Je geïmporteerde repertoire heeft geen zetten voor deze kleur.</string>
+    <string name="repertoire_import">Repertoire importeren…</string>
+    <string name="repertoire_your_move">Jij bent aan zet: speel je voorbereide antwoord.</string>
+    <string name="repertoire_line_done">Variant voltooid. Tik op Volgende variant.</string>
+    <string name="repertoire_correct">Goed.</string>
+    <string name="repertoire_wrong">%1$s staat hier niet in je repertoire. Probeer het opnieuw of tik op Tonen.</string>
+    <string name="repertoire_answer_was">Je voorbereide zet: %1$s</string>
+    <string name="repertoire_show">Tonen</string>
+    <string name="repertoire_next">Volgende variant</string>
+    <string name="repertoire_as_white">Wit trainen</string>
+    <string name="repertoire_as_black">Zwart trainen</string>
+    <string name="repertoire_status">Repertoire %1$s · stellingen: %2$d · geleerd: %3$d · te herhalen: %4$d</string>
+    <string name="explorer_local_book">Meegeleverd openingsboek (offline)</string>
+    <string name="explorer_imported_book">Mijn geïmporteerde boek</string>
+    <string name="explorer_online_book">Online Lichess-boek</string>
+    <string name="explorer_play_selected">Openingsboek gekozen voor partijen tegen de computer</string>
+    <string name="explorer_local_description">Offline basis + geselecteerde openingen. “Variant” geeft een geselecteerde zet zonder partijstatistieken aan.</string>
+    <string name="explorer_imported_description">Je boek levert eerst zetten als het is gekozen om te spelen; het meegeleverde boek vult de gaten.</string>
+    <string name="explorer_import_help">Importeer van je apparaat een PGN (partijen of een repertoire met varianten), een voorbereide Pawncraft-verkenner-.db of een Polyglot-.bin- of Arena-.abk-boek.</string>
+    <string name="explorer_import_ctg">CTG-boeken hebben hun .ctg-, .ctb- en .cto-bestanden samen nodig; kopieer alle drie naar de map DroidFish/book.</string>
+    <string name="explorer_book_file_installed">%1$s geïnstalleerd en gekozen om te spelen</string>
+    <string name="import_book_file">Boekbestand importeren…</string>
+    <string name="explorer_import_success">Openingsboek geïmporteerd</string>
+    <string name="explorer_import_failed">Kan boek niet importeren: %1$s</string>
+    <string name="book_import_cannot_open">Kan het gekozen bestand niet openen</string>
+    <string name="book_import_cannot_install">Kan het geïmporteerde boek niet installeren</string>
+    <string name="book_import_game_limit">Importlimiet: %1$d partijen. Gebruik een voorbereid boek voor grotere verzamelingen.</string>
+    <string name="book_import_no_games">Geen geldige partijen of openingsvarianten vanaf de normale beginstelling gevonden</string>
+    <string name="book_import_position_limit">Importlimiet: %1$d stellingen. Gebruik een voorbereid boek.</string>
+    <string name="book_import_cannot_store">Kan een openingsstelling niet opslaan</string>
+    <string name="book_import_cancelled">Importeren van openingsboek geannuleerd</string>
+    <string name="book_import_size_limit">Importlimiet: %1$d MB</string>
+    <string name="book_invalid_version">Niet-ondersteunde boekversie</string>
+    <string name="book_not_pawncraft">Dit bestand is geen Pawncraft-openingsboek</string>
+    <string name="book_invalid_metadata">Gegevens over dekking of bron ontbreken in het boek of zijn ongeldig</string>
+    <string name="book_damaged">Beschadigd openingsboek</string>
+    <string name="book_broken_refs">Beschadigd openingsboek (ongeldige verwijzingen)</string>
+    <string name="explorer_book_error">Kan boek niet lezen: %1$s</string>
+    <string name="explorer_local_no_data">Geen vervolg in dit boek. Je kunt een grotere PGN-verzameling of een verkennerboek importeren.</string>
+    <string name="explorer_online_description">Online bron · internetverbinding en Lichess API-token vereist</string>
+    <string name="explorer_loading">Laden\u2026</string>
+    <string name="explorer_no_data">Geen partijen gevonden voor deze stelling</string>
+    <string name="explorer_api_token_required">Lichess API-token vereist. Stel het in bij Instellingen → Openingsboek instellingen.</string>
+    <string name="explorer_player_name_required">Stel een Lichess-gebruikersnaam in bij Instellingen \u2192 Openingsboek instellingen om de Speler-database te gebruiken</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="invalid_connection_file">Ongeldig verbindingsbestand</string>
+    <string name="import_failed">Importeren van verbindingsbestand mislukt</string>
+    <string name="connecting_via_lan">Verbinden via LAN</string>
+    <string name="connecting_via_upnp">Verbinden via UPnP</string>
+    <string name="connecting_via_relay">Verbinden via relay</string>
+    <string name="connecting_via_mdns">Verbinden via mDNS-detectie</string>
+    <string name="fetch_engines">Engines ophalen</string>
+    <string name="select_server_engine">Serverengine selecteren</string>
+    <string name="server_engine_selected">Serverengine: %s</string>
+    <string name="no_engine_selection">Server ondersteunt geen engineselectie</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>Wit</item>
+        <item>Zwart</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>Meesters (bordpartijen, 2200+ FIDE)</item>
+        <item>Lichess (online partijen)</item>
+        <item>Speler (persoonlijk repertoire)</item>
+    </string-array>
+    <string name="rodent_personality_info_title">Persoonlijkheden</string>
 </resources>

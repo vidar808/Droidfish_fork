@@ -817,4 +817,205 @@ Pil gücüyle çalışıyorsanız, pil gücünden tasarruf etmek için ayarları
     <plurals name="explorer_source_games">
         <item quantity="other">%1$s oyun</item>
     </plurals>
+    <string name="board_empty">boş</string>
+    <string name="board_king">şah</string>
+    <string name="board_queen">vezir</string>
+    <string name="board_rook">kale</string>
+    <string name="board_bishop">fil</string>
+    <string name="board_knight">at</string>
+    <string name="board_pawn">piyon</string>
+    <string name="board_piece">%1$s %2$s</string>
+    <string name="board_selected">seçili</string>
+    <string name="board_legal_destination">geçerli hedef</string>
+    <string name="board_move">%1$s, %2$s karesinden %3$s karesine</string>
+    <string name="board_capture">taş alma</string>
+    <string name="board_promotion">%1$s olarak terfi</string>
+    <string name="board_check">şah çekildi</string>
+    <string name="board_checkmate">şah mat</string>
+    <string name="prefs_bookGambitStyle_title">Gambit tarzı</string>
+    <string name="prefs_bookGambitStyle_summary">Bilgisayarın açılış kitabından gambit varyantlarını (renkle işaretli) nasıl seçeceği. Kitapta hamle sırası olan taraf için bir gambit varsa, Tercih et seçeneği seçimin dörtte üçünü gambitlere verir.</string>
+    <string name="prefs_thermalPause_title">Isınınca analizi duraklat</string>
+    <string name="prefs_thermalPause_summary">Cihaz ciddi aşırı ısınma bildirdiğinde sonsuz analizi durdur; cihaz soğuyunca devam et</string>
+    <string name="thermal_paused">Analiz duraklatıldı: cihaz çok sıcak</string>
+    <string name="thermal_resumed">Analiz devam ediyor</string>
+    <string name="import_files">Dosyaları içe aktar…</string>
+    <string name="export_game">Oyunu dışa aktar…</string>
+    <string name="use_shared_folder">Paylaşılan DroidFish klasörünü kullan…</string>
+    <string name="game_exported">Oyun dışa aktarıldı</string>
+    <string name="export_failed">Başarısız</string>
+    <string name="no_file_picker">Kullanılabilir dosya seçici yok</string>
+    <string name="files_imported">İçe aktarılan dosyalar: %1$d</string>
+    <string name="files_skipped">Atlanan (desteklenmeyen tür): %1$d</string>
+    <string name="prefs_lichessApiToken_title">Lichess API Belirteci</string>
+    <string name="prefs_lichessExplorer_title">Lichess Açılış Gezgini</string>
+    <string name="prefs_lichessExplorer_summary">İsteğe bağlı çevrimiçi kitabı Açılış kitabını seç menüsünde etkinleştir. İnternet ve yukarıdaki API belirteci gereklidir.</string>
+    <string name="prefs_lichessExplorerDb_title">Gezgin Veritabanı</string>
+    <string name="prefs_lichessExplorerDb_summary">Sorgulanacak oyun veritabanını seçin</string>
+    <string name="prefs_lichessPlayerName_title">Lichess Kullanıcı Adı</string>
+    <string name="prefs_lichessPlayerName_summary">Lichess kullanıcı adınız (Oyuncu veritabanı için)</string>
+    <string name="prefs_lichessPlayerColor_title">Oyuncu Rengi</string>
+    <string name="prefs_lichessPlayerColor_summary">Oyuncunun bu renkle oynadığı oyunları göster (Oyuncu veritabanı için)</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">Ağ Motorunu Ayarla</string>
+    <string name="engine_activated_toast">Motor etkinleştirildi. Bağlantıdan sonra \u2018Motor Seçenekleri\u2019 menüsünü kullanın.</string>
+    <string name="engine_connecting_toast">Motor hâlâ bağlanıyor. Hazır olunca \u2018Motor Seçenekleri\u2019 menüsünü deneyin.</string>
+    <string name="net_engine_setup_guide">Kurulum Rehberi</string>
+    <string name="net_config_port_hint">Bu portu güvenlik duvarınızda açmanız gerekebilir</string>
+    <string name="net_config_host_hint">ör. 192.168.1.100 veya my-server.local</string>
+    <string name="use_tls">TLS şifrelemesi kullan</string>
+    <string name="auth_token">Kimlik doğrulama belirteci</string>
+    <string name="auth_token_hint">Kimlik doğrulama istemiyorsanız boş bırakın</string>
+    <string name="scan_qr_code">QR Kodu Tara</string>
+    <string name="qr_scan_failed">QR tarama başarısız oldu veya iptal edildi</string>
+    <string name="qr_invalid_payload">Geçersiz QR kodu (chess-uci-server kodu değil)</string>
+    <string name="qr_engines_found">%2$s üzerinde %1$d motor bulundu</string>
+    <string name="qr_camera_permission">QR kodlarını taramak için kamera izni gerekiyor</string>
+    <string name="discover_servers">Keşfet</string>
+    <string name="discovering_servers">Sunucular aranıyor...</string>
+    <string name="no_servers_found">Yerel ağda sunucu bulunamadı</string>
+    <string name="select_discovered_engine">Motor Seç</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">Bu motorun güç ayarı yok, tam güçte oynar.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 dk (Bullet)</item>
+        <item>3 dk (Blitz)</item>
+        <item>5 dk (Blitz)</item>
+        <item>10 dk (Hızlı)</item>
+        <item>15+10 (Hızlı)</item>
+        <item>30 dk (Klasik)</item>
+        <item>Ayarlardaki zaman kontrolü</item>
+    </string-array>
+    <string name="net_config_section_discovery">Keşif</string>
+    <string name="net_config_section_connection">Bağlantı</string>
+    <string name="net_config_section_security">Güvenlik</string>
+    <string name="net_config_security_method">Yöntem</string>
+    <string name="net_config_psk_key">PSK Anahtarı</string>
+    <string name="net_config_fingerprint">Sertifika Parmak İzi</string>
+    <string name="net_config_test_connection">Bağlantıyı Test Et</string>
+    <string name="net_config_save">Kaydet</string>
+    <string name="net_config_configure_all">Tümünü Ayarla</string>
+    <string name="net_config_select_engines">Ayarlanacak motorları seçin</string>
+    <string name="net_config_auth_none">Yok</string>
+    <string name="net_config_auth_token">TLS + Belirteç</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">Sertifika parmak izi uyuşmuyor</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">ör. myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">İsteğe bağlı. Sunucunun Tailscale adı veya 100.x adresi; evden uzaktayken ve bu cihazda Tailscale çalışırken kullanılır.</string>
+    <string name="engine_recovery_gave_up">Motor art arda birkaç kez kaybedildiği için otomatik kurtarma durduruldu. Motor veya bağlantı kullanılabilir olduğunda aramayı yeniden başlatın.</string>
+    <string name="net_config_trust_cert_title">Sunucu sertifikasına güvenilsin mi?</string>
+    <string name="net_config_trust_cert_msg">Bu sunucu henüz güvenilmeyen bir sertifika sundu.\n\nSHA-256 parmak izi:\n%1$s\n\nYalnızca sunucunun gösterdiği parmak iziyle (başlangıç günlüğü, QR kodu veya bağlantı dosyası) eşleşiyorsa güvenin.</string>
+    <string name="net_config_cert_changed_title">Sunucu sertifikası değişti!</string>
+    <string name="net_config_cert_changed_msg">Sunucu, güvenilen sertifikadan farklı bir sertifika sundu. Bu, sunucu sertifikası yeniden oluşturulduysa olur, ancak birinin bağlantıyı ele geçirdiği anlamına da gelebilir.\n\nGüvenilen:\n%1$s\n\nSunulan:\n%2$s\n\nYeni sertifikaya yalnızca onu kendiniz yeniden oluşturduysanız güvenin.</string>
+    <string name="net_config_trust_cert_button">Güven</string>
+    <string name="net_config_cert_not_trusted">Sertifikaya güvenilmiyor</string>
+    <string name="net_config_title">Ağ Sunucusu Ayarları</string>
+    <string name="net_config_import_file">Bağlantı Dosyasını İçe Aktar</string>
+    <string name="net_config_not_chessuci">Bir .chessuci dosyası değil</string>
+    <string name="prefs_show_wdl_title">Galibiyet/beraberlik/mağlubiyet göster</string>
+    <string name="prefs_show_wdl_summary">Motor bildirdiğinde analiz satırlarında galibiyet, beraberlik ve mağlubiyet olasılıklarını göster</string>
+    <string name="prefs_show_eval_bar_title">Değerlendirme çubuğunu göster</string>
+    <string name="prefs_show_eval_bar_summary">Analiz sırasında tahtanın yanında Beyaz\'ın kazanma şansını gösteren bir çubuk göster</string>
+    <string name="wdl_text_format">G %1$d%% B %2$d%% M %3$d%%</string>
+    <string name="eval_bar_description">Değerlendirme: Beyaz %1$s</string>
+    <string name="eval_bar_description_white_mates">Değerlendirme: Beyaz %1$d hamlede mat eder</string>
+    <string name="eval_bar_description_black_mates">Değerlendirme: Siyah %1$d hamlede mat eder</string>
+    <string name="prefs_gambitArrows_title">Gambit Ok Renkleri</string>
+    <string name="prefs_gambitArrows_summary">Gambit kitap hamlelerini farklı renkli oklarla göster</string>
+    <string name="prefs_bookUserOnly_title">Yalnızca seçili kitabı kullan</string>
+    <string name="prefs_guideShowOnStart_title">Hoş Geldin İpucu</string>
+    <string name="prefs_guideShowOnStart_summary">Program bir sonraki başlatıldığında hoş geldin ipucu göster.</string>
+    <string name="welcome_title">Pawncraft\'a Hoş Geldiniz</string>
+    <string name="welcome_dismiss">Anladım</string>
+    <string name="buttonDesc_flip">Tahtayı çevir</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>Normal (popülerliğe göre)</item>
+        <item>Gambitleri tercih et</item>
+        <item>Mümkünse yalnızca gambitler</item>
+        <item>Gambitlerden kaçın</item>
+    </string-array>
+    <string name="repertoire_training">Repertuvar çalışması</string>
+    <string name="repertoire_loading">Repertuvarınız yükleniyor…</string>
+    <string name="repertoire_none">İçe aktarılmış repertuvar yok. Açılış varyantlarınızı içeren bir PGN\'yi Açılış Gezgini\'nde (İçe aktar) içe aktarın.</string>
+    <string name="repertoire_empty">İçe aktarılan repertuvarınızda bu renk için hamle yok.</string>
+    <string name="repertoire_import">Repertuvarı içe aktar…</string>
+    <string name="repertoire_your_move">Sıra sizde: hazırladığınız yanıtı oynayın.</string>
+    <string name="repertoire_line_done">Varyant tamamlandı. Sonraki varyant düğmesine dokunun.</string>
+    <string name="repertoire_correct">Doğru.</string>
+    <string name="repertoire_wrong">%1$s burada repertuvarınızda yok. Tekrar deneyin veya Göster\'e dokunun.</string>
+    <string name="repertoire_answer_was">Hazırladığınız hamle: %1$s</string>
+    <string name="repertoire_show">Göster</string>
+    <string name="repertoire_next">Sonraki varyant</string>
+    <string name="repertoire_as_white">Beyaz olarak çalış</string>
+    <string name="repertoire_as_black">Siyah olarak çalış</string>
+    <string name="repertoire_status">%1$s repertuvarı · pozisyon: %2$d · öğrenilen: %3$d · sırası gelen: %4$d</string>
+    <string name="explorer_local_book">Yerleşik Açılış Kitabı (çevrimdışı)</string>
+    <string name="explorer_imported_book">İçe Aktardığım Kitap</string>
+    <string name="explorer_online_book">Çevrimiçi Lichess Kitabı</string>
+    <string name="explorer_play_selected">Açılış kitabı bilgisayara karşı oyun için seçildi</string>
+    <string name="explorer_local_description">Çevrimdışı başlangıç + seçilmiş açılışlar. “Varyant”, oyun istatistiği olmayan seçilmiş bir hamleyi belirtir.</string>
+    <string name="explorer_imported_description">Oyun için seçildiğinde hamleleri önce sizin kitabınız verir; boşlukları yerleşik kitap doldurur.</string>
+    <string name="explorer_import_help">Cihazınızdan bir PGN (oyunlar veya varyasyonlu bir repertuvar), hazırlanmış bir Pawncraft gezgin .db dosyası ya da bir Polyglot .bin / Arena .abk kitabı içe aktarın.</string>
+    <string name="explorer_import_ctg">CTG kitapları için .ctg, .ctb ve .cto dosyalarının birlikte olması gerekir; üçünü de DroidFish/book klasörüne kopyalayın.</string>
+    <string name="explorer_book_file_installed">%1$s yüklendi ve oyun için seçildi</string>
+    <string name="import_book_file">Kitap dosyası içe aktar…</string>
+    <string name="explorer_import_success">Açılış kitabı içe aktarıldı</string>
+    <string name="explorer_import_failed">Kitap içe aktarılamadı: %1$s</string>
+    <string name="book_import_cannot_open">Seçilen dosya açılamıyor</string>
+    <string name="book_import_cannot_install">İçe aktarılan kitap yüklenemiyor</string>
+    <string name="book_import_game_limit">İçe aktarma sınırı: %1$d oyun. Daha büyük koleksiyonlar için hazırlanmış bir kitap kullanın.</string>
+    <string name="book_import_no_games">Standart başlangıç pozisyonundan başlayan geçerli bir oyun veya açılış varyantı bulunamadı</string>
+    <string name="book_import_position_limit">İçe aktarma sınırı: %1$d pozisyon. Hazırlanmış bir kitap kullanın.</string>
+    <string name="book_import_cannot_store">Bir açılış pozisyonu kaydedilemiyor</string>
+    <string name="book_import_cancelled">Açılış kitabının içe aktarılması iptal edildi</string>
+    <string name="book_import_size_limit">İçe aktarma sınırı: %1$d MB</string>
+    <string name="book_invalid_version">Desteklenmeyen kitap sürümü</string>
+    <string name="book_not_pawncraft">Bu dosya bir Pawncraft açılış kitabı değil</string>
+    <string name="book_invalid_metadata">Kitabın kapsam veya kaynak bilgisi eksik ya da geçersiz</string>
+    <string name="book_damaged">Hasarlı açılış kitabı</string>
+    <string name="book_broken_refs">Hasarlı açılış kitabı (bozuk referanslar)</string>
+    <string name="explorer_book_error">Kitap okunamadı: %1$s</string>
+    <string name="explorer_local_no_data">Bu kitapta devam hamlesi yok. Daha büyük bir PGN koleksiyonu veya gezgin kitabı içe aktarabilirsiniz.</string>
+    <string name="explorer_online_description">Çevrimiçi kaynak · internet bağlantısı ve Lichess API belirteci gerekir</string>
+    <string name="explorer_loading">Yükleniyor\u2026</string>
+    <string name="explorer_no_data">Bu pozisyon için oyun bulunamadı</string>
+    <string name="explorer_api_token_required">Lichess API belirteci gerekli. Ayarlar → Açılış Kitabı Ayarları bölümünden girin.</string>
+    <string name="explorer_player_name_required">Oyuncu veritabanını kullanmak için Ayarlar \u2192 Açılış Kitabı bölümünde bir Lichess kullanıcı adı girin</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="invalid_connection_file">Geçersiz bağlantı dosyası</string>
+    <string name="import_failed">Bağlantı dosyası içe aktarılamadı</string>
+    <string name="connecting_via_lan">LAN üzerinden bağlanılıyor</string>
+    <string name="connecting_via_upnp">UPnP üzerinden bağlanılıyor</string>
+    <string name="connecting_via_relay">Röle üzerinden bağlanılıyor</string>
+    <string name="connecting_via_mdns">mDNS keşfiyle bağlanılıyor</string>
+    <string name="fetch_engines">Motorları Getir</string>
+    <string name="select_server_engine">Sunucu Motorunu Seç</string>
+    <string name="server_engine_selected">Sunucu motoru: %s</string>
+    <string name="no_engine_selection">Sunucu motor seçimini desteklemiyor</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>Beyaz</item>
+        <item>Siyah</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>Ustalar (OTB, FIDE 2200+)</item>
+        <item>Lichess (çevrimiçi oyunlar)</item>
+        <item>Oyuncu (kişisel repertuvar)</item>
+    </string-array>
+    <string name="rodent_personality_info_title">Kişilik Rehberi</string>
 </resources>

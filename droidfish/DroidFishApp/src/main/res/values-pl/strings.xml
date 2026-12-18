@@ -820,4 +820,205 @@ Jeśli pracujesz na baterii, zalecana jest zmiana ustawień, w celu oszczędzani
         <item quantity="many">%1$s partii</item>
         <item quantity="other">%1$s partii</item>
     </plurals>
+    <string name="board_empty">puste</string>
+    <string name="board_king">król</string>
+    <string name="board_queen">hetman</string>
+    <string name="board_rook">wieża</string>
+    <string name="board_bishop">goniec</string>
+    <string name="board_knight">skoczek</string>
+    <string name="board_pawn">pion</string>
+    <string name="board_piece">%2$s (%1$s)</string>
+    <string name="board_selected">zaznaczone</string>
+    <string name="board_legal_destination">dozwolone pole docelowe</string>
+    <string name="board_move">%1$s, z %2$s na %3$s</string>
+    <string name="board_capture">bicie</string>
+    <string name="board_promotion">promocja na %1$s</string>
+    <string name="board_check">szach</string>
+    <string name="board_checkmate">mat</string>
+    <string name="prefs_bookGambitStyle_title">Styl gambitów</string>
+    <string name="prefs_bookGambitStyle_summary">Jak komputer wybiera warianty gambitowe (oznaczone kolorem) z książki debiutów. „Preferuj gambity” daje gambitom trzy czwarte wyborów, gdy książka ma gambit dla strony na posunięciu.</string>
+    <string name="prefs_thermalPause_title">Wstrzymuj analizę przy przegrzaniu</string>
+    <string name="prefs_thermalPause_summary">Zatrzymuj nieskończoną analizę, gdy urządzenie zgłasza poważne przegrzanie; wznawiaj, gdy ostygnie</string>
+    <string name="thermal_paused">Analiza wstrzymana: urządzenie jest zbyt gorące</string>
+    <string name="thermal_resumed">Analiza wznowiona</string>
+    <string name="import_files">Importuj pliki…</string>
+    <string name="export_game">Eksportuj partię…</string>
+    <string name="use_shared_folder">Użyj wspólnego folderu DroidFish…</string>
+    <string name="game_exported">Partia wyeksportowana</string>
+    <string name="export_failed">Błąd</string>
+    <string name="no_file_picker">Brak aplikacji do wyboru plików</string>
+    <string name="files_imported">Zaimportowane pliki: %1$d</string>
+    <string name="files_skipped">Pominięte (nieobsługiwany typ): %1$d</string>
+    <string name="prefs_lichessApiToken_title">Token API Lichess</string>
+    <string name="prefs_lichessExplorer_title">Eksplorator debiutów Lichess</string>
+    <string name="prefs_lichessExplorer_summary">Włącz opcjonalną książkę online w „Wybierz książkę debiutów”. Wymagany jest internet i powyższy token API.</string>
+    <string name="prefs_lichessExplorerDb_title">Baza eksploratora</string>
+    <string name="prefs_lichessExplorerDb_summary">Wybierz, którą bazę partii przeszukiwać</string>
+    <string name="prefs_lichessPlayerName_title">Nazwa użytkownika Lichess</string>
+    <string name="prefs_lichessPlayerName_summary">Twoja nazwa użytkownika Lichess (dla bazy Gracz)</string>
+    <string name="prefs_lichessPlayerColor_title">Kolor gracza</string>
+    <string name="prefs_lichessPlayerColor_summary">Pokaż partie gracza tym kolorem (dla bazy Gracz)</string>
+    <string name="rodent_engine">Rodent IV</string>
+    <string name="patricia_engine">Patricia 5.1</string>
+    <string name="configure_engine_uci_options">Konfiguruj silnik sieciowy</string>
+    <string name="engine_activated_toast">Silnik aktywowany. Po połączeniu użyj \u201EUstaw opcje\u201D.</string>
+    <string name="engine_connecting_toast">Silnik wciąż się łączy. Spróbuj \u201EUstaw opcje\u201D, gdy będzie gotowy.</string>
+    <string name="net_engine_setup_guide">Instrukcja konfiguracji</string>
+    <string name="net_config_port_hint">Może być konieczne otwarcie tego portu w zaporze</string>
+    <string name="net_config_host_hint">np. 192.168.1.100 lub my-server.local</string>
+    <string name="use_tls">Używaj szyfrowania TLS</string>
+    <string name="auth_token">Token uwierzytelniania</string>
+    <string name="auth_token_hint">Pozostaw puste, aby nie używać uwierzytelniania</string>
+    <string name="scan_qr_code">Skanuj kod QR</string>
+    <string name="qr_scan_failed">Skanowanie QR nie powiodło się lub zostało anulowane</string>
+    <string name="qr_invalid_payload">Nieprawidłowy kod QR (nie jest to kod chess-uci-server)</string>
+    <string name="qr_engines_found">Znalezione silniki: %1$d na %2$s</string>
+    <string name="qr_camera_permission">Do skanowania kodów QR wymagane jest uprawnienie do aparatu</string>
+    <string name="discover_servers">Wyszukaj</string>
+    <string name="discovering_servers">Wyszukiwanie serwerów...</string>
+    <string name="no_servers_found">Nie znaleziono serwerów w sieci lokalnej</string>
+    <string name="select_discovered_engine">Wybierz silnik</string>
+    <string name="quick_play_elo">Elo: %1$d</string>
+    <string name="quick_play_full_strength">Ten silnik nie ma ustawienia siły gry i gra z pełną siłą.</string>
+    <string-array name="quick_play_time_labels">
+        <item>1 min (bullet)</item>
+        <item>3 min (blitz)</item>
+        <item>5 min (blitz)</item>
+        <item>10 min (szachy szybkie)</item>
+        <item>15+10 (szachy szybkie)</item>
+        <item>30 min (klasyczne)</item>
+        <item>Tempo z ustawień</item>
+    </string-array>
+    <string name="net_config_section_discovery">Wykrywanie</string>
+    <string name="net_config_section_connection">Połączenie</string>
+    <string name="net_config_section_security">Bezpieczeństwo</string>
+    <string name="net_config_security_method">Metoda</string>
+    <string name="net_config_psk_key">Klucz PSK</string>
+    <string name="net_config_fingerprint">Odcisk certyfikatu</string>
+    <string name="net_config_test_connection">Testuj połączenie</string>
+    <string name="net_config_save">Zapisz</string>
+    <string name="net_config_configure_all">Konfiguruj wszystkie</string>
+    <string name="net_config_select_engines">Wybierz silniki do skonfigurowania</string>
+    <string name="net_config_auth_none">Brak</string>
+    <string name="net_config_auth_token">TLS + token</string>
+    <string name="net_config_auth_psk">PSK</string>
+    <string name="net_config_fingerprint_mismatch">Niezgodny odcisk certyfikatu</string>
+    <string name="net_config_tailscale_host">Tailscale</string>
+    <string name="net_config_tailscale_host_hint">np. myserver.tailnet-name.ts.net</string>
+    <string name="net_config_tailscale_help">Opcjonalne. Nazwa Tailscale lub adres 100.x serwera, używane, gdy jesteś poza domem, a na tym urządzeniu działa Tailscale.</string>
+    <string name="engine_recovery_gave_up">Silnik został utracony kilka razy z rzędu, więc automatyczne przywracanie zostało zatrzymane. Uruchom obliczenia ponownie, gdy silnik lub połączenie będą dostępne.</string>
+    <string name="net_config_trust_cert_title">Zaufać certyfikatowi serwera?</string>
+    <string name="net_config_trust_cert_msg">Ten serwer przedstawił certyfikat, który nie jest jeszcze zaufany.\n\nOdcisk SHA-256:\n%1$s\n\nZaufaj mu tylko wtedy, gdy zgadza się z odciskiem wyświetlanym przez serwer (dziennik uruchomienia, kod QR lub plik połączenia).</string>
+    <string name="net_config_cert_changed_title">Certyfikat serwera się zmienił!</string>
+    <string name="net_config_cert_changed_msg">Serwer przedstawił inny certyfikat niż zaufany. Dzieje się tak, gdy certyfikat serwera wygenerowano ponownie, ale może to też oznaczać, że ktoś przechwytuje połączenie.\n\nZaufany:\n%1$s\n\nPrzedstawiony:\n%2$s\n\nZaufaj nowemu certyfikatowi tylko wtedy, gdy wiesz, że wygenerowano go ponownie na twoje polecenie.</string>
+    <string name="net_config_trust_cert_button">Zaufaj</string>
+    <string name="net_config_cert_not_trusted">Certyfikat niezaufany</string>
+    <string name="net_config_title">Konfiguracja serwera sieciowego</string>
+    <string name="net_config_import_file">Importuj plik połączenia</string>
+    <string name="net_config_not_chessuci">To nie jest plik .chessuci</string>
+    <string name="prefs_show_wdl_title">Pokaż wygraną/remis/przegraną</string>
+    <string name="prefs_show_wdl_summary">Pokazuj szanse wygranej, remisu i przegranej w liniach analizy, gdy silnik je podaje</string>
+    <string name="prefs_show_eval_bar_title">Pokaż pasek oceny</string>
+    <string name="prefs_show_eval_bar_summary">Pokazuj podczas analizy obok szachownicy pasek z szansą wygranej białych</string>
+    <string name="wdl_text_format">W %1$d%% R %2$d%% P %3$d%%</string>
+    <string name="eval_bar_description">Ocena: białe %1$s</string>
+    <string name="eval_bar_description_white_mates">Ocena: białe dają mata w %1$d</string>
+    <string name="eval_bar_description_black_mates">Ocena: czarne dają mata w %1$d</string>
+    <string name="prefs_gambitArrows_title">Kolory strzałek gambitów</string>
+    <string name="prefs_gambitArrows_summary">Pokazuj ruchy gambitowe z książki strzałkami w osobnych kolorach</string>
+    <string name="prefs_bookUserOnly_title">Używaj tylko wybranej książki</string>
+    <string name="prefs_guideShowOnStart_title">Porada powitalna</string>
+    <string name="prefs_guideShowOnStart_summary">Pokaż poradę powitalną przy następnym uruchomieniu programu.</string>
+    <string name="welcome_title">Witaj w Pawncraft</string>
+    <string name="welcome_dismiss">Rozumiem</string>
+    <string name="buttonDesc_flip">Obróć szachownicę</string>
+    <string-array name="book_gambit_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="book_gambit_style_texts">
+        <item>Normalny (wg popularności)</item>
+        <item>Preferuj gambity</item>
+        <item>Tylko gambity, jeśli są dostępne</item>
+        <item>Unikaj gambitów</item>
+    </string-array>
+    <string name="repertoire_training">Trening repertuaru</string>
+    <string name="repertoire_loading">Wczytywanie repertuaru…</string>
+    <string name="repertoire_none">Brak zaimportowanego repertuaru. Zaimportuj PGN ze swoimi wariantami debiutowymi w Eksploratorze debiutów (Importuj).</string>
+    <string name="repertoire_empty">Zaimportowany repertuar nie zawiera ruchów dla tego koloru.</string>
+    <string name="repertoire_import">Importuj repertuar…</string>
+    <string name="repertoire_your_move">Twój ruch: zagraj przygotowaną odpowiedź.</string>
+    <string name="repertoire_line_done">Wariant ukończony. Dotknij Następny wariant.</string>
+    <string name="repertoire_correct">Dobrze.</string>
+    <string name="repertoire_wrong">%1$s nie należy tu do twojego repertuaru. Spróbuj ponownie lub dotknij Pokaż.</string>
+    <string name="repertoire_answer_was">Przygotowany ruch: %1$s</string>
+    <string name="repertoire_show">Pokaż</string>
+    <string name="repertoire_next">Następny wariant</string>
+    <string name="repertoire_as_white">Trenuj białymi</string>
+    <string name="repertoire_as_black">Trenuj czarnymi</string>
+    <string name="repertoire_status">Repertuar: %1$s · pozycje: %2$d · opanowane: %3$d · do powtórki: %4$d</string>
+    <string name="explorer_local_book">Wbudowana książka debiutów (offline)</string>
+    <string name="explorer_imported_book">Moja zaimportowana książka</string>
+    <string name="explorer_online_book">Książka online Lichess</string>
+    <string name="explorer_play_selected">Wybrano książkę debiutów do gry z komputerem</string>
+    <string name="explorer_local_description">Podstawa offline + wybrane debiuty. „Wariant” oznacza wybrany ruch bez statystyk partii.</string>
+    <string name="explorer_imported_description">Gdy wybierzesz ją do gry, twoja książka podaje ruchy jako pierwsza; luki wypełnia wbudowana książka.</string>
+    <string name="explorer_import_help">Zaimportuj z urządzenia PGN (partie lub repertuar z wariantami), przygotowaną bazę eksploratora Pawncraft .db albo książkę Polyglot .bin / Arena .abk.</string>
+    <string name="explorer_import_ctg">Książki CTG wymagają razem plików .ctg, .ctb i .cto; skopiuj wszystkie trzy do folderu DroidFish/book.</string>
+    <string name="explorer_book_file_installed">Zainstalowano %1$s i wybrano do gry</string>
+    <string name="import_book_file">Importuj plik książki…</string>
+    <string name="explorer_import_success">Zaimportowano książkę debiutów</string>
+    <string name="explorer_import_failed">Nie można zaimportować książki: %1$s</string>
+    <string name="book_import_cannot_open">Nie można otworzyć wybranego pliku</string>
+    <string name="book_import_cannot_install">Nie można zainstalować zaimportowanej książki</string>
+    <string name="book_import_game_limit">Limit importu: %1$d partii. Dla większych zbiorów użyj przygotowanej książki.</string>
+    <string name="book_import_no_games">Nie znaleziono prawidłowych partii ani wariantów debiutowych ze standardowej pozycji początkowej</string>
+    <string name="book_import_position_limit">Limit importu: %1$d pozycji. Użyj przygotowanej książki.</string>
+    <string name="book_import_cannot_store">Nie można zapisać pozycji debiutowej</string>
+    <string name="book_import_cancelled">Anulowano import książki debiutów</string>
+    <string name="book_import_size_limit">Limit importu: %1$d MB</string>
+    <string name="book_invalid_version">Nieobsługiwana wersja książki</string>
+    <string name="book_not_pawncraft">Ten plik nie jest książką debiutów Pawncraft</string>
+    <string name="book_invalid_metadata">W książce brakuje informacji o zakresie lub źródle albo są one nieprawidłowe</string>
+    <string name="book_damaged">Uszkodzona książka debiutów</string>
+    <string name="book_broken_refs">Uszkodzona książka debiutów (błędne odwołania)</string>
+    <string name="explorer_book_error">Nie można odczytać książki: %1$s</string>
+    <string name="explorer_local_no_data">Brak kontynuacji w tej książce. Możesz zaimportować większy zbiór PGN lub książkę eksploratora.</string>
+    <string name="explorer_online_description">Źródło online · wymagane połączenie z internetem i token API Lichess</string>
+    <string name="explorer_loading">Wczytywanie\u2026</string>
+    <string name="explorer_no_data">Nie znaleziono partii dla tej pozycji</string>
+    <string name="explorer_api_token_required">Wymagany token API Lichess. Ustaw go w Ustawienia → Ustawienia książki debiutów.</string>
+    <string name="explorer_player_name_required">Ustaw nazwę użytkownika Lichess w Ustawienia \u2192 Ustawienia książki debiutów, aby używać bazy Gracz</string>
+    <string name="explorer_db_lichess">Lichess</string>
+    <string name="invalid_connection_file">Nieprawidłowy plik połączenia</string>
+    <string name="import_failed">Nie udało się zaimportować pliku połączenia</string>
+    <string name="connecting_via_lan">Łączenie przez LAN</string>
+    <string name="connecting_via_upnp">Łączenie przez UPnP</string>
+    <string name="connecting_via_relay">Łączenie przez przekaźnik</string>
+    <string name="connecting_via_mdns">Łączenie przez wykrywanie mDNS</string>
+    <string name="fetch_engines">Pobierz silniki</string>
+    <string name="select_server_engine">Wybierz silnik serwera</string>
+    <string name="server_engine_selected">Silnik serwera: %s</string>
+    <string name="no_engine_selection">Serwer nie obsługuje wyboru silnika</string>
+    <string-array name="lichess_player_color_values">
+        <item>white</item>
+        <item>black</item>
+    </string-array>
+    <string-array name="lichess_player_color_texts">
+        <item>Białe</item>
+        <item>Czarne</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_values">
+        <item>masters</item>
+        <item>lichess</item>
+        <item>player</item>
+    </string-array>
+    <string-array name="lichess_explorer_db_texts">
+        <item>Mistrzowie (partie OTB, 2200+ FIDE)</item>
+        <item>Lichess (partie online)</item>
+        <item>Gracz (osobisty repertuar)</item>
+    </string-array>
+    <string name="rodent_personality_info_title">Przewodnik po osobowościach</string>
 </resources>
