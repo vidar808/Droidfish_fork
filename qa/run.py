@@ -133,6 +133,40 @@ def junit_counts(path):
     return result
 
 
+def verify_device_receipt(result, path, device, expected):
+    """A successful wrapper and child XML alone cannot prove what was installed."""
+    if not path.is_file():
+        if result["status"] == "passed":
+            result.update(status="failed", reason="missing Android device receipt")
+        return
+    result["device_receipt"] = path.name
+    try:
+        receipt = json.loads(path.read_text())
+    except (ValueError, OSError):
+        receipt = None
+    if not isinstance(receipt, dict):
+        if result["status"] == "passed":
+            result.update(status="failed", reason="invalid Android device receipt")
+        return
+    if result["status"] != "passed":
+        if receipt.get("reason"):
+            result["reason"] = " / ".join(filter(None, (result.get("reason"), str(receipt["reason"]))))
+        return
+    if not expected:
+        result.update(status="failed", reason="missing Android build artifacts")
+        return
+    if receipt.get("artifacts") != expected:
+        result.update(status="source_changed", reason="installed APKs differ from this run's build artifacts")
+        return
+    cases = receipt.get("cases")
+    child = result.get("child_tests") or {}
+    if (receipt.get("passed") is not True or receipt.get("serial") != device
+            or not isinstance(cases, list) or not cases
+            or receipt.get("executed_tests") != len(cases) or len(cases) != child.get("tests")
+            or any(not isinstance(case, dict) or case.get("code") != 0 for case in cases)):
+        result.update(status="failed", reason="failed or incomplete Android device receipt")
+
+
 def terminate_group(proc):
     """Stop only the process group created for this suite, including children."""
     try:
@@ -332,12 +366,8 @@ def main(argv=None):
                     result.update(status="failed", reason="child test report missing, empty, failed or skipped")
             if suite.get("device_receipt"):
                 receipt_path = destination / suite["device_receipt"]
-                if receipt_path.exists():
-                    receipt = json.loads(receipt_path.read_text())
-                    result["device_receipt"] = suite["device_receipt"]
-                    expected = states.get("android-build", {}).get("artifacts", {})
-                    if expected and receipt["artifacts"] != expected:
-                        result.update(status="source_changed", reason="installed APKs differ from this run's build artifacts")
+                verify_device_receipt(result, receipt_path, args.device,
+                                      states.get("android-build", {}).get("artifacts", {}))
             states[name] = result
             print(f"{name}: {result['status']}", flush=True)
     except KeyboardInterrupt:

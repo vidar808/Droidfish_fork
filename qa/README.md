@@ -121,7 +121,21 @@ Bundled-engine acceptance follows the app's `ucinewgame` initialization sequence
 .venv-qa/bin/python -m qa.android.probe_rodent --device emulator-5580 --output qa/results/rodent-probe
 ```
 
-`android-ui` runs `BoardAccessibilityTest`, `BoardAnimationTest`, `MateAnalysisDisplayTest`, `GameContinuityTest`, `GameRecoveryTest`, `PgnRecoveryTest`, `MoveHistoryTest` and `GameEditingTest`. Game editing covers both board menus, Ctrl+E, a labeled accessibility action, draft validation, cancellation and preserving the selected line through reordering and deletion. See UX-02b for the small-screen keyboard check. The move history tests use real Tab and arrow events, compare repeated moves across branches and check scroll bounds, disabled content and stale accessibility actions. The PGN cases compare the annotated game and save hash after picker cancellation, provider failure and a failed local save. Recovery cases recreate the editor with an unfinished position and exercise the controller against missing, truncated and superseded snapshots. Test real process termination separately with GAME-04 and DATA-02 in [the manual checks](manual-checks.md). Keyboard moves are injected through Android; the final-animation check compares the displayed board before/after an unrelated invalidate, and mate analysis must finish on the controller's latest complete line. These establish particular regressions, not a physical-device FPS budget.
+### Android test groups
+
+The following suites each install the two APKs once. Each group starts its own instrumentation process. The order below follows the runner. Limits are in seconds. Pytest allows an additional 60 seconds for setup and reporting. The outer runner allows another 30 seconds for process startup and shutdown.
+
+| Suite | Groups and case counts | Per group | Pytest | Runner |
+| --- | --- | ---: | ---: | ---: |
+| `android-gameplay-configuration` | White presets (6), Black presets (6), settings and strength (9) | 90 | 330 | 360 |
+| `android-ui` | Board and animation (8), history and recovery (13), editing (9), final mate line (1) | 120 | 540 | 570 |
+| `android-talkback` (opt-in) | Board, rotation and editing (1), opening book (1) | 120 | 300 | 330 |
+
+Open `*.receipt.json` for the case list, APK hashes, serial, group timings and outcome. Configuration uses the prefix `android-configuration`. Each command appends to `*.instrumentation.txt` under its group name. The receipt and device JUnit file record the cases completed so far. A missing, repeated, skipped or failed method, an incomplete total or a deadline stops the suite. A partial receipt remains a failure even when the cases that finished passed. Keep failed artifacts and use a new output directory for any repeat.
+
+When adding or renaming a device test, update its group in `qa/android/test_capability_*.py` and the corresponding checks in `qa/system/test_android_groups.py`. The runner sends explicit method names to Android. Groups do not share a running activity or depend on state left by a previous group.
+
+`android-ui` checks accessible squares, keyboard navigation, the displayed animation frame and the final mate line. It also covers repeated moves across variations, scrolling and stale actions, editing and cancellation, unfinished positions, game recovery and failed PGN saves. For physical keyboard, process termination and file provider coverage see UX-02b, GAME-04 and DATA-02 in [the manual checks](manual-checks.md).
 
 `android-books` runs `BookChooserTest` separately so its dialog transitions have their own results. It exercises keyboard selection, cancellation, missing and restored sources, the board warning after file loss, and invalid imports with a simulated document picker. Run it with `python qa/run.py --suite android-build --suite android-books --device emulator-5580 --strict`. It uses synthetic files and needs no account. Check a real provider and large text separately with BOOK-01a.
 
@@ -131,7 +145,9 @@ Actual TalkBack is opt-in because prepared emulators may not include it. On a di
 .venv-qa/bin/python qa/run.py --suite android-build --suite android-talkback --device emulator-5580 --strict
 ```
 
-A separate TalkBack case opens Select Opening Book, explores the unchecked ECO row, activates it and verifies the selection on return. The board case also explores the annotated c6 variation, rotates with focus on the move and double-taps to change the position. It checks the accessibility label and action. Speech quality still needs a listening check. The API 34 test uses Android’s hidden input-filter test API (`--no-hidden-api-checks` for the instrumented test process): ordinary `injectInputEvent` bypasses that filter and cannot validate TalkBack gestures. This test mechanism is confined to the disposable emulator. It preserves existing accessibility-service settings, enables TalkBack, checks touch exploration, explores/double-taps squares to play in both board orientations, then restores settings in teardown. UiAutomation keeps other accessibility services active. A missing TalkBack package is a recorded gap, not a simulated pass. This board test does not qualify every dialog, locale or switch-access service.
+The two cases use TalkBack touch exploration and double taps through Android’s input-filter test API. The first plays moves from both sides, rotates the board and editor, follows an annotated variation and opens Edit Game. The second opens Select Opening Book, activates ECO openings and checks the saved preference on return. The drawer shares the board window. The test waits for accessibility focus inside that drawer and checks that the intended row stays in place. A chooser must have its own focused window. Waiting never repeats the activation.
+
+Search `android-talkback.instrumentation.txt` for `boardGesture=` to follow the window IDs, elapsed waits, explored targets and verified focus. The first number is Android uptime in milliseconds. A missing package is a coverage gap. The test restores accessibility settings on normal teardown. If an emulator or instrumentation process is killed, check its service settings before reuse. Verify spoken feedback and the experience of changing windows separately with UX-02c.
 
 The capability map is [capabilities.json](capabilities.json). Device and release checks remain in [manual-checks.md](manual-checks.md) and [issue #3](https://github.com/vidar808/pawncraft/issues/3). Passing loopback tests does not establish public WAN routing, real-camera pairing, rating calibration or process-death recovery.
 

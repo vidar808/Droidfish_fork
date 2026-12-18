@@ -57,7 +57,11 @@
         "qa/run.py",
         "qa/system/*.py",
         "qa/android/capability_support.py",
-        "qa/conftest.py"
+        "qa/conftest.py",
+        "qa/android/test_capability_configuration.py",
+        "qa/android/test_capability_talkback.py",
+        "qa/android/test_capability_ui.py",
+        "droidfish/DroidFishApp/src/androidTest/java/org/petero/droidfish/*Test.java"
       ],
       "command": [
         "{python}",
@@ -471,7 +475,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 300,
+      "timeout": 360,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",
@@ -528,7 +532,7 @@
     },
     {
       "id": "android-ui",
-      "description": "Square accessibility, keyboard moves, completed animation and final mate PV on screen",
+      "description": "Board navigation, game recovery, editing and final mate display in separate device runs",
       "cwd": "qa",
       "requires": [
         "adb"
@@ -537,7 +541,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 240,
+      "timeout": 570,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",
@@ -570,7 +574,7 @@
       "depends": [
         "android-build"
       ],
-      "timeout": 180,
+      "timeout": 330,
       "inputs": [
         "qa/conftest.py",
         "qa/android/capability_support.py",

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 
@@ -56,40 +57,102 @@ def device_cases(raw):
 
 
 def instrumentation(name, classes, extra=(), timeout=180):
+    return _run(name, {name: classes}, extra, timeout, exact=False)
+
+
+def grouped_instrumentation(name, groups, *, timeout, extra=()):
+    """Install once and run each named group exactly once, with its own deadline."""
+    selectors = {
+        group: [f"org.petero.droidfish.{cls}#{method}"
+                for cls, methods in members.items() for method in methods]
+        for group, members in groups.items()
+    }
+    all_methods = [method for methods in selectors.values() for method in methods]
+    assert selectors and all(selectors.values()), "empty instrumentation group"
+    assert len(set(all_methods)) == len(all_methods), "duplicate instrumentation method"
+    return _run(name, selectors, extra, timeout, exact=True)
+
+
+def _device_run(selectors, extra, timeout):
+    command = ["shell", "am", "instrument", "-w", "-r", "-e", "class", ",".join(selectors), *extra, RUNNER]
+    try:
+        p = adb(*command, timeout=timeout)
+        return p.returncode, p.stdout + p.stderr
+    except subprocess.TimeoutExpired as e:
+        # subprocess can provide partial output as bytes even in text mode.
+        def text(value):
+            return value.decode(errors="replace") if isinstance(value, bytes) else value or ""
+        return None, text(e.stdout) + text(e.stderr)
+
+
+def _run(name, groups, extra, timeout, *, exact):
     paths = install()
     installed = {str(path.relative_to(ROOT)): digest(path) for path in paths}
     output = Path(os.environ.get("QA_RESULTS", str(ROOT / "qa/results/manual")))
     output.mkdir(parents=True, exist_ok=True)
-    command = ["shell", "am", "instrument", "-w", "-r", "-e", "class", ",".join(classes), *extra, RUNNER]
-    p = adb(*command, timeout=timeout)
-    raw = p.stdout + p.stderr
-    (output / (name + ".instrumentation.txt")).write_text(raw)
-    count = re.search(r"OK \((\d+) tests?\)", raw)
-    cases = device_cases(raw)
-    suite = ET.Element("testsuite", name=name, tests=str(len(cases)))
-    for case in cases:
+    classes = list(dict.fromkeys(s.split("#")[0] for selectors in groups.values() for s in selectors))
+    runs, cases = [], []
+    receipt = dict(serial=os.environ.get("QA_ANDROID_SERIAL"), selected_classes=classes,
+                   artifacts=installed, groups=runs, cases=cases, passed=False)
+    raw_path = output / (name + ".instrumentation.txt")
+    with raw_path.open("w") as log:
+        for group, selectors in groups.items():
+            if exact:
+                log.write(f"--- {group} (limit {timeout}s) ---\n")
+                log.flush()
+            started = time.monotonic()
+            code, raw = _device_run(selectors, extra, timeout)
+            seconds = round(time.monotonic() - started, 3)
+            log.write(raw)
+            log.flush()
+            completed = device_cases(raw)
+            cases.extend(completed)
+            actual = [c["classname"] + "#" + c["name"] for c in completed]
+            counts = re.findall(r"^OK \((\d+) tests?\)\s*$", raw, re.MULTILINE)
+            reason = None
+            if code is None:
+                reason = f"timed out after {timeout}s"
+            elif code or any(c["code"] for c in completed):
+                reason = "instrumentation failed or skipped cases"
+            elif not completed or counts != [str(len(completed))]:
+                reason = "missing or inconsistent instrumentation total"
+            elif exact and sorted(selectors) != sorted(actual):
+                reason = f"expected {selectors}, received {actual}"
+            changed = installed != {str(p.relative_to(ROOT)): digest(p) for p in paths}
+            if changed:
+                reason = "APK files changed during instrumentation"
+            runs.append(dict(name=group, selectors=selectors, seconds=seconds, timeout=timeout,
+                             executed_tests=len(completed), exit_code=code, passed=not reason, reason=reason))
+            receipt.update(executed_tests=len(cases), failures=sum(c["code"] in (-1, -2) for c in cases),
+                           exit_code=code, passed=not reason and len(runs) == len(groups))
+            if reason:
+                receipt["reason"] = f"{group}: {reason}"
+            # Checkpoint before starting the next command. A partial run cannot pass.
+            _write_results(output, name, receipt)
+            if reason:
+                try:
+                    if code is None:
+                        # A killed adb client can leave the instrumented app running.
+                        adb("shell", "am", "force-stop", PACKAGE, timeout=10)
+                    screen = adb("exec-out", "screencap", "-p", binary=True, timeout=10)
+                    if screen.returncode == 0:
+                        (output / (name + ".failure.png")).write_bytes(screen.stdout)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    log.write(f"\nFailure diagnostics unavailable: {exc}\n")
+                raise AssertionError(f"{receipt['reason']}\n{raw[-12000:]}")
+    return receipt
+
+
+def _write_results(output, name, receipt):
+    suite = ET.Element("testsuite", name=name, tests=str(receipt["executed_tests"]))
+    for case in receipt["cases"]:
         node = ET.SubElement(suite, "testcase", classname=case["classname"], name=case["name"])
         if case["code"] in (-3, -4):
             ET.SubElement(node, "skipped", message=case["message"])
         elif case["code"] < 0:
             ET.SubElement(node, "failure", message=case["message"]).text = case["message"]
     ET.ElementTree(suite).write(output / (name + ".device.xml"), encoding="utf-8", xml_declaration=True)
-    receipt = dict(serial=os.environ.get("QA_ANDROID_SERIAL"), selected_classes=classes,
-                   executed_tests=len(cases), failures=sum(c["code"] in (-1, -2) for c in cases),
-                   cases=cases, exit_code=p.returncode,
-                   passed=p.returncode == 0 and count is not None and bool(cases)
-                          and len(cases) == int(count[1]) and all(c["code"] == 0 for c in cases),
-                   artifacts=installed)
-    if installed != {str(path.relative_to(ROOT)): digest(path) for path in paths}:
-        receipt.update(passed=False, reason="APK files changed during instrumentation; not accepted")
     (output / (name + ".receipt.json")).write_text(json.dumps(receipt, indent=2) + "\n")
-    if not receipt["passed"]:
-        screen = adb("exec-out", "screencap", "-p", binary=True)
-        if screen.returncode == 0:
-            (output / (name + ".failure.png")).write_bytes(screen.stdout)
-    assert receipt["passed"], raw[-12000:]
-    assert receipt["executed_tests"] > 0
-    return receipt
 
 
 def digest(path):

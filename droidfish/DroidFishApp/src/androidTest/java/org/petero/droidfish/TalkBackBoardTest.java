@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -62,13 +63,22 @@ public class TalkBackBoardTest extends BoardTestFixture {
     @Test public void talkBackCanChooseOpeningBook() throws Exception {
         withTalkBack(() -> {
             openMenu(R.id.white_clock, Gravity.LEFT, R.string.board_main_menu, R.string.white);
-            activateText(R.string.option_select_book, false);
-            activateText(R.string.eco_book, true);
+            activateText(R.string.option_select_book, R.id.left_drawer);
+            activateText(R.string.eco_book, 0);
             TestWindows.awaitFocus(instrumentation, activity);
             awaitWindow(board);
+            awaitInitialFocus(windowId(board));
             assertEquals("eco:", preferences.getString("bookFile", ""));
-            android.util.Log.i("BoardGesture", "TalkBack selected ECO openings and returned to the board");
+            trace("TalkBack selected ECO openings and returned to the board");
         });
+    }
+
+    // Keep the transition evidence in am instrument output even when logcat wraps.
+    private void trace(String message) {
+        android.util.Log.i("BoardGesture", message);
+        Bundle evidence = new Bundle();
+        evidence.putString("boardGesture", SystemClock.uptimeMillis() + " " + message);
+        instrumentation.sendStatus(2, evidence);
     }
 
     private void withTalkBack(Runnable check) throws Exception {
@@ -135,7 +145,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             assertEquals(sq("e2"), board.selectedSquare);
         });
         awaitExploration(windowId(board), cellBounds(board, sq("e2")), "e2,");
-        android.util.Log.i("BoardGesture", "Rotation kept e2 selection and TalkBack focus");
+        trace("Rotation kept e2 selection and TalkBack focus");
     }
 
     private void navigateHistory() {
@@ -159,7 +169,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             assertEquals(Piece.BPAWN, board.pos.getPiece(sq("c6")));
             assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e5")));
         });
-        android.util.Log.i("BoardGesture", "TalkBack followed annotated c6 through rotation and activated it");
+        trace("TalkBack followed annotated c6 through rotation and activated it");
     }
 
     private Rect moveBounds(String label) {
@@ -210,7 +220,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             node.recycle();
         });
         explore(windowId(board), bounds, activity.getString(color));
-        doubleTap(bounds);
+        activate(bounds, activity.getString(menu));
         DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
         long deadline = SystemClock.uptimeMillis() + 4000;
         boolean[] open = new boolean[1];
@@ -220,48 +230,123 @@ public class TalkBackBoardTest extends BoardTestFixture {
             SystemClock.sleep(50);
         } while (SystemClock.uptimeMillis() < deadline);
         assertTrue("Double tap must open " + activity.getString(menu), open[0]);
-        android.util.Log.i("BoardGesture", "Opened " + activity.getString(menu) + " by double tap");
+        trace("Opened " + activity.getString(menu) + " by double tap");
     }
 
-    private void activateText(int text, boolean inChooser) {
+    // The board and both drawers share a window. The drawer can be fully open
+    // before TalkBack moves focus away from the clock that opened it.
+    private boolean inDrawer(AccessibilityNodeInfo node, AccessibilityNodeInfo drawer) {
+        if (drawer == null) return true;  // A separate dialog has its own window.
+        AccessibilityNodeInfo parent = node.getParent();
+        while (parent != null) {
+            boolean match = drawer.equals(parent);
+            AccessibilityNodeInfo next = match ? null : parent.getParent();
+            parent.recycle();
+            if (match) return true;
+            parent = next;
+        }
+        return false;
+    }
+
+    private Rect actionBounds(AccessibilityNodeInfo root, AccessibilityNodeInfo drawer,
+                              String label, StringBuilder state) {
+        AccessibilityNodeInfo focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+        try {
+            state.append(", focus ").append(focus == null ? "absent" : "in " + focus.getWindowId());
+            if (focus == null || focus.getWindowId() != root.getWindowId() || !focus.isVisibleToUser()
+                    || !inDrawer(focus, drawer)) {
+                state.append(drawer == null ? ", waiting for dialog focus" : ", waiting for drawer focus");
+                return null;
+            }
+        } finally {
+            if (focus != null) focus.recycle();
+        }
+
+        Rect bounds = null;
+        for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+            try {
+                if (!node.isVisibleToUser() || !node.isEnabled() || !label.contentEquals(node.getText())
+                        || !inDrawer(node, drawer)) continue;
+                assertNull("Ambiguous visible action " + label, bounds);
+                if (drawer == null) {
+                    assertTrue(node.isCheckable());
+                    assertFalse(node.isChecked());
+                }
+                bounds = new Rect();
+                node.getBoundsInScreen(bounds);
+            } finally {
+                node.recycle();
+            }
+        }
+        state.append(", target ").append(bounds);
+        return bounds;
+    }
+
+    private void activateText(int text, int drawerId) {
         String label = activity.getString(text);
         int boardWindow = windowId(board);
-        long deadline = SystemClock.uptimeMillis() + 6000;
-        do {
-            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-            if (root != null) {
-                int window = root.getWindowId();
-                Rect bounds = new Rect();
-                if ((window != boardWindow) == inChooser && activity.getPackageName().equals(root.getPackageName())) {
-                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
-                        if (node.isVisibleToUser() && label.contentEquals(node.getText())) {
-                            assertTrue("Ambiguous visible action " + label, bounds.isEmpty());
-                            if (inChooser) {
-                                assertTrue(node.isCheckable());
-                                assertFalse(node.isChecked());
-                            }
-                            node.getBoundsInScreen(bounds);
-                        }
-                        node.recycle();
+        boolean dialog = drawerId == 0;
+        AccessibilityNodeInfo[] drawer = new AccessibilityNodeInfo[1];
+        if (!dialog)
+            main(() -> drawer[0] = activity.findViewById(drawerId).createAccessibilityNodeInfo());
+        long start = SystemClock.uptimeMillis();
+        int previousWindow = -1;
+        Rect previousBounds = null;
+        StringBuilder last = new StringBuilder();
+        try {
+            do {
+                AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+                int window = root == null ? -1 : root.getWindowId();
+                Rect bounds = null;
+                last.setLength(0);
+                last.append("active window ").append(window).append(", board ").append(boardWindow);
+                if (root != null) {
+                    try {
+                        if (dialog == (window != boardWindow) && activity.getPackageName().equals(root.getPackageName()))
+                            bounds = actionBounds(root, drawer[0], label, last);
+                    } finally {
+                        root.recycle();
                     }
                 }
-                root.recycle();
-                if (!bounds.isEmpty()) {
-                    if (inChooser) awaitInitialFocus(window);
+                // A transient window or a moving row must start a new pair of observations.
+                if (bounds != null && !bounds.isEmpty() && window == previousWindow
+                        && bounds.equals(previousBounds)) {
+                    trace("Ready " + label + " after " +
+                            (SystemClock.uptimeMillis() - start) + " ms, " + last);
                     explore(window, bounds, label);
-                    doubleTap(bounds);
+                    activate(bounds, label);
                     return;
                 }
-            }
-            SystemClock.sleep(50);
-        } while (SystemClock.uptimeMillis() < deadline);
-        fail("Missing visible action " + label);
+                previousWindow = window;
+                previousBounds = bounds;
+                SystemClock.sleep(50);
+            } while (SystemClock.uptimeMillis() - start < 6000);
+            fail("No stable action " + label + ", " + last);
+        } finally {
+            if (drawer[0] != null) drawer[0].recycle();
+        }
+    }
+
+    private void activate(Rect bounds, String label) {
+        try {
+            // Ignore a delayed end from the preceding exploration.
+            boolean[] started = {false};
+            AccessibilityEvent end = automation.executeAndWaitForEvent(() -> doubleTap(bounds), event -> {
+                int type = event.getEventType();
+                if (type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) started[0] = true;
+                return started[0] && type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END;
+            }, 4000);
+            end.recycle();
+            trace("Touch interaction ended for " + label);
+        } catch (TimeoutException e) {
+            throw new AssertionError("No complete touch interaction after double tap on " + label, e);
+        }
     }
 
     private void openSelectedMoveEditor() {
         openGameActions();
         awaitWindow(board);
-        activateText(R.string.edit_game, false);
+        activateText(R.string.edit_game, R.id.right_drawer);
         AccessibilityNodeInfo root;
         String target = activity.getString(R.string.edit_selected_move, "1... c6");
         long deadline = SystemClock.uptimeMillis() + 6000;
@@ -272,7 +357,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                         !root.findAccessibilityNodeInfosByText(target).isEmpty();
                 root.recycle();
                 if (opened) {
-                    android.util.Log.i("BoardGesture", "TalkBack opened Edit Game for selected 1... c6");
+                    trace("TalkBack opened Edit Game for selected 1... c6");
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
                     awaitWindow(board);
                     return;
@@ -362,10 +447,11 @@ public class TalkBackBoardTest extends BoardTestFixture {
         do {
             AccessibilityNodeInfo current = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
             if (current != null) {
-                boolean ready = current.getWindowId() == window;
+                boolean ready = current.getWindowId() == window && current.isVisibleToUser()
+                        && activity.getPackageName().equals(current.getPackageName());
                 current.recycle();
                 if (ready) {
-                    android.util.Log.i("BoardGesture", "Initial TalkBack focus in " + window);
+                    trace("Initial TalkBack focus in " + window);
                     return;
                 }
             }
@@ -387,7 +473,10 @@ public class TalkBackBoardTest extends BoardTestFixture {
                 last = desc + " at " + actual + " in window " + node.getWindowId();
                 boolean match = node.getWindowId() == window && bounds.equals(actual) && desc.startsWith(label);
                 node.recycle();
-                if (match) return;
+                if (match) {
+                    android.util.Log.i("BoardGesture", "Focused " + label + " in " + window + " " + bounds);
+                    return;
+                }
             }
             SystemClock.sleep(50);
         } while (SystemClock.uptimeMillis() < deadline);
@@ -410,8 +499,8 @@ public class TalkBackBoardTest extends BoardTestFixture {
     private void explore(int window, Rect bounds, String label) {
         float x = bounds.exactCenterX(), y = bounds.exactCenterY();
         float offset = Math.min(bounds.width(), bounds.height()) / 4f;
+        trace("Explore " + label + " in " + window + " " + bounds);
         long down = SystemClock.uptimeMillis();
-        android.util.Log.i("BoardGesture", "Explore " + label + " in " + window + " " + bounds);
         // Wait for Android to interpret the held finger as exploration before
         // moving it. A slow service must not see the move as a swipe or tap.
         try {
@@ -420,17 +509,21 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     event -> event.getEventType() == AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START,
                     4000);
             gesture.recycle();
+            android.util.Log.i("BoardGesture", "Exploration started for " + label + " after " +
+                    (SystemClock.uptimeMillis() - down) + " ms");
             touch(down, MotionEvent.ACTION_MOVE, x + offset, y);
             SystemClock.sleep(100);
             touch(down, MotionEvent.ACTION_MOVE, x, y);
             awaitExploration(window, bounds, label);
         } catch (TimeoutException e) {
-            throw new AssertionError("Touch exploration never started for " + label, e);
+            throw new AssertionError("Touch exploration never started for " + label
+                    + " at " + bounds + " in window " + window, e);
         } finally {
             touch(down, MotionEvent.ACTION_UP, x, y);
         }
         SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout() + 50);
         awaitExploration(window, bounds, label);
+        trace("Verified focus on " + label + " in " + window + " after exploration");
     }
 
     private void doubleTap(Rect bounds) {
@@ -473,7 +566,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
                     && event.getWindowId() == window && event.getContentDescription() != null
                     && event.getContentDescription().toString().startsWith(label), 4000);
             click.recycle();
-            android.util.Log.i("BoardGesture", "Clicked " + label + " after " +
+            trace("Clicked " + label + " after " +
                     (SystemClock.uptimeMillis() - start) + " ms from first tap");
         } catch (TimeoutException e) {
             throw new AssertionError("Double tap produced no matching click on " + label +
