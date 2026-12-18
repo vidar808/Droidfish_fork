@@ -58,7 +58,9 @@ public class Preferences extends PreferenceActivity {
             super.onCreate(savedInstanceState);
             addPreferencesFromResource(R.xml.preferences);
             findPreference("bookFile").setOnPreferenceClickListener(pref -> {
-                new BookChooser(getActivity()).create(false, this::updateBook).show();
+                AlertDialog chooser = new BookChooser(getActivity()).create(false, this::updateBook);
+                chooser.setOnCancelListener(d -> updateBook());
+                chooser.show();
                 return true;
             });
             findPreference("importBook").setOnPreferenceClickListener(pref -> {

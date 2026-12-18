@@ -10,7 +10,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import org.petero.droidfish.DroidFishApp;
 import org.petero.droidfish.FileUtil;
 import org.petero.droidfish.R;
 import org.petero.droidfish.book.BookOptions;
@@ -121,23 +123,44 @@ public final class BookChooser {
                 return row;
             }
         };
-        return new AlertDialog.Builder(activity)
+        final int savedRow = checked;
+        AlertDialog chooser = new AlertDialog.Builder(activity)
                 .setTitle(R.string.book_for_play)
-                .setSingleChoiceItems(rows, checked, (dialog, item) -> {
+                .setSingleChoiceItems(rows, savedRow, (dialog, item) -> {
                     String choice = choices.get(item);
                     String resolved = UserBookFiles.resolve(choice);
                     if (!available(resolved)) {
+                        // ListView already checked the tapped row. A file can disappear
+                        // while this window is open, including the current book.
+                        ((AlertDialog) dialog).getListView().setItemChecked(savedRow, true);
+                        String message = activity.getString(R.string.book_unavailable, label(resolved));
+                        labels.set(item, message);
+                        labels.set(savedRow, summary());
+                        rows.notifyDataSetChanged();
                         new AlertDialog.Builder(activity)
-                                .setMessage(activity.getString(R.string.book_unavailable, label(resolved)))
+                                .setMessage(message)
                                 .setPositiveButton(android.R.string.ok, null).show();
                         return;
                     }
-                    if (!resolved.equals(selected)) prefs.edit().putString("bookFile", choice).apply();
+                    boolean changed = !resolved.equals(selected);
+                    if (changed) prefs.edit().putString("bookFile", choice).apply();
                     onSelected.run();
                     dialog.dismiss();
+                    if (changed) {
+                        String confirmation = "nobook:".equals(resolved)
+                                ? activity.getString(R.string.book_play_off)
+                                : activity.getString(R.string.book_play_selected, label(resolved));
+                        DroidFishApp.toast(confirmation, Toast.LENGTH_SHORT);
+                    }
                 })
-                .setNegativeButton(R.string.book_cancel, null)
+                .setNegativeButton(R.string.book_cancel, (d, which) -> d.cancel())
                 .setPositiveButton(R.string.explorer_import, (d, which) -> startImport(activity, flipped))
                 .create();
+        chooser.setOnShowListener(d -> {
+            // A checked radio button and the keyboard cursor are independent.
+            if (!chooser.getListView().isInTouchMode())
+                chooser.getListView().setSelection(savedRow);
+        });
+        return chooser;
     }
 }

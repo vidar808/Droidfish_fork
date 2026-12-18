@@ -2739,11 +2739,14 @@ public class DroidFish extends AppCompatActivity
     }
 
     private Dialog selectBookDialog() {
-        return new BookChooser(this).create(boardFlipped, () -> {
+        AlertDialog chooser = new BookChooser(this).create(boardFlipped, () -> {
             bookOptions.filename = BookOptions.normalizeFilename(
                     settings.getString("bookFile", BookOptions.DEFAULT_FILENAME));
             setBookOptions();
         });
+        // The saved file may have changed while the picker was open.
+        chooser.setOnCancelListener(d -> setBookOptions());
+        return chooser;
     }
 
     private Dialog selectEngineDialog(final boolean abortOnCancel) {

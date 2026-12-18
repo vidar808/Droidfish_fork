@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
@@ -37,6 +38,40 @@ public class TalkBackBoardTest extends BoardTestFixture {
             "com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService";
 
     @Test public void talkBackCanPlayInBothOrientations() throws Exception {
+        withTalkBack(() -> {
+            for (boolean flipped : new boolean[]{false, true}) {
+                main(() -> reset(flipped));
+                instrumentation.waitForIdleSync();
+                exploreAndDoubleTap(board, sq("e2"), "e2,");
+                main(() -> assertEquals(sq("e2"), board.selectedSquare));
+                if (!flipped) rotatePlayBoard();
+                exploreAndDoubleTap(board, sq("e4"), "e4,");
+                main(() -> {
+                    assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
+                    assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
+                });
+            }
+            checkGameActions();
+            editWithTalkBack();
+            navigateHistory();
+            openSelectedMoveEditor();
+            android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
+        });
+    }
+
+    @Test public void talkBackCanChooseOpeningBook() throws Exception {
+        withTalkBack(() -> {
+            openMenu(R.id.white_clock, Gravity.LEFT, R.string.board_main_menu, R.string.white);
+            activateText(R.string.option_select_book, false);
+            activateText(R.string.eco_book, true);
+            TestWindows.awaitFocus(instrumentation, activity);
+            awaitWindow(board);
+            assertEquals("eco:", preferences.getString("bookFile", ""));
+            android.util.Log.i("BoardGesture", "TalkBack selected ECO openings and returned to the board");
+        });
+    }
+
+    private void withTalkBack(Runnable check) throws Exception {
         Assume.assumeTrue("Run with -e talkback true on a disposable emulator with TalkBack installed",
                 "true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("talkback")));
         android.content.ContentResolver resolver = activity.getContentResolver();
@@ -69,23 +104,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             assertTrue("TalkBack did not enable touch exploration", manager.isTouchExplorationEnabled());
             awaitWindow(board);
             awaitInitialFocus(windowId(board));
-            for (boolean flipped : new boolean[]{false, true}) {
-                main(() -> reset(flipped));
-                instrumentation.waitForIdleSync();
-                exploreAndDoubleTap(board, sq("e2"), "e2,");
-                main(() -> assertEquals(sq("e2"), board.selectedSquare));
-                if (!flipped) rotatePlayBoard();
-                exploreAndDoubleTap(board, sq("e4"), "e4,");
-                main(() -> {
-                    assertEquals(Piece.EMPTY, board.pos.getPiece(sq("e2")));
-                    assertEquals(Piece.WPAWN, board.pos.getPiece(sq("e4")));
-                });
-            }
-            checkGameActions();
-            editWithTalkBack();
-            navigateHistory();
-            openSelectedMoveEditor();
-            android.util.Log.i("TalkBackBoardTest", "Actual TalkBack exploration/double-tap moves passed in both orientations");
+            check.run();
         } finally {
             Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services);
             Settings.Secure.putString(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, enabled);
@@ -178,44 +197,72 @@ public class TalkBackBoardTest extends BoardTestFixture {
     }
 
     private void openGameActions() {
-        View clock = activity.findViewById(R.id.black_clock);
+        openMenu(R.id.black_clock, Gravity.RIGHT, R.string.board_game_menu, R.string.black);
+    }
+
+    private void openMenu(int trigger, int side, int menu, int color) {
+        View clock = activity.findViewById(trigger);
         Rect bounds = new Rect();
         main(() -> {
             AccessibilityNodeInfo node = clock.createAccessibilityNodeInfo();
-            assertTrue(node.getContentDescription().toString().contains(activity.getString(R.string.board_game_menu)));
+            assertTrue(node.getContentDescription().toString().contains(activity.getString(menu)));
             node.getBoundsInScreen(bounds);
             node.recycle();
         });
-        explore(windowId(board), bounds, activity.getString(R.string.black));
+        explore(windowId(board), bounds, activity.getString(color));
         doubleTap(bounds);
         DrawerLayout drawers = activity.findViewById(R.id.drawer_layout);
         long deadline = SystemClock.uptimeMillis() + 4000;
         boolean[] open = new boolean[1];
         do {
-            main(() -> open[0] = drawers.isDrawerOpen(android.view.Gravity.RIGHT));
+            main(() -> open[0] = drawers.isDrawerOpen(side));
             if (open[0]) break;
             SystemClock.sleep(50);
         } while (SystemClock.uptimeMillis() < deadline);
-        assertTrue("Double tap must open Game actions", open[0]);
-        android.util.Log.i("BoardGesture", "Opened Game actions by double tap");
+        assertTrue("Double tap must open " + activity.getString(menu), open[0]);
+        android.util.Log.i("BoardGesture", "Opened " + activity.getString(menu) + " by double tap");
+    }
+
+    private void activateText(int text, boolean inChooser) {
+        String label = activity.getString(text);
+        int boardWindow = windowId(board);
+        long deadline = SystemClock.uptimeMillis() + 6000;
+        do {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                int window = root.getWindowId();
+                Rect bounds = new Rect();
+                if ((window != boardWindow) == inChooser && activity.getPackageName().equals(root.getPackageName())) {
+                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+                        if (node.isVisibleToUser() && label.contentEquals(node.getText())) {
+                            assertTrue("Ambiguous visible action " + label, bounds.isEmpty());
+                            if (inChooser) {
+                                assertTrue(node.isCheckable());
+                                assertFalse(node.isChecked());
+                            }
+                            node.getBoundsInScreen(bounds);
+                        }
+                        node.recycle();
+                    }
+                }
+                root.recycle();
+                if (!bounds.isEmpty()) {
+                    if (inChooser) awaitInitialFocus(window);
+                    explore(window, bounds, label);
+                    doubleTap(bounds);
+                    return;
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Missing visible action " + label);
     }
 
     private void openSelectedMoveEditor() {
         openGameActions();
         awaitWindow(board);
-        String label = activity.getString(R.string.edit_game);
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        assertNotNull(root);
-        Rect bounds = new Rect();
-        for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
-            if (node.isVisibleToUser() && label.contentEquals(node.getText()))
-                node.getBoundsInScreen(bounds);
-            node.recycle();
-        }
-        root.recycle();
-        assertFalse("Edit Game missing from Game actions", bounds.isEmpty());
-        explore(windowId(board), bounds, label);
-        doubleTap(bounds);
+        activateText(R.string.edit_game, false);
+        AccessibilityNodeInfo root;
         String target = activity.getString(R.string.edit_selected_move, "1... c6");
         long deadline = SystemClock.uptimeMillis() + 6000;
         do {

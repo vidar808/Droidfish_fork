@@ -43,8 +43,15 @@ public final class BoardMenus extends DrawerLayout.SimpleDrawerListener {
     // such as Shift+Tab. Only an actual Menu press opens the main drawer.
     public static boolean handleMenuKey(DrawerLayout drawers, KeyEvent event) {
         if (event.getKeyCode() != KeyEvent.KEYCODE_MENU) return false;
-        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled())
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            // Unlike an arrow key, Menu can leave the window in touch mode.
+            // Let onDrawerOpened transfer keyboard focus from the current control.
+            if (drawers.isInTouchMode()) {
+                View current = drawers.findFocus();
+                (current != null ? current : drawers).requestFocusFromTouch();
+            }
             drawers.openDrawer(Gravity.LEFT);
+        }
         return true;
     }
 

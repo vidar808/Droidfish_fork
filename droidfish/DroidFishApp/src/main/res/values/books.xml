@@ -1,6 +1,8 @@
 <resources>
     <string name="book_cancel">@android:string/cancel</string>
     <string name="book_for_play">Book for play</string>
+    <string name="book_play_selected">Selected for play · %1$s</string>
+    <string name="book_play_off">Opening book turned off</string>
     <string name="book_formats">PGN, Pawncraft database, Polyglot or Arena</string>
     <string name="book_custom_path">Other book path</string>
     <string name="book_path_help">Choose a .bin, .abk or .ctg file by path. Relative paths start in DroidFish/book.</string>

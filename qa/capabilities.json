@@ -23,6 +23,7 @@
       "android-gameplay-configuration",
       "android-remote-gameplay",
       "android-local-engines",
+      "android-books",
       "android-ui"
     ],
     "full": [
@@ -41,6 +42,7 @@
       "android-gameplay-configuration",
       "android-remote-gameplay",
       "android-local-engines",
+      "android-books",
       "android-ui"
     ]
   },
@@ -492,6 +494,39 @@
       ]
     },
     {
+      "id": "android-books",
+      "description": "Book chooser, unavailable sources, keyboard selection and import recovery",
+      "cwd": "qa",
+      "requires": [
+        "adb"
+      ],
+      "android": true,
+      "depends": [
+        "android-build"
+      ],
+      "timeout": 240,
+      "inputs": [
+        "qa/conftest.py",
+        "qa/android/capability_support.py",
+        "qa/android/test_capability_books.py",
+        "droidfish/DroidFishApp/src/main/java/**/*.java",
+        "droidfish/DroidFishApp/src/main/res/**/*.xml",
+        "droidfish/DroidFishApp/src/androidTest/**/*.java"
+      ],
+      "child_junit": "android-books.device.xml",
+      "device_receipt": "android-books.receipt.json",
+      "command": [
+        "{python}",
+        "-m",
+        "pytest",
+        "android/test_capability_books.py",
+        "-q",
+        "-o",
+        "cache_dir={result}/cache/android-books",
+        "--junitxml={result}/android-books.xml"
+      ]
+    },
+    {
       "id": "android-ui",
       "description": "Square accessibility, keyboard moves, completed animation and final mate PV on screen",
       "cwd": "qa",
@@ -526,7 +561,7 @@
     },
     {
       "id": "android-talkback",
-      "description": "Opt-in actual TalkBack exploration and double-tap moves in both orientations",
+      "description": "Opt-in TalkBack board moves, game editing and opening-book selection",
       "cwd": "qa",
       "requires": [
         "adb"
@@ -615,6 +650,13 @@
         "android-jvm"
       ],
       "scope": "Existing LocalExplorerTest and PGN-reader cases: real local database, import preservation, result isolation and activity recreation; not live-account API acceptance."
+    },
+    {
+      "name": "Opening-book selection and import recovery",
+      "suites": [
+        "android-books"
+      ],
+      "scope": "Board and chooser, missing and restored files, keyboard, simulated document returns, retry and preservation of a working binary. Live accounts and external providers need separate checks."
     },
     {
       "name": "Explorer live API and credentials",

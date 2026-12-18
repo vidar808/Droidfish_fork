@@ -1,6 +1,8 @@
 <resources>
     <string name="book_cancel">@string/go_back</string>
     <string name="book_for_play">Buch wählen</string>
+    <string name="book_play_selected">Für die Partie ausgewählt · %1$s</string>
+    <string name="book_play_off">Eröffnungsbuch ausgeschaltet</string>
     <string name="book_formats">PGN, Pawncraft-Datenbank, Polyglot oder Arena</string>
     <string name="book_custom_path">Anderer Buchpfad</string>
     <string name="book_path_help">Pfad zur .bin-, .abk- oder .ctg-Datei. Relative Pfade beginnen in DroidFish/book.</string>

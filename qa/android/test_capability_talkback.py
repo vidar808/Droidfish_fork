@@ -10,4 +10,6 @@ def test_actual_talkback_touch_exploration_and_double_tap_moves():
     receipt = instrumentation("android-talkback", ["org.petero.droidfish.TalkBackBoardTest"],
                               extra=("-e", "talkback", "true", "--no-hidden-api-checks"), timeout=120)
     assert {(c["classname"], c["name"]) for c in receipt["cases"]} == {
-        ("org.petero.droidfish.TalkBackBoardTest", "talkBackCanPlayInBothOrientations")}
+        ("org.petero.droidfish.TalkBackBoardTest", "talkBackCanPlayInBothOrientations"),
+        ("org.petero.droidfish.TalkBackBoardTest", "talkBackCanChooseOpeningBook"),
+    }

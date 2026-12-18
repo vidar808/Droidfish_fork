@@ -7,28 +7,97 @@ import android.content.Intent;
 import android.net.Uri;
 import android.text.Spanned;
 import android.text.style.ClickableSpan;
+import android.view.KeyEvent;
+import android.view.View;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import androidx.test.espresso.Root;
 import androidx.test.espresso.intent.Intents;
 
+import org.hamcrest.Matcher;
 import org.junit.Test;
 import org.petero.droidfish.activities.BookChooser;
 import org.petero.droidfish.book.UserBookFiles;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static androidx.test.espresso.Espresso.onData;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.RootMatchers.withDecorView;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.hasToString;
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.*;
 
 public class BookChooserTest extends BoardTestFixture {
     private String selected() {
         return preferences.getString("bookFile", "");
+    }
+
+    private AlertDialog showChooser(Runnable onSelected) {
+        AtomicReference<AlertDialog> shown = new AtomicReference<>();
+        main(() -> {
+            AlertDialog dialog = new BookChooser(activity).create(false, onSelected);
+            dialog.show();
+            shown.set(dialog);
+        });
+        return shown.get();
+    }
+
+    private void choose(AlertDialog chooser, String row) {
+        onData(is(row)).inRoot(withDecorView(is(chooser.getWindow().getDecorView()))).perform(click());
+    }
+
+    // Import runs on a worker. The outgoing activity or the previous dialog may
+    // still be visible. Only wait for a dialog with this action, never replay it.
+    private void positiveButton(int label) {
+        dialogButton(android.R.id.button1, label, label);
+    }
+
+    private void dialogButton(int id, int label, int identifyingAction) {
+        Matcher<View> button = allOf(withId(id), withText(label));
+        Matcher<View> action = allOf(withId(android.R.id.button1), withText(identifyingAction));
+        Matcher<Root> dialog = allOf(isDialog(), withDecorView(hasDescendant(action)));
+        TestWindows.retry(() -> onView(button).inRoot(dialog).check(matches(isDisplayed())));
+        onView(button).inRoot(dialog).perform(click());
+    }
+
+    private void openFromBoard() {
+        onView(withId(R.id.white_clock)).perform(click());
+        onData(hasToString(activity.getString(R.string.option_select_book)))
+                .inAdapterView(withId(R.id.left_drawer)).perform(click());
+        onView(withText(R.string.book_for_play)).inRoot(isDialog()).check(matches(isDisplayed()));
+    }
+
+    private static File testBook(Activity context) throws Exception {
+        File dir = UserBookFiles.directory(context);
+        assertTrue(dir.mkdirs() || dir.isDirectory());
+        File book = File.createTempFile("qa-", ".bin", dir);
+        writeBook(book);
+        return book;
+    }
+
+    // One Polyglot record for e2-e4 in the starting position.
+    private static final byte[] RECORD = ByteBuffer.allocate(16).putLong(0x463b96181691fc9cL)
+            .putShort((short)(12 * 64 + 28)).putShort((short)1).putInt(0).array();
+
+    private static void writeBook(File file) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(file)) { out.write(RECORD); }
     }
 
     @Test public void missingSelectionIsVisibleAndCanBeChangedWithoutEnablingOnlinePlay() {
@@ -56,11 +125,156 @@ public class BookChooserTest extends BoardTestFixture {
             });
             assertEquals(saved, selected());
         }
-        AtomicBoolean applied = new AtomicBoolean();
-        main(() -> new BookChooser(activity).create(false, () -> applied.set(true)).show());
-        onView(withText(R.string.explorer_local_book)).perform(click());
-        assertTrue(applied.get());
+        AtomicInteger applied = new AtomicInteger();
+        AlertDialog chooser = showChooser(applied::incrementAndGet);
+        choose(chooser, activity.getString(R.string.explorer_local_book));
+        TestWindows.awaitFocus(instrumentation, activity);
+        assertEquals(1, applied.get());
         assertEquals("local:", selected());
+    }
+
+    @Test public void vanishedFileRestoresRadioAndCanBeRetried() throws Exception {
+        File book = testBook(activity);
+        AtomicInteger applied = new AtomicInteger();
+        try {
+            AlertDialog chooser = showChooser(applied::incrementAndGet);
+            String label = activity.getString(R.string.book_installed_name, book.getName());
+            assertTrue(book.delete());
+            choose(chooser, label);
+            positiveButton(android.R.string.ok);
+            String warning = activity.getString(R.string.book_unavailable, book.getName());
+            main(() -> {
+                ListView list = chooser.getListView();
+                assertEquals(1, list.getCheckedItemCount());
+                assertEquals(activity.getString(R.string.no_book), list.getItemAtPosition(list.getCheckedItemPosition()));
+            });
+            assertEquals(0, applied.get());
+            assertEquals("nobook:", selected());
+            writeBook(book);
+            choose(chooser, warning);
+            TestWindows.awaitFocus(instrumentation, activity);
+            assertEquals(1, applied.get());
+            assertEquals(book.getAbsolutePath(), selected());
+        } finally {
+            book.delete();
+        }
+    }
+
+    @Test public void savedFileVanishingUpdatesFallbackWithoutChangingTheSelection() throws Exception {
+        File book = testBook(activity);
+        try {
+            preferences.edit().putString("bookFile", book.getAbsolutePath()).putBoolean("bookUserOnly", false).commit();
+            AlertDialog chooser = showChooser(() -> fail("Unavailable book selected"));
+            String label = activity.getString(R.string.book_installed_name, book.getName()) +
+                    "\n" + activity.getString(R.string.book_fallback);
+            assertTrue(book.delete());
+            choose(chooser, label);
+            positiveButton(android.R.string.ok);
+            main(() -> {
+                ListView list = chooser.getListView();
+                assertEquals(activity.getString(R.string.book_missing_fallback, book.getName()),
+                        list.getItemAtPosition(list.getCheckedItemPosition()));
+            });
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            TestWindows.awaitFocus(instrumentation, activity);
+            assertEquals(book.getAbsolutePath(), selected());
+        } finally {
+            book.delete();
+        }
+    }
+
+    @Test public void boardCancelRechecksActiveFileAndRefreshesHint() throws Exception {
+        File book = testBook(activity);
+        try {
+            openFromBoard();
+            String label = activity.getString(R.string.book_installed_name, book.getName());
+            onData(is(label)).inRoot(isDialog()).perform(click());
+            TestWindows.awaitFocus(instrumentation, activity);
+            assertEquals(book.getAbsolutePath(), selected());
+            openFromBoard();
+            assertTrue(book.delete());
+            dialogButton(android.R.id.button2, R.string.book_cancel, R.string.explorer_import);
+            TestWindows.awaitFocus(instrumentation, activity);
+            assertEquals(book.getAbsolutePath(), selected());
+            main(() -> {
+                TextView panel = activity.findViewById(R.id.thinking);
+                String text = panel.getText().toString();
+                int message = preferences.getBoolean("bookUserOnly", false)
+                        ? R.string.book_missing_strict : R.string.book_missing_fallback;
+                assertTrue(text, text.contains(activity.getString(message, book.getName())));
+            });
+        } finally {
+            book.delete();
+        }
+    }
+
+    @Test public void menuKeyAfterTouchMovesTheCursorIntoTheDrawer() {
+        openFromBoard();
+        onData(is(activity.getString(R.string.no_book))).inRoot(isDialog()).perform(click());
+        TestWindows.awaitFocus(instrumentation, activity);
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MENU);
+        onView(withId(R.id.left_drawer)).check(matches(isDisplayed()));
+        ListView list = activity.findViewById(R.id.left_drawer);
+        main(() -> assertTrue("The drawer should receive navigation keys", list.hasFocus()));
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MOVE_HOME);
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        main(() -> assertEquals(1, list.getSelectedItemPosition()));
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        assertEquals("nobook:", selected());
+    }
+
+    @Test public void keyboardBrowsesWithoutSelectingAndBackReturnsToBoard() {
+        instrumentation.setInTouchMode(false);
+        AtomicInteger applied = new AtomicInteger();
+        for (boolean commit : new boolean[]{false, true}) {
+            AlertDialog chooser = showChooser(applied::incrementAndGet);
+            onView(withText(R.string.no_book)).inRoot(withDecorView(is(chooser.getWindow().getDecorView())))
+                    .check(matches(isDisplayed()));
+            main(() -> assertEquals(activity.getString(R.string.no_book), chooser.getListView().getSelectedItem()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            main(() -> {
+                ListView list = chooser.getListView();
+                assertEquals(activity.getString(R.string.eco_book), list.getSelectedItem());
+                assertEquals(activity.getString(R.string.no_book), list.getItemAtPosition(list.getCheckedItemPosition()));
+            });
+            assertEquals("nobook:", selected());
+            instrumentation.sendKeyDownUpSync(commit ? KeyEvent.KEYCODE_ENTER : KeyEvent.KEYCODE_BACK);
+            TestWindows.awaitFocus(instrumentation, activity);
+            assertEquals(commit ? 1 : 0, applied.get());
+            assertEquals(commit ? "eco:" : "nobook:", selected());
+        }
+    }
+
+    @Test public void failedReplacementKeepsWorkingBookAndReturnsToBoard() throws Exception {
+        File book = testBook(activity);
+        preferences.edit().putString("bookFile", book.getAbsolutePath()).commit();
+        File bad = new File(activity.getCacheDir(), book.getName());
+        boolean created = false;
+        Intents.init();
+        try {
+            created = bad.createNewFile();
+            assertTrue(created);
+            Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT))
+                    .respondWith(new Instrumentation.ActivityResult(Activity.RESULT_OK,
+                            new Intent().setData(Uri.fromFile(bad))));
+            openFromBoard();
+            positiveButton(R.string.explorer_import);
+            positiveButton(R.string.book_replace);
+            dialogButton(android.R.id.button2, R.string.book_cancel, R.string.book_retry);
+            TestWindows.awaitFocus(instrumentation, activity);
+            Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT));
+            assertEquals(book.getAbsolutePath(), selected());
+            try (DataInputStream in = new DataInputStream(new FileInputStream(book))) {
+                byte[] data = new byte[RECORD.length];
+                in.readFully(data);
+                assertArrayEquals(RECORD, data);
+                assertEquals(-1, in.read());
+            }
+        } finally {
+            Intents.release();
+            book.delete();
+            if (created) bad.delete();
+        }
     }
 
     @Test public void onlineChoiceNeedsBothTokenAndOptInAndNeverShowsTheToken() {
@@ -125,7 +339,8 @@ public class BookChooserTest extends BoardTestFixture {
         try {
             Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT))
                     .respondWith(new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null));
-            main(() -> BookChooser.startImport(activity, false));
+            showChooser(() -> fail("Import must not select a row"));
+            positiveButton(R.string.explorer_import);
             instrumentation.waitForIdleSync();
             TestWindows.awaitFocus(instrumentation, activity);
             Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT));
@@ -141,10 +356,12 @@ public class BookChooserTest extends BoardTestFixture {
             Intents.intending(hasAction(Intent.ACTION_OPEN_DOCUMENT))
                     .respondWith(new Instrumentation.ActivityResult(Activity.RESULT_OK,
                             new Intent().setData(Uri.fromFile(bad))));
-            main(() -> BookChooser.startImport(activity, false));
-            TestWindows.retry(() -> onView(withText(R.string.book_install)).perform(click()));
-            TestWindows.retry(() -> onView(withText(R.string.book_retry)).perform(click()));
-            TestWindows.retry(() -> onView(withText(R.string.book_cancel)).perform(click()));
+            showChooser(() -> fail("Import must not select a row"));
+            positiveButton(R.string.explorer_import);
+            positiveButton(R.string.book_install);
+            positiveButton(R.string.book_retry);
+            // Both windows have a Cancel button. Wait for the second review.
+            dialogButton(android.R.id.button2, R.string.book_cancel, R.string.book_install);
             TestWindows.awaitFocus(instrumentation, activity);
             Intents.intended(hasAction(Intent.ACTION_OPEN_DOCUMENT), Intents.times(2));
             assertEquals("nobook:", selected());
