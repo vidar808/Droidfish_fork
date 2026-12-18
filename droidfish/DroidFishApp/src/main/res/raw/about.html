@@ -14,8 +14,31 @@
 
 <p>
   Pawncraft's home page, source code and issue tracker are on <a href="https://github.com/vidar808/pawncraft">GitHub</a>.
-  Most of the <i>DroidFish</i> manual also applies: <a href="https://github.com/peterosterlund2/droidfish/blob/master/README.md">here (html)</a> and <a href="https://github.com/peterosterlund2/droidfish/raw/master/doc/droidfish_manual.pdf">here (pdf)</a>.
+  The <a href="https://github.com/vidar808/pawncraft/blob/master/docs/README.md">user guide and manual</a> explain every feature, starting from what you want to do.
 </p>
+
+<h3>Getting started</h3>
+<ul>
+  <li>
+    A new installation is in <i>Two Players</i> mode: you move the pieces for both sides, and the
+    computer makes no move of its own.
+  </li>
+  <li>
+    To analyse, set up or play the position and tap the light bulb below the board. If you only
+    analyse, tap the <i>M</i> button and choose <i>Analysis Mode</i> or <i>Edit/re-play Game</i>:
+    no clock runs, and the app stays in that mode.
+  </li>
+  <li>
+    To play the computer, tap the <i>M</i> button and choose <i>Quick Play</i>.
+  </li>
+  <li>
+    Tap the left half of the title bar for the menu, the right half to resign or offer a draw.
+  </li>
+  <li>
+    The app keeps its files in its own <i>DroidFish</i> folder. Bring books, games, tablebases
+    and other files in with <i>File</i> &gt; <i>Import files…</i> in the menu.
+  </li>
+</ul>
 
 <h3>Features</h3>
 <ul>
@@ -154,6 +177,8 @@
   <li>
     Copy one or more UCI engine binaries to the <i>DroidFish/uci</i> directory on the SD card.
     <b>Note!</b> The binaries must be compiled for Android.
+    <b>Note!</b> Android 10 and newer do not let an app run copied programs. There, use an engine
+    app (open exchange format) or an engine on your own computer, see below.
   </li>
   <li>
     From the program menu, choose <i>Manage Chess Engines</i> and <i>Select Chess Engine</i> and select the engine to use.
@@ -170,7 +195,12 @@
     <a href="https://github.com/vidar808/pawncraft/tree/master/chess-uci-server">Chess-UCI-Server</a>
   </li>
   <li>
-    Select <i>Manage Chess Engines</i> in the program menu, create a new network engine and enter the host name and port number for the remote engine.
+    Run its installer. It sets up an engine, encryption and an access token, and shows a QR code.
+  </li>
+  <li>
+    In the program menu, choose <i>Manage Chess Engines</i>, <i>Configure Network Server</i> and <i>New Server</i>.
+    Tap <i>Scan QR Code</i>, or tap <i>Enter Code</i> and type the 6 digits shown with the QR code.
+    The app then tests the connection and says what works.
   </li>
   <li>
     From the program menu, choose <i>Manage Chess Engines</i> and <i>Select Chess Engine</i> and select the engine to use.

@@ -631,7 +631,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="prefs_guideShowOnStart_title">Welcome Tip</string>
     <string name="prefs_guideShowOnStart_summary">Show a welcome tip the next time the program is started.</string>
     <string name="welcome_title">Welcome to Pawncraft</string>
-    <string name="welcome_message">For help getting started, open the left menu (swipe from the left edge or tap the left side of the title bar) and select \"About\" for tips and a link to the full manual.</string>
+    <string name="welcome_message">You move the pieces for both sides until you choose otherwise.\n\nTo analyse: tap the light bulb below the board.\n\nTo play the computer: tap the M button below the board and choose \"Quick Play\".\n\nThe menu opens when you tap the left side of the title bar or swipe from the left edge. \"About / Help\" there has tips and a link to the user guide.</string>
     <string name="welcome_dismiss">Got it</string>
     <string name="buttonDesc_custom1">@string/prefs_custom_button_1</string>
     <string name="buttonDesc_custom2">@string/prefs_custom_button_2</string>
