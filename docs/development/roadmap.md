@@ -2,13 +2,30 @@
 
 The plan for the app and the server, by phase. Items marked `[x]` are done. The work in progress is in [GitHub Issues](https://github.com/vidar808/pawncraft/issues); what is tested today is in [current status](current-status.md).
 
+## Where things stand (18 December 2026)
+
+Done since this plan was written, beyond the checked items below:
+
+- **Server setup**: `chess.py --init` writes a safe configuration (token, TLS, home network and Tailscale only); the installers, the setup wizard and the Windows server window build on it. Pairing by QR code, by six-digit code or by connection file. See [An engine on your computer](../guide/engine-on-your-computer.md).
+- **App**: published as Pawncraft; Android 16 target with 16 KB engine pages; Stockfish 19, Patricia 5.1 and Rodent IV with playing styles; bundled opening book, explorer and repertoire training; connection test with advice; storage without permissions; new play screen, game editing, book chooser and PGN file safety from the Android review series (issues #29 to #46).
+- **Documentation**: [user guide by task](../README.md), manual, references.
+- **Quality**: server test suite (550 tests), JVM tests, device tests on Android 5, 8, 11 and 16 and ARM engines under translation; GitHub Actions for QA, emulator tests, APK and release builds.
+
+Next, in this order:
+
+1. Next closed-testing release on Google Play (issue #12), with the privacy page of the website.
+2. REST API for status monitoring (3.1), engine hot reload (3.2), several clients on one engine (3.3).
+3. Firewall backends for Linux and macOS (1.2).
+4. Splitting `DroidFish.java` (issue #10).
+5. Remaining qualification on real devices and networks (issue #3).
+
 ## Phase 1: Foundation (Code Quality & Cross-Platform)
 
 ### 1.1 Chess-UCI-Server Refactoring
 
 **Priority**: High | **Effort**: Medium
 
-**Current state**: ~3,100-line `chess.py` with 302 tests, platform-specific deploy scripts, and Docker packaging.
+**Current state**: `chess.py` (about 4,800 lines) with `server_setup.py` and `server_window.py`, 550 tests, deploy scripts for Linux and Windows, and Docker packaging.
 
 **Tasks**:
 - [ ] Split `chess.py` into modules:
@@ -26,7 +43,7 @@ The plan for the app and the server, by phase. Items marked `[x]` are done. The 
 - [x] Fix heartbeat to use a UCI-compatible keepalive (empty line or `isready` instead of `ping`)
 - [ ] Add `pyproject.toml` and proper Python packaging
 - [x] Create `Dockerfile` for containerized deployment
-- [ ] Add `systemd` service file for Linux deployment
+- [x] Add `systemd` service file for Linux deployment (`deploy/linux/chess-uci-server.service`, installed by `install.sh`)
 
 ### 1.2 Cross-Platform Firewall Support
 
@@ -47,7 +64,7 @@ The plan for the app and the server, by phase. Items marked `[x]` are done. The 
 **Priority**: High | **Effort**: Medium
 
 **Tasks**:
-- [x] Add `pytest` test suite for Chess-UCI-Server (302 tests):
+- [x] Add `pytest` test suite for Chess-UCI-Server (550 tests on 18 December 2026; the first areas were):
   - Config validation tests (14 tests)
   - Trust verification tests (12 tests)
   - UCI command processing tests (10 tests)
@@ -60,17 +77,17 @@ The plan for the app and the server, by phase. Items marked `[x]` are done. The 
   - mDNS tests (5 tests)
   - QR pairing tests (5 tests)
 - [x] Add JUnit tests for DroidFish engine layer (LocalPipe, UCIOptions, UCIEngineBase)
-- [ ] Add mock UCI engine for integration testing
-- [ ] Add JUnit tests for DroidFish `NetworkEngine` (connection, TLS, auth)
-- [ ] Set up CI/CD pipeline (GitHub Actions)
+- [x] Add mock UCI engine for integration testing (`qa/fixtures/mock_engine.py`)
+- [x] Add JUnit tests for DroidFish `NetworkEngine` (connection, TLS, auth): `NetworkEngineConnectTest`, `RouteTestTest`, `CodePairingTest` against `FakeChessServer`
+- [x] Set up CI/CD pipeline (GitHub Actions): `qa.yml`, `android-emulator.yml`, `build-droidfish.yml`, `release.yml`
 
 ---
 
 ### 1.4 FPS Drop & Visual Glitching Fix
 
-**Priority**: P1 | **Effort**: Medium | **Impact**: Critical | **Status**: In Progress
+**Priority**: P1 | **Effort**: Medium | **Impact**: Critical | **Status**: Done (issue closed)
 
-**Issue**: [vidar808/Droidfish_fork#1](https://github.com/vidar808/Droidfish_fork/issues/1) — visual glitching and FPS drops when making moves during engine analysis.
+**Issue**: [vidar808/pawncraft#1](https://github.com/vidar808/pawncraft/issues/1) — visual glitching and FPS drops when making moves during engine analysis.
 
 See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the full diagnosis and fix plan covering:
 - Fix 1: Throttle SearchListener UI updates (coalesce to 100ms)
@@ -99,9 +116,9 @@ See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the f
   - `SSLSocket` via `SSLSocketFactory` (trust-all for user-configured servers)
   - TLS checkbox in network engine config dialog
   - Stored in 14-line NETE config file (TLS flag is line 4)
-- [ ] Certificate pinning option (TOFU model)
+- [x] Certificate pinning: the app trusts the certificate fingerprint it received when pairing and refuses any other; TLS without a pinned certificate is refused
 - [ ] Let's Encrypt integration (for production)
-- [ ] Document certificate setup process
+- [x] Document certificate setup: `chess.py --init` creates the certificate; see `chess-uci-server/docs/configuration.md`
 
 ### 2.2 Authentication
 
@@ -128,7 +145,7 @@ See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the f
   - Configurable timeout values (not hardcoded 10s/60s)
   - Connection health indicator in UI
   - Queued command buffering during reconnection
-  - Position recovery after reconnect (resend position command)
+  - ~~Position recovery after reconnect~~ done: a lost search is restarted with the full history, options and clock times (3 times in 2 minutes; not after a refusal that needs the user)
 - [x] Chess-UCI-Server improvements:
   - SessionManager keeps engine alive after disconnect for warm reattach
   - OutputThrottler rate-limits UCI info lines for bandwidth control
@@ -206,7 +223,7 @@ See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the f
 
 **Priority**: P2 | **Effort**: High | **Impact**: High | **Status**: Planning
 
-**Summary**: Full Chess960 support — position generator, generalized castling logic, Shredder-FEN/X-FEN parsing, UCI_Chess960 engine communication, and New Game UI with variant selection. Stockfish 19 and Rodent IV advertise engine-side Chess960 support. GUI variant/rules acceptance remains in [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3); engine support alone does not qualify it.
+**Summary**: Full Chess960 support — position generator, generalized castling logic, Shredder-FEN/X-FEN parsing, UCI_Chess960 engine communication, and New Game UI with variant selection. Stockfish 19 and Rodent IV advertise engine-side Chess960 support. GUI variant/rules acceptance remains in [issue #3](https://github.com/vidar808/pawncraft/issues/3); engine support alone does not qualify it.
 
 See [`docs/chess960-enhancement.md`](plan-chess960.md) for the full implementation plan covering:
 - Phase 1: Position model, FEN handling, move generation (core)
@@ -258,7 +275,7 @@ See [`docs/chess960-enhancement.md`](plan-chess960.md) for the full implementati
 **Tasks**:
 - [ ] Implement UCI command compression for mobile connections
 - [ ] Filter unnecessary `info` lines based on connection speed
-- [ ] Configurable analysis update frequency
+- [x] Configurable analysis update frequency (`info_throttle_ms`, `OutputThrottler`)
 - [ ] Delta position updates (send only new moves, not full position)
 
 ---
@@ -292,10 +309,10 @@ See [`docs/chess960-enhancement.md`](plan-chess960.md) for the full implementati
 
 | Task | Impact | Effort | Priority | Status |
 |------|--------|--------|----------|--------|
-| FPS/glitch fix (1.4) | Critical | Medium | P1 | In Progress — [details](../archive/fps-performance-fix.md) |
+| FPS/glitch fix (1.4) | Critical | Medium | P1 | **Done** — [details](../archive/fps-performance-fix.md) |
 | Server refactoring (1.1) | High | Medium | P1 | Mostly done (single-file remains) |
 | Cross-platform (1.2) | High | Medium | P1 | Done (Win + Noop; Linux/Mac pending) |
-| Testing (1.3) | High | Medium | P1 | **Done** (228 pytest + 3 JUnit) |
+| Testing (1.3) | High | Medium | P1 | **Done** (550 pytest, 199 JVM, device tests in CI) |
 | TLS encryption (2.1) | Critical | High | P1 | **Done** |
 | Authentication (2.2) | Critical | High | P1 | **Done** |
 | Connection reliability (2.3) | High | Medium | P2 | Partially done |

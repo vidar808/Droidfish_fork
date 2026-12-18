@@ -1,34 +1,42 @@
 # Current status
 
-Updated 5 December 2026 UTC. Scope: this DroidFish Android fork, its bundled engines, opening data and Python UCI server/relay. Other chess projects are outside scope.
+Updated 18 December 2026 UTC. Scope: Pawncraft (this DroidFish fork), its bundled engines, the opening data, and the Python UCI server and relay.
 
-The available automated scope passes. The verified integration is [`72438f9`](https://github.com/vidar808/pawncraft/commit/72438f92576e211681ed5465bd196481db1891be). [The follow-up report](../archive/qa-followup-2026-12-05.md) records exact source/artifact identities, 134 Android emulator instrumentation cases, 89 JVM cases, host/server checks, reviews and remaining limits. Historical studies retain their original failures and snapshots.
+`master` holds the server setup work (safe first-run configuration, pairing by QR code, six-digit code or file, the Windows server window), the user guide, and the Android review series (issues #29 to #46: the play screen, game editing, the book chooser and PGN file safety). Every automated check below passes on it. What automation cannot show is listed under [Still open](#still-open).
 
-| Area | Current result |
-|---|---|
-| Rodent IV | First-search repair in `7e0f1ee`; EOF/shutdown repair in `6ee9961`. Current installed-adapter tests pass. The shipped arm64 and 32-bit ARM builds pass the UCI conformance checks under ARM translation (below); physical ARM remains in issue #3. |
-| Analysis and rendering | Final mate PV and completed animation-frame regressions pass. Physical-device frame/thermal budgets remain separate. |
-| Main play board | Square/piece labels, selected/legal destinations, turn-aware actions, keyboard moves, promotion and capture/mate feedback pass. Actual TalkBack 14.2 exploration/double-tap moves pass in both orientations on API 34. [Controls and scope](../guide/accessibility.md). |
-| Remote engine | Actual Android adapter and gameplay tests pass against TCP/TLS/relay fixtures, including a rerun after the server repair. Cross-host routing and pairing remain separate. |
-| Server deployment | Real CLI shutdown/PID regressions pass. Fresh container and documented Compose restart/recreation retain configuration/data and complete real searches in [CI run 47487996006](https://github.com/vidar808/pawncraft/actions/runs/47487996006). |
-| APK delivery | The [APK workflow](https://github.com/vidar808/pawncraft/actions/workflows/build-droidfish.yml) verifies the full 98,511,183-byte Stockfish network, opening database and all engine ABI headers, and uploads a source/artifact receipt. Use the successful run's source SHA and digest when selecting an APK. |
-
-**Platform, storage and training program (issues #5–#11).** Target SDK 36, NDK r28 with 16 KB-aligned engines, edge-to-edge and predictive back, permission-free storage with file import/export, notification permission, gambit style, repertoire training, thermal pause, Stockfish's network read in place from the APK, and two `DroidFish.java` extractions. Verified locally on these images:
+## Checked on 18 December 2026
 
 | Check | Result |
 |---|---|
-| Emulator matrix (`qa/android/emulators.py`): API 21, 26, 30, 34, 36 and API 36 with 16 KB pages | 135 instrumentation tests on each, 0 failures, including the Syzygy DTZ probe with real 3-4-5 tables. Real-TalkBack and remote-fixture cases run separately. |
-| ARM engines under translation (`qa/android/arm_engines.py`, API 30 image) | Stockfish (no-dot-product build), Rodent IV and Patricia for arm64-v8a, and all four builds for armeabi-v7a: handshake, legal depth-8 move, `stop`, `quit` and end of input during a search, three repetitions, 15/15 checks each. The arm64 dot-product Stockfish build stops on an illegal instruction because the translator lacks that extension; the app runs the no-dot-product build on such CPUs (`EngineUtil.isSimdSupported`). Also in the CI API 30 job. |
-| JVM tests, lint gate (`qa/check_lint.py`) | 110 passed; 0 NewApi/MissingSuperCall/MissingPermission issues |
-| Debug and release APKs (`inspect_apk.py --require-16k`, `inspect_release.py`) | 64-bit engines 16 KB-aligned; network stored uncompressed; per-ABI APKs carry only their ABI; Play bundle has all ABIs, no all-files permission, and keeps the network uncompressed. The debug-key-signed release APK installs and runs on API 36 without an extracted network copy. |
-| Visual check on API 36 | Main screen, settings, board editor and trainer (portrait and landscape) respect system bars. This check found and fixed missing theme colours when Android restores the editor or trainer directly. |
+| Device tests on local emulators (`qa/android/run_instrumentation.py`) | Android 16 (API 36) and Android 11 (API 30): 240 tests, 0 failed. Android 8 (API 26) and Android 5 (API 21): 235 tests, 0 failed; the five `PgnProviderTest` cases need Android 10. |
+| ARM engines under translation (`qa/android/arm_engines.py`, API 30 image) | 74 checks in two repetitions, 0 failed: handshake, a legal move, `stop`, `quit` and end of input during a search for Stockfish (no-dot-product build), Rodent IV (also its playing styles) and Patricia on arm64-v8a, and for all four builds on armeabi-v7a. The arm64 dot-product Stockfish build is skipped: the translator lacks that extension, and the app runs the no-dot-product build on such CPUs (`EngineUtil.isSimdSupported`). |
+| JVM tests and lint gate (`qa/check_lint.py`) | 199 passed; 0 NewApi, MissingSuperCall, MissingPermission or WrongConstant issues |
+| Debug APK (`qa/inspect_apk.py --require-16k`) | Stockfish network, opening book and 15 engine files verified; 64-bit engines are 16 KB compatible |
+| Quick QA profile (`qa/run.py --profile quick --strict`) | Passed: 550 server tests (with the 26 tests of the server window), 43 runner, 11 gameplay, 2 opening-data and 13 deployment cases |
+| Documentation (`qa/system/test_docs.py`) | Every link and anchor in the documentation resolves |
+| GitHub CI | [Android emulator tests](https://github.com/vidar808/pawncraft/actions/workflows/android-emulator.yml) (build, JVM tests, lint gate, then Android 5, 11, 16 and the 16 KB image) and [DroidFish QA](https://github.com/vidar808/pawncraft/actions/workflows/qa.yml) run on pushes to `master`; the latest run there is the result for the current commit. |
 
-GitHub CI (`android-emulator.yml`, run 47512999385) passes on API 21, 30, 36 and the 16 KB image; the APK and release workflows pass.
+Not part of these device runs: three TalkBack cases, which need an emulator with TalkBack (`-e talkback true`); the thermal case below Android 10; `RemoteCapabilityTest` and the tablebase `ProbeTest`, which need their fixtures and run through `qa/run.py`. The Android 14 image and the 16 KB image were not run locally this time; CI runs the 16 KB image.
 
-Resolved intermittent results, each reproduced under load (20 busy host processes) and then passing 8–12 times in a row on the affected images: `MateAnalysisDisplayTest` gave up at its 60 s deadline while Stockfish was still deepening a mate search (depth 217–225 of 245) and compared a line drawn less than one 100 ms throttle interval earlier; the display was correct, and the test now requires the screen to reach that depth within 2 s. The quick-play clock tests tapped the mode button late enough to count as a long press, which opens the drawer; the tap now uses Espresso's long-press rollback. `ThermalAnalysisTest` required different text after resuming, but a warm hash table can repeat the frozen line exactly; it now waits for output from the resumed search. Physical ARM devices, signed release upgrades and Play delivery remain to be qualified ([issue #3](https://github.com/vidar808/pawncraft/issues/3)).
+## The review series on older Android
 
-[GitHub Issues](https://github.com/vidar808/pawncraft/issues) is the public work queue. [Issue #3](https://github.com/vidar808/pawncraft/issues/3) retains physical ARM, engine personality/variant calibration, installed systemd, real networks/pairing, lifecycle/provider failures, whole-app usability, live accounts, actual tablebases and signed release/upgrade/16 KB qualification. These require additional fixtures or environments; automated passes do not close them.
+The series was tested by its authors on Android 14 and 16. On Android 5, 8 and 11 several of its device tests failed for reasons in the tests, not in the app: the on-screen keyboard opens with a dialog and covers its buttons or takes the Back key; a drawer takes the focus only when it has slid in; 200 % text is offered from Android 14 only. The tests now handle these, and each was confirmed on the affected version.
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for ownership, issue-to-commit links, review and reverts, and [the QA guide](../../qa/README.md) for repeatable commands. Historical ignored DF records and local artifacts are evidence rather than a second live queue.
+One limit of the app is recorded, not fixed: labels in the Opening Explorer shrink to fit only from Android 8. On Android 5 to 7 a long label wraps at the largest text size.
 
-Some links inside the historical study reports refer to ignored local artifacts and frozen source copies. Those remain available in the original checkout; the current report and published evidence summary provide the GitHub-visible follow-up.
+Open follow-ups from the series: TalkBack and keyboard focus after rotation, in dialogs and in the menu drawer ([#37](https://github.com/vidar808/pawncraft/issues/37), [#43](https://github.com/vidar808/pawncraft/issues/43), [#44](https://github.com/vidar808/pawncraft/issues/44), [#46](https://github.com/vidar808/pawncraft/issues/46)), and the low contrast of the selected row in the book chooser.
+
+## Earlier results, not repeated since
+
+From the run of 5 December 2026 ([report](../archive/qa-followup-2026-12-05.md)):
+
+- Release APKs and the Play bundle (`inspect_release.py`): per-ABI APKs carry only their ABI; the bundle has all ABIs, no all-files permission, and keeps the network uncompressed.
+- Real TalkBack 14.2 on Android 14: exploring the board and playing moves by double tap, in both orientations.
+- Container deployment: a fresh container and a Compose restart keep configuration and data and complete real searches.
+- Visual check of system bars on Android 16 for the main screen, settings, board editor and trainer.
+
+## Still open
+
+[GitHub Issues](https://github.com/vidar808/pawncraft/issues) is the work queue. [Issue #3](https://github.com/vidar808/pawncraft/issues/3) lists what needs real devices or environments, which automated passes do not close: physical ARM phones, pairing over real networks, an installed systemd service, signed release upgrades and Play delivery, live accounts and real tablebases. [Issue #12](https://github.com/vidar808/pawncraft/issues/12) tracks the next closed-testing release on Google Play.
+
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for how changes are linked to issues and reviewed, [the QA guide](../../qa/README.md) for the commands, and the [roadmap](roadmap.md) for what is planned.
