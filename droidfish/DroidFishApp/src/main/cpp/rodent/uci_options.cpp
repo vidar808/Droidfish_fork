@@ -491,6 +491,8 @@ void ParseSetoption(const char *ptr) {
                     ReadPersonality(Glob.personalityW.c_str());
                 break;
             }
+        if (Glob.personalityW == "" && Glob.personalityB == "")
+            ReadPersonality(""); // "---": no file, so the normal weights again
     } else if (strcmp(name, "personalityb") == 0 )                           {
         Glob.personalityB = "";
         for (int i = 0; i < pers_aliases.count; i++)

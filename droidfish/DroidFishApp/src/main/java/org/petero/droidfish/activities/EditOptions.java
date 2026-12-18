@@ -226,7 +226,7 @@ public class EditOptions extends Activity {
 
                 public void onNothingSelected(AdapterView<?> arg0) { }
             });
-            if ("PersonalityFile".equals(o.name)) {
+            if ("Personality".equals(o.name)) { // Rodent IV: what the styles are
                 holder.eoInfo.setVisibility(View.VISIBLE);
                 holder.eoInfo.setOnClickListener(v -> {
                     new AlertDialog.Builder(EditOptions.this)

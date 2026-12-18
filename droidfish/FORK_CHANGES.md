@@ -158,6 +158,13 @@ QA now compares hydrated Git LFS model bytes with their committed payload OID an
 - Full source in `src/main/cpp/rodent/` (~30 source files)
 - Compiled with C++14, O3, LTO, ARM NEON
 - Configurable personality engine with UCI support
+- Fork patches on top of upstream:
+  - On Android the engine takes its folder from `RODENT4HOME` (`rodenthome.cpp`). Upstream looks only in
+    `/sdcard/Rodent4`, which an app cannot read, so the styles and Rodent's books that the app unpacks were
+    never found: no style could be loaded. The styles are now offered as the `Personality` list
+  - `Personality` set to `---` restores the normal weights (`uci_options.cpp`)
+- `basic.ini` (the list of styles) is refreshed from the assets at every start; the style guide in the
+  options screen opens from the `Personality` list
 
 ### Patricia 5.1 (new)
 - Full source in `src/main/cpp/patricia/` (upstream tag `5.1`)

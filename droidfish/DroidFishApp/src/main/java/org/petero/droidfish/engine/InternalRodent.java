@@ -87,7 +87,8 @@ public class InternalRodent extends ExternalEngine {
         if (persFiles != null) {
             for (String name : persFiles) {
                 File dst = new File(persDir, name);
-                if (!dst.exists()) {
+                // basic.ini names the styles: keep it in step with the app
+                if (!dst.exists() || name.equals("basic.ini")) {
                     copyAssetFile("rodent/personalities/" + name, dst);
                 }
             }

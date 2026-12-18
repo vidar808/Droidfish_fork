@@ -178,13 +178,18 @@ void SetRodentHomeDir() {
     // RodentHomeDirWStr = ...
     
 #elif defined (ANDROID)
-    RodentHomeDirWStr = L"";
+    // An app passes the folder with "personalities" and "books" in RODENT4HOME:
+    // it keeps them in its own storage, and cannot read /sdcard/Rodent4.
+    RodentHomeDirWStr = Str2WStr(GetEnv("RODENT4HOME"));
+    if (RodentHomeDirWStr != L"") {
+        PathEndSlash(RodentHomeDirWStr);
+    } else {
+        CheckRodentHome(L"/sdcard/Rodent4/");
+        CheckRodentHome(L"/sdcard/Android/data/ccc.chess.engines/files/");
 
-    CheckRodentHome(L"/sdcard/Rodent4/");
-    CheckRodentHome(L"/sdcard/Android/data/ccc.chess.engines/files/");
-
-    if (RodentHomeDirWStr == L"")
-        RodentHomeDirWStr = L"/sdcard/Rodent4/";
+        if (RodentHomeDirWStr == L"")
+            RodentHomeDirWStr = L"/sdcard/Rodent4/";
+    }
 
     // only if it doesn't exists, create it
     // (filling with default files is no longer needed)

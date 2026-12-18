@@ -7,6 +7,7 @@ device and checks the UCI behaviour the app depends on, for every ARM ABI the
 device lists:
 
   handshake   uci -> uciok, isready -> readyok
+  styles      Rodent only: its playing styles are offered as a list, and one loads
   search      position + go depth -> a well-formed (and, with python-chess, legal) bestmove
   stop        go infinite, stop -> bestmove
   quit        go infinite, quit -> the process exits
@@ -210,6 +211,18 @@ def _check(adb, engine, abi, net, results, rep, current):
     current.append(s)
     try:
         results.append(dict(engine=engine, abi=abi, rep=rep, case="handshake", ok=True))
+        if engine == "rodent4":
+            # The playing styles are files in the folder the app passes; the engine
+            # has to find them there, offer them as a list and load the chosen one.
+            offered = [l for l in s.transcript if "option name Personality type combo" in l]
+            assert offered and " var Morphy" in offered[0], "no list of playing styles offered"
+            s.send("setoption name Verbose value true")
+            s.send("setoption name Personality value Morphy")
+            loaded = s.expect(r"reading personality 'morphy.txt'", 30)
+            assert "(success)" in loaded, loaded
+            s.send("setoption name Personality value ---")
+            s.send("setoption name Verbose value false")
+            results.append(dict(engine=engine, abi=abi, rep=rep, case="styles", ok=True))
         moves = ["e2e4", "e7e5", "g1f3"]
         s.send("position startpos moves " + " ".join(moves))
         s.send("go depth 8")

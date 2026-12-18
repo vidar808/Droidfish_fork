@@ -99,7 +99,7 @@ This workspace integrates two complementary open-source chess projects to create
 - Compiled with ndk-build (`DroidFishApp/src/main/cpp/Android.mk`) for arm64-v8a, armeabi-v7a, x86, x86_64
 - **Stockfish 19** (`cpp/stockfish/`, id `stockfish`): default engine and fallback when the selected engine is missing; NNUE `nn-1a298aa575a0.nnue` in assets, stored uncompressed and read in place as `EvalFile=<apk>@<offset>+<length>` (patched `network.cpp`; no extracted copy); `stockfish_nosimd` variant for CPUs without SIMD
 - **Patricia 5.1** (`cpp/patricia/`, id `patricia`): aggressive engine, NNUE nets embedded via INCBIN
-- **Rodent IV** (`cpp/rodent/`, id `rodent4`): personality-based engine with personality files and books
+- **Rodent IV** (`cpp/rodent/`, id `rodent4`): engine with playing styles; `InternalRodent` unpacks the styles and books into `files/rodent` and passes the folder in `RODENT4HOME` (the fork's Android patch in `rodenthome.cpp` reads it); the engine then offers the `Personality` list
 - Engine selection: `UCIEngineBase.getEngine()`; wrappers `InternalStockFish`, `InternalPatricia`, `InternalRodent`
 
 ### DroidFish Discovery

@@ -77,6 +77,35 @@ public class LocalEngineCapabilityTest {
         }
     }
 
+    /** Rodent's playing styles are files the app unpacks into its own storage.
+     *  The engine has to find them there: it then offers them as a list and loads the chosen one. */
+    @Test public void rodentOffersItsStylesAndLoadsOne() throws Exception {
+        EngineOptions options = new EngineOptions();
+        options.workDir = InstrumentationRegistry.getInstrumentation().getTargetContext()
+            .getCacheDir().getAbsolutePath();
+        options.hashMB = 16;
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        UCIEngine engine = UCIEngineBase.getEngine("rodent4", options, errors::add);
+        try {
+            engine.initialize();
+            engine.writeLineToEngine("uci");
+            String styles = read(engine, "option name Personality type combo ", 20000);
+            assertTrue(styles, styles.contains(" var Morphy") && styles.contains(" var Petrosian"));
+            read(engine, "uciok", 20000);
+            engine.writeLineToEngine("setoption name Verbose value true");
+            engine.writeLineToEngine("setoption name Personality value Morphy");
+            String loaded = read(engine, "info string reading personality 'morphy.txt'", 15000);
+            assertTrue(loaded, loaded.endsWith("(success)"));
+            engine.writeLineToEngine("setoption name VerboseBook value true");
+            engine.writeLineToEngine("position startpos");
+            engine.writeLineToEngine("go depth 3");
+            read(engine, "bestmove ", 15000);
+            assertTrue(errors.toString(), errors.isEmpty());
+        } finally {
+            engine.shutDown();
+        }
+    }
+
     @Test public void bundledStockfish() throws Exception { search("stockfish"); }
     @Test public void bundledRodent() throws Exception { search("rodent4"); }
     @Test public void bundledPatricia() throws Exception { search("patricia"); }
