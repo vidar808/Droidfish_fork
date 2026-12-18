@@ -1,4 +1,6 @@
-# Improvement Plan
+# Roadmap
+
+The plan for the app and the server, by phase. Items marked `[x]` are done. The work in progress is in [GitHub Issues](https://github.com/vidar808/pawncraft/issues); what is tested today is in [current status](current-status.md).
 
 ## Phase 1: Foundation (Code Quality & Cross-Platform)
 
@@ -70,7 +72,7 @@
 
 **Issue**: [vidar808/Droidfish_fork#1](https://github.com/vidar808/Droidfish_fork/issues/1) — visual glitching and FPS drops when making moves during engine analysis.
 
-See [`docs/fps-performance-fix.md`](fps-performance-fix.md) for the full diagnosis and fix plan covering:
+See [`docs/fps-performance-fix.md`](../archive/fps-performance-fix.md) for the full diagnosis and fix plan covering:
 - Fix 1: Throttle SearchListener UI updates (coalesce to 100ms)
 - Fix 2: Replace Html.fromHtml() with SpannableStringBuilder
 - Fix 3: Move PV formatting to background thread
@@ -206,7 +208,7 @@ See [`docs/fps-performance-fix.md`](fps-performance-fix.md) for the full diagnos
 
 **Summary**: Full Chess960 support — position generator, generalized castling logic, Shredder-FEN/X-FEN parsing, UCI_Chess960 engine communication, and New Game UI with variant selection. Stockfish 19 and Rodent IV advertise engine-side Chess960 support. GUI variant/rules acceptance remains in [issue #3](https://github.com/vidar808/Droidfish_fork/issues/3); engine support alone does not qualify it.
 
-See [`docs/chess960-enhancement.md`](chess960-enhancement.md) for the full implementation plan covering:
+See [`docs/chess960-enhancement.md`](plan-chess960.md) for the full implementation plan covering:
 - Phase 1: Position model, FEN handling, move generation (core)
 - Phase 2: Position generator (960 positions by index)
 - Phase 3: UCI engine communication (UCI_Chess960 option)
@@ -267,7 +269,7 @@ See [`docs/chess960-enhancement.md`](chess960-enhancement.md) for the full imple
 
 **Priority**: P2 | **Effort**: High | **Impact**: High
 
-**Status**: Planned — see [`docs/chessify-integration.md`](chessify-integration.md) for full implementation plan.
+**Status**: Planned — see [`docs/chessify-integration.md`](plan-chessify.md) for full implementation plan.
 
 **Summary**: Integrate Chessify as a selectable cloud engine in DroidFish via UCI-over-WebSocket bridge. Pro tier only (raw WebSocket + standard UCI protocol). Authentication via Firebase REST API. New `ChessifyEngine` class extending `UCIEngineBase`, configuration activity, OkHttp dependency for WebSocket support.
 
@@ -290,7 +292,7 @@ See [`docs/chess960-enhancement.md`](chess960-enhancement.md) for the full imple
 
 | Task | Impact | Effort | Priority | Status |
 |------|--------|--------|----------|--------|
-| FPS/glitch fix (1.4) | Critical | Medium | P1 | In Progress — [details](fps-performance-fix.md) |
+| FPS/glitch fix (1.4) | Critical | Medium | P1 | In Progress — [details](../archive/fps-performance-fix.md) |
 | Server refactoring (1.1) | High | Medium | P1 | Mostly done (single-file remains) |
 | Cross-platform (1.2) | High | Medium | P1 | Done (Win + Noop; Linux/Mac pending) |
 | Testing (1.3) | High | Medium | P1 | **Done** (228 pytest + 3 JUnit) |
@@ -299,7 +301,7 @@ See [`docs/chess960-enhancement.md`](chess960-enhancement.md) for the full imple
 | Connection reliability (2.3) | High | Medium | P2 | Partially done |
 | REST API (3.1) | Medium | Medium | P2 | Open |
 | Hot-reload (3.2) | Medium | Low | P2 | Open |
-| Chess960 support (4.0) | High | High | P2 | Planning — [details](chess960-enhancement.md) |
+| Chess960 support (4.0) | High | High | P2 | Planning — [details](plan-chess960.md) |
 | Chessify integration (6.1) | High | High | P2 | Planned |
 | Multi-client (3.3) | Medium | High | P3 | Open |
 | Tournament mode (3.4) | Low | High | P4 | Open |

@@ -10,7 +10,7 @@ This document describes the architecture of both projects and how they integrate
 
 DroidFish is a Gradle multi-module Android project with two modules:
 
-> **Note:** CuckooChess modules were removed during project optimization. See [droidfish-features.md](droidfish-features.md) for the complete feature reference.
+> **Note:** CuckooChess modules were removed during project optimization. See [the feature reference](../reference/features.md) for the complete feature reference.
 
 ```
 droidfish/

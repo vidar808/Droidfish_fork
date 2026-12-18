@@ -47,7 +47,7 @@ curated source data and historical build/validation tools remain for provenance.
 or `.pgn.zst` inputs; it never queries an online opening service. The generated
 JSON manifest records source hashes, filtering, coverage and the database hash.
 `analysis/test_local_explorer.py` checks transpositions, per-game counting and
-retention of rare curated lines. See [the integration and rebuild instructions](../docs/enhanced-opening-book.md#offline-opening-explorer).
+retention of rare curated lines. See [the integration and rebuild instructions](../docs/reference/opening-book.md#offline-opening-explorer).
 
 The app can import completed standard-start PGN games or a prepared explorer
 `.db` through the system document picker. Imports are stored privately and

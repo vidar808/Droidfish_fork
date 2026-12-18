@@ -2,7 +2,7 @@
 
 > Links to test evidence and source snapshots that are not part of this repository were removed; their names are kept.
 
-> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](../development/current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
 
 **Later complete QA:** [source-pinned QA and ticketing handoff](qa-complete-2026-12-05.md) reproduces Rodent failure even with normal initialization and records a board accessibility defect. The narrower observations below retain their historical scope.
 
@@ -21,7 +21,7 @@ python3 qa/run.py --profile android --device emulator-5580 --strict
 python3 qa/run.py --profile full --device emulator-5580
 ```
 
-Install the dependencies and prepare a disposable emulator as described in [qa/README.md](../qa/README.md). The [catalog](../qa/capabilities.json) defines **13 suites and 18 capability areas**, with explicit scope and limitations. The [manual register](../qa/manual-checks.md) gives procedures and expected results for remaining capabilities. The [CI workflow](../.github/workflows/qa.yml) runs strict host/server checks and retains reports; it has been added locally and structurally checked, not run on GitHub.
+Install the dependencies and prepare a disposable emulator as described in [qa/README.md](../../qa/README.md). The [catalog](../../qa/capabilities.json) defines **13 suites and 18 capability areas**, with explicit scope and limitations. The [manual register](../../qa/manual-checks.md) gives procedures and expected results for remaining capabilities. The [CI workflow](../../.github/workflows/qa.yml) runs strict host/server checks and retains reports; it has been added locally and structurally checked, not run on GitHub.
 
 ```mermaid
 flowchart TD

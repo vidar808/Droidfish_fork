@@ -2,7 +2,7 @@
 
 > Links to test evidence and source snapshots that are not part of this repository were removed; their names are kept.
 
-> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](../development/current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
 
 > **Earlier follow-up, before the current accessibility work:** DF-0003 is fixed. Rodent IV's search
 > thread captured its position pointer by reference (`[&]` in
@@ -65,7 +65,7 @@ Primary records: full pinned run, configuration follow-up, host-engine cases, na
 
 ## Capabilities still needing qualification
 
-All 26 [manual acceptance areas](../qa/manual-checks.md) appear in the coverage ledger. `sampled` means a narrower contract was exercised, never that the whole manual case passed. The main follow-ups are:
+All 26 [manual acceptance areas](../../qa/manual-checks.md) appear in the coverage ledger. `sampled` means a narrower contract was exercised, never that the whole manual case passed. The main follow-ups are:
 
 | Ticket | Work remaining |
 |---|---|

@@ -1,4 +1,6 @@
-# Enhanced Opening Book
+# The bundled opening book
+
+What the book that comes with the app contains, how gambits are marked, and how the book is built. To use books in the app, read [Openings](../guide/openings.md) in the user guide.
 
 ## Current default: one bundled book, user books first
 
@@ -363,8 +365,8 @@ to optimize the computer's book choices. The internal book was the default in
 that earlier two-option implementation; it has since been removed in favor of
 the unified bundled default described at the top of this document.
 
-The [verification receipt](../qa/artifacts/offline-explorer/verification.json)
+The [verification receipt](../../qa/artifacts/offline-explorer/verification.json)
 records source hashes observed after the tests, APK checksum, exact packaged
-asset sizes and test boundaries. [Emulator screenshot](../qa/artifacts/offline-explorer/screen.png).
+asset sizes and test boundaries. [Emulator screenshot](../../qa/artifacts/offline-explorer/screen.png).
 The graph visualization and physical-device acceptance remain subsequent work;
 the delivered capability is the native offline explorer and import path.

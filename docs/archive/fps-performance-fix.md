@@ -1,7 +1,7 @@
 # FPS Drop & Visual Glitching Fix
 
 **Priority**: P1 | **Effort**: Medium | **Impact**: Critical
-**Status**: Seven listed remedies implemented; additional PV formatting work deferred. Current emulator regressions and physical-device performance limits are recorded in [project status](current-status.md).
+**Status**: Seven listed remedies implemented; additional PV formatting work deferred. Current emulator regressions and physical-device performance limits are recorded in [project status](../development/current-status.md).
 **Issue**: [vidar808/Droidfish_fork#1](https://github.com/vidar808/Droidfish_fork/issues/1)
 
 ## Current behavior and regression coverage

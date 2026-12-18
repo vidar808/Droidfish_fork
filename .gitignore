@@ -51,8 +51,8 @@ CLAUDE.md
 
 # Study evidence: full copies of project source (kept locally for the
 # study report links; excluded from commits and code searches)
-docs/studies/*/baseline-source/
-docs/studies/*/closing-source/
+docs/archive/studies/*/baseline-source/
+docs/archive/studies/*/closing-source/
 
 # Historical local ticket tracker (kept local; GitHub Issues is the live queue)
 /project/

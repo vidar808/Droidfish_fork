@@ -1,15 +1,17 @@
-# DroidFish Application - Complete Feature Documentation
+# Pawncraft features
+
+The complete list of what the app does, with the names of the classes behind it. To learn how to use a feature, read the [user guide](../README.md); for every screen in detail, the [user manual](manual.md).
 
 ## Overview
 
-DroidFish is a feature-rich, open-source Android chess application (GPL-3.0) originally developed by Peter Osterlund. It provides a full-featured chess interface supporting UCI-compatible engines, opening books, endgame tablebases, PGN import/export, network engine play, and extensive UI customization.
+Pawncraft is a fork of DroidFish, a feature-rich, open-source Android chess application (GPL-3.0) originally developed by Peter Osterlund. It provides a full-featured chess interface supporting UCI-compatible engines, opening books, endgame tablebases, PGN import/export, network engine play, and extensive UI customization.
 
 **Key Stats:**
 - Main activity: `DroidFish.java` (~3,850 lines)
 - Architecture: MVC pattern (DroidChessController / Game+GameTree / GUIInterface)
 - Engine protocol: UCI (Universal Chess Interface)
-- Built-in engine: Stockfish 19 (via JNI)
-- Min SDK: 21 (Android 5.0) / Target SDK: 34
+- Built-in engines: Stockfish 19, Rodent IV and Patricia 5.1 (separate processes that speak UCI)
+- Min SDK: 21 (Android 5.0) / Target SDK: 36
 
 ---
 
@@ -34,14 +36,16 @@ The main UI (`res/layout/main.xml`) consists of:
 
 **Left Drawer Menu:**
 1. New Game - Start fresh game with side selection
-2. Set Strength - Adjust engine ELO/playing strength
+2. Set Engine Strength - Limit the engine's playing strength (Elo)
 3. Edit Board - Manual position setup via `EditBoard` activity
-4. File Menu - Load/save PGN, FEN, SCID files
-5. Select Book - Choose opening book
-6. Manage Engines - Engine selection and configuration
-7. Set Color Theme - Board appearance presets
-8. Settings - Full preferences screen
-9. About - Version and license info
+4. File - Load/save PGN, load FEN/EPD, import files, export game
+5. Select Opening Book - Choose the book the computer plays from
+6. Opening Explorer - Browse openings with statistics (`OpeningExplorerActivity`)
+7. Repertoire training - Quiz on the imported repertoire (`RepertoireTrainerActivity`)
+8. Manage Chess Engines - Select Engine, Set options, Configure Network Server
+9. Set Color Theme - Board appearance presets
+10. Settings - Full preferences screen
+11. About / Help - Version, tips and license info
 
 **Right Drawer Menu:**
 1. Resign - Resign current game
@@ -50,14 +54,15 @@ The main UI (`res/layout/main.xml`) consists of:
 
 ### Button Row
 
-Six bottom buttons, three of which are user-configurable:
+Seven bottom buttons, three of which are user-configurable. From left to right:
 
 | Button | Default Action | Long-Press |
 |--------|---------------|------------|
-| Custom 1 | Flip Board | Submenu (headers, comments, arrows, book/TB hints) |
-| Custom 2 | Toggle Analysis | Submenu (select engine, engine options) |
-| Custom 3 | Load Last File | Submenu (load game) |
-| Mode | Game mode dialog | - |
+| Custom 3 | Load Last File | Load game |
+| Custom 2 | Toggle Analysis | Select engine, engine options |
+| Custom 1 | Toggle Book Hints | Show thinking, headers, comments, arrows, tablebase hints |
+| Flip | Flip Board | - |
+| Mode | Game mode dialog | Opens the left drawer |
 | Undo | Go back one move | Go-back menu (start, variation start, auto-backward) |
 | Redo | Go forward one move | Go-forward menu (end, next variation, auto-forward) |
 
@@ -138,20 +143,22 @@ On "Start Game", the dialog:
 
 ## 4. Engine System
 
-### Built-in Engine
-- **Stockfish 19** (bundled via JNI, C++ compiled for ARM/x86)
-- NNUE evaluation with two network files
-- Supports all standard UCI options (Hash, Threads, MultiPV, etc.)
+### Built-in Engines
+- **Stockfish 19** (default): NNUE evaluation, with the network read in place from the APK. `UCI_Elo` 1320-3190. A build without SIMD instructions is started on processors that lack them.
+- **Rodent IV**: playing styles ("personalities") offered as the *Personality* list in the engine options, with a second style for Black (*PersonalityB*); its own opening book; `UCI_Elo` 800-2800. The styles and books are unpacked from the assets into the app's storage and passed to the engine in `RODENT4HOME`.
+- **Patricia 5.1**: an aggressive engine with embedded networks; `Skill_Level` 1-21 and the *XtremeEAS* option; no Elo option.
+- Compiled with ndk-build for arm64-v8a, armeabi-v7a, x86 and x86_64; started as processes that speak UCI
+- If the selected engine is missing, Stockfish is used
 
 ### External Engine Support
 - **Open Exchange Engines (OEX)**: Third-party Android UCI engines installed as apps
-- **Custom UCI Engines**: User-installed engine binaries on device storage
+- **Custom UCI Engines**: User-installed engine binaries on device storage (Android 9 and below: newer versions do not let an app run copied programs)
 - **Network Engines**: Remote UCI engines via TCP socket connection
 
 ### Network Engine Configuration
 - Create/edit/delete network engine profiles
 - Each profile stores connection parameters including host, port, TLS, auth, relay, and engine selection
-- Configuration saved as `.ini` files in 14-line NETE format:
+- Configuration saved as `.ini` files in 15-line NETE format (files with 14 lines still load):
   ```
   NETE
   <host>
@@ -167,6 +174,7 @@ On "Start Game", the dialog:
   <external_host>
   <mdns_name>
   <selected_engine>
+  <tailscale_host>
   ```
 - Connects via TCP socket with optional TLS encryption
 - Optional token-based authentication (AUTH_REQUIRED/AUTH/AUTH_OK handshake)
@@ -183,13 +191,14 @@ On "Start Game", the dialog:
 - **QR Code Scanning**: Scan QR codes generated by Chess-UCI-Server to auto-fill connection details. Uses ZXing library (`zxing-android-embedded:4.3.0`). Parses JSON payload with host, engines, TLS, token fields.
 - **Pairing by Code**: "Enter Code" takes the 6 digits the server shows, finds the server by mDNS (or at a typed address) and receives what the QR code contains. `CodePairing` is the key exchange (SPAKE2), `ServerLink.pair()` the conversation with the server; the code itself is never sent.
 - **mDNS Auto-Discovery**: "Discover" button uses Android `NsdManager` to find `_chess-uci._tcp` services on the local network. 3-second scan, presents found servers in a selection dialog. Extracts host, port, TLS, and auth properties from service TXT records.
-- **Import Connection File**: "Import Connection File" button opens the Android SAF file picker to select a `.chessuci` file. The server's `--pair` mode generates this file. On import, DroidFish creates NETE config profiles for each engine in the file. Validates the file extension before importing.
+- **Import Connection File**: "Import Connection File" button opens the Android SAF file picker to select a `.chessuci` file. The server's setup (`up`, `pair`) writes this file. On import, the app creates NETE config profiles for each engine in the file. Validates the file extension before importing.
 
 ### Engine Strength Control
 - **UCI_LimitStrength**: Checkbox to enable ELO-based strength limiting
 - **UCI_Elo**: Slider to set target ELO rating
-- Stockfish 19 range: 1320-3190 ELO (calibrated at TC 60s+0.6s)
-- Accessible via Left Drawer > "Set Strength"
+- Stockfish 19 range: 1320-3190 ELO (calibrated at TC 60s+0.6s); Rodent IV: 800-2800
+- Patricia has no `UCI_Elo`: Quick Play and the strength dialog leave it at full strength; its `Skill_Level` is in the engine options
+- Accessible via Left Drawer > "Set Engine Strength", and in Quick Play
 
 ### Engine Options
 - **Hash Table**: 16 MB to 16,384 MB

@@ -1,6 +1,6 @@
-# DroidFish Settings Reference
+# Pawncraft settings
 
-Complete reference of all user-configurable settings in DroidFish.
+Every setting under *Menu > Settings*, with its key and default. The [user guide](../README.md) explains the settings most people need.
 
 ## Settings Architecture
 

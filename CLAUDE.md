@@ -36,16 +36,14 @@ This workspace integrates two complementary open-source chess projects to create
 /var/opt/CHESS/
 ├── CLAUDE.md              # This file - project context for Claude
 ├── README.md              # Project overview and roadmap
-├── docs/                  # Documentation
-│   ├── architecture.md    # System architecture deep-dive
-│   ├── enhanced-opening-book.md # Enhanced opening book with gambit colors
-│   ├── droidfish-features.md    # Complete feature reference
-│   ├── droidfish-settings.md    # All ~90+ settings
-│   ├── droidfish-game-logic.md  # MVC architecture internals
-│   ├── droidfish-improvements.md # Issues and proposals
-│   ├── strengths-weaknesses.md  # Analysis of both projects
-│   ├── improvement-plan.md      # Planned enhancements
-│   └── integration-guide.md     # Setup, TLS, auth, discovery
+├── docs/                  # Documentation; docs/README.md is the home page
+│   ├── guide/             # User guide by task (getting-started, playing, analysis, openings,
+│   │                      #   games-and-files, engines, engine-on-your-computer, accessibility, problems)
+│   ├── reference/         # manual.md (+ .pdf), features.md, settings.md, opening-book.md
+│   ├── development/       # architecture.md, game-logic.md, network-engines.md, current-status.md,
+│   │                      #   roadmap.md, plan-*.md
+│   ├── archive/           # Finished reports and replaced plans (kept as written)
+│   └── images/            # Screenshots used by the README and the guide
 ├── book-library/          # Opening book research & build tools
 │   ├── enhanced-eco.pgn   # Master enhanced PGN (4,107 lines, gambit-tagged)
 │   ├── sources.md         # Public source catalog with licenses
@@ -140,6 +138,9 @@ The Universal Chess Interface (UCI) protocol is text-based:
 
 ## Development Guidelines
 
+- Documentation: user-facing pages go in `docs/guide/` (by task, checked against the app), details in `docs/reference/`,
+  internals in `docs/development/`; every page there must be linked from `docs/README.md`. `qa/system/test_docs.py`
+  (in the quick QA profile) fails on a link that leads nowhere
 - DroidFish is GPL-3.0 licensed - all modifications must remain open source
 - DroidFish uses Java 1.8 with Android SDK 36 (min SDK 21), Gradle 8.14.3 / AGP 8.13.2 and
   NDK 28.2.13676358 (64-bit engines 16 KB page-aligned; `qa/inspect_apk.py --require-16k`)
@@ -163,7 +164,7 @@ The Universal Chess Interface (UCI) protocol is text-based:
   `book.bin`/`InternalBook`. A selected user book (Imported PGN/.db, Polyglot, CTG,
   ABK) is used on its own when it has a move; gaps fall back to the bundled book,
   then the engine. Rebuild: `book-library/analysis/build_local_explorer.py`.
-  See `docs/enhanced-opening-book.md`.
+  See `docs/reference/opening-book.md`.
 
 - **Platform (Dec 2026)**: targetSdk 36 with edge-to-edge insets (`SystemBarInsets`),
   predictive-back callbacks, permission-free storage with SAF *Import files*/*Export game*,

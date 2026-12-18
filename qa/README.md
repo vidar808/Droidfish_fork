@@ -1,6 +1,6 @@
 # DroidFish project QA
 
-Open work is tracked in [GitHub Issues](https://github.com/vidar808/pawncraft/issues). See [current status](../docs/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
+Open work is tracked in [GitHub Issues](https://github.com/vidar808/pawncraft/issues). See [current status](../docs/development/current-status.md) and [the commit/review workflow](../CONTRIBUTING.md).
 
 The entry point is `qa/run.py`. It coordinates the Android app, gameplay model, engines, opening data, Python server, relay and deployment checks in this repository. The machine's other chess projects are outside scope. The older socket and engine suites described below remain available.
 
@@ -313,4 +313,4 @@ Special modes for error testing:
 - **Engine validation**: Skipped if no UCI engines are installed on the system.
 - **Startup time**: Server startup includes a WAN IP lookup (up to 9s) which affects test speed. Tests allow up to 30s for server readiness.
 
-The historical [complete QA record](../docs/qa-complete-2026-12-05.md) preserves the original Rodent and board-accessibility failures. [Current status](../docs/current-status.md) records the subsequent fixes, fresh acceptance and remaining qualification gaps.
+The historical [complete QA record](../docs/archive/qa-complete-2026-12-05.md) preserves the original Rodent and board-accessibility failures. [Current status](../docs/development/current-status.md) records the subsequent fixes, fresh acceptance and remaining qualification gaps.

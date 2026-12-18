@@ -8,7 +8,7 @@ Play, analyse and study chess on your phone, offline. Pawncraft bundles three UC
 
 Pawncraft is an enhanced fork of [DroidFish](https://github.com/peterosterlund2/droidfish) by Peter Österlund.
 
-**[Download the APK](https://github.com/vidar808/pawncraft/releases/latest)** · Android 5.0 or newer · [Website](https://pawncraft.spacetosurf.com)
+**[Download the APK](https://github.com/vidar808/pawncraft/releases/latest)** · **[Documentation](docs/README.md)** · Android 5.0 or newer · [Website](https://pawncraft.spacetosurf.com)
 
 <p align="center">
   <img src="docs/images/pawncraft-play-stockfish.png" width="23%" alt="Playing chess against Stockfish 19 on Android in Pawncraft">
@@ -21,8 +21,8 @@ Pawncraft is an enhanced fork of [DroidFish](https://github.com/peterosterlund2/
 
 **Play**
 - Quick Play sets the engine's strength, the time control and your colour in one dialog.
-- Rodent IV has more than 15 playing styles, such as Tal and Petrosian. Patricia plays sharp, sacrificial chess.
-- The board works with [TalkBack and a keyboard](docs/board-accessibility.md).
+- Rodent IV has more than 30 playing styles, such as Tal and Petrosian, and goes down to 800 Elo. Patricia plays sharp, sacrificial chess.
+- The board works with [TalkBack and a keyboard](docs/guide/accessibility.md).
 
 **Analyse**
 - See several lines at once, with arrows on the board.
@@ -30,17 +30,29 @@ Pawncraft is an enhanced fork of [DroidFish](https://github.com/peterosterlund2/
 - Use Syzygy and Gaviota endgame tablebases.
 
 **Study openings**
-- The [offline opening explorer](docs/enhanced-opening-book.md) has 4,107 curated lines and statistics from 5,506 Lichess broadcast games. Lichess's online explorer is optional.
+- The [offline opening explorer](docs/reference/opening-book.md) has 4,107 curated lines and statistics from 5,506 Lichess broadcast games. Lichess's online explorer is optional.
 - A gambit setting tells the computer to prefer gambits, avoid them or play nothing else.
 - The repertoire trainer quizzes you on your own PGN repertoire with spaced repetition.
 - Use your own opening books in PGN, Polyglot, CTG or ABK format.
 
 **Use engines on your own computer**
 - Connect to any UCI engine on a PC or server, with TLS encryption and token or pre-shared key authentication.
-- Pair with a QR code, or find the server by mDNS, Tailscale or a relay.
+- Pair with a QR code or a 6-digit code. The app then tests every route to the server and says what works: your network, Tailscale, or a relay.
 - If the connection drops during a search, the app restarts the search.
 
 The app is translated into 13 languages besides English; texts of newer features are still in English there. [FORK_CHANGES.md](droidfish/FORK_CHANGES.md) lists everything that differs from DroidFish.
+
+## Documentation
+
+The [documentation](docs/README.md) starts from what you want to do.
+
+| | |
+|---|---|
+| **New to the app** | [Getting started](docs/guide/getting-started.md): install it, then analyse a position or play a game |
+| **Using the app** | [Playing](docs/guide/playing.md) · [Analysis](docs/guide/analysis.md) · [Openings](docs/guide/openings.md) · [Games and files](docs/guide/games-and-files.md) · [Engines](docs/guide/engines.md) |
+| **Your computer's engine** | [An engine on your computer](docs/guide/engine-on-your-computer.md) |
+| **Something is wrong** | [Problems and answers](docs/guide/problems.md) |
+| **Every detail** | [User manual](docs/reference/manual.md) · [Settings](docs/reference/settings.md) · [Features](docs/reference/features.md) |
 
 ## Install
 
@@ -102,7 +114,7 @@ Run `./gradlew :DroidFishApp:assembleRelease -PabiSplits` in `droidfish/` to bui
 | [`droidfish/`](droidfish/) | Android app (Java) and its bundled engines (C/C++) |
 | [`chess-uci-server/`](chess-uci-server/) | Python UCI engine server and relay |
 | [`book-library/`](book-library/) | Opening book sources and build tools |
-| [`docs/`](docs/) | [Architecture](docs/architecture.md), [features](docs/droidfish-features.md), [settings](docs/droidfish-settings.md), [integration guide](docs/integration-guide.md) and [current status](docs/current-status.md) |
+| [`docs/`](docs/README.md) | User guide, reference, and notes for developers: [architecture](docs/development/architecture.md), [current status](docs/development/current-status.md), [roadmap](docs/development/roadmap.md) |
 | [`qa/`](qa/) | Test runner and suites |
 | [`research/`](research/) | Engine strength calibration |
 

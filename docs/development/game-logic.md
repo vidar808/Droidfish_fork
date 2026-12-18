@@ -1,4 +1,4 @@
-# DroidFish Game Logic - Technical Documentation
+# Game logic
 
 ## Architecture Overview
 

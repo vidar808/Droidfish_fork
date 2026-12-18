@@ -1,4 +1,8 @@
-# DroidFish Chess User Manual
+# Pawncraft User Manual
+
+This manual describes every part of the app, screen by screen. For a shorter introduction by task, start with the [user guide](../README.md).
+
+Pawncraft is a fork of DroidFish. Its folder for files is still called `DroidFish`, so that files and habits from DroidFish keep working.
 
 ## Contents
 
@@ -37,7 +41,7 @@
     - 12.1 [Open exchange engines](#121-open-exchange-engines)
     - 12.2 [Changing UCI options](#122-changing-uci-options)
     - 12.3 [Using a remote engine server](#123-using-a-remote-engine-server)
-    - 12.4 [Network engine discovery](#124-network-engine-discovery)
+    - 12.4 [Connection test and lost connections](#124-connection-test-and-lost-connections)
 13. [Endgame tablebases](#13-endgame-tablebases)
     - 13.1 [Syzygy](#131-syzygy)
     - 13.2 [Gaviota](#132-gaviota)
@@ -60,9 +64,9 @@
 
 ## 1. Introduction
 
-*DroidFish* is a feature-rich graphical chess user interface, combined with the very strong *Stockfish 19* chess engine.
+*Pawncraft* is a feature-rich graphical chess user interface, combined with the very strong *Stockfish 19* chess engine.
 
-*DroidFish* is primarily designed for engine analysis of chess positions and viewing and editing of chess games. It can also be used for playing games, either against a chess engine or against another human player. Both players must play on the same device though. Remote engine play is also supported via a network engine server.
+*Pawncraft* is primarily designed for engine analysis of chess positions and viewing and editing of chess games. It can also be used for playing games, either against a chess engine or against another human player. Both players must play on the same device though. Remote engine play is also supported via a network engine server.
 
 Additional engines *Rodent IV* and *Patricia* are also bundled, providing different playing styles. Rodent IV has an adjustable personality system with many playing styles, and Patricia is a strong neural network engine.
 
@@ -87,25 +91,27 @@ Additional engines *Rodent IV* and *Patricia* are also bundled, providing differ
 
 The `DroidFish` directory holds opening books, PGN files, FEN/EPD files, third party chess engines and tablebase files, and some settings such as UCI parameter values.
 
-*DroidFish* works without any storage permission. On Android 11 and above the `DroidFish` directory is then kept in the app's own storage (`Android/data/app.pawncraft/files/DroidFish`), and files get there through *Left drawer menu -> File -> Import files…* (see [10.7](#107-importing-and-exporting-files)). Games can be written anywhere with *Export game…*.
+*Pawncraft* works without any storage permission. On Android 11 and above the `DroidFish` directory is then kept in the app's own storage (`Android/data/app.pawncraft/files/DroidFish`), and files get there through *Left drawer menu -> File -> Import files…* (see [10.7](#107-importing-and-exporting-files)). Games can be written anywhere with *Export game…*.
 
-If you prefer the shared `/sdcard/DroidFish` folder used by earlier versions (for example, to manage files with a file manager or over USB), choose *Left drawer menu -> File -> Use shared DroidFish folder…* and allow *All files access*. This option is not offered in the Google Play build, which does not request that permission. On Android 10 and older, *DroidFish* asks for the standard *Storage* permission at first start; if you decline, it uses its own storage in the same way.
+If you prefer the shared `/sdcard/DroidFish` folder used by earlier versions (for example, to manage files with a file manager or over USB), choose *Left drawer menu -> File -> Use shared DroidFish folder…* and allow *All files access*. This option is not offered in the Google Play build, which does not request that permission. On Android 10 and older, *Pawncraft* asks for the standard *Storage* permission at first start; if you decline, it uses its own storage in the same way.
 
-On Android 13 and above, *DroidFish* asks once for permission to show notifications. It uses this only for the warning shown when an engine keeps using the CPU while *DroidFish* is in the background.
+On Android 13 and above, *Pawncraft* asks once for permission to show notifications. It uses this only for the warning shown when an engine keeps using the CPU while *Pawncraft* is in the background.
 
 ---
 
 ## 4. Default buttons
 
-By default the following buttons are displayed next to the chess board, from left to right:
+By default the following buttons are displayed below the chess board, from left to right:
 
 - The folder button (Custom Button 3). This button opens the last used file to let you select a PGN game or a FEN/EPD position. This button only has an effect if you have previously opened a file.
 
 - The light bulb button (Custom Button 2). This button toggles engine analysis. See the **Game mode** section below for details.
 
-- The rotate board button (Custom Button 1). This button rotates the chess board 180 degrees.
+- The book button (Custom Button 1). This button shows or hides the opening book hints.
 
-- The game mode button. See the **Game mode** section below for details.
+- The rotate board button. This button rotates the chess board 180 degrees.
+
+- The game mode button (`M`). See the **Game mode** section below for details.
 
 - The left arrow button. This button moves to an earlier position in the game. See the note in the **Game mode** section below for details.
 
@@ -127,6 +133,8 @@ Change the *game mode* by tapping the `M` button. There are three types of game 
 
 3. To play games, use one of the modes *Play white*, *Play black*, *Two players*, *Computer vs computer*. In these modes chess clocks are used and when a computer engine is playing it will limit its thinking time to respect the time available on the clock.
 
+A new installation starts in *Two players* mode: you move the pieces for both sides and no engine moves. Choose *Analysis mode* or tap the light bulb to analyse, or one of the play modes to play the computer. The app starts in the mode it was left in.
+
 A *Quick Play* dialog is also available for one-tap game setup. It provides strength controls using the selected engine’s advertised range, time control presets (Bullet 1m, Blitz 3m/5m, Rapid 10m/15+10, Classical 30m, or Time control from Settings), and color selection. Access it via the Mode button.
 
 **Note!** When the left/right arrow buttons are used to move back/forward in a game, the position will move one or two half-moves depending on the game mode and current position. If a human player is playing against a computer player, the buttons will move to the next/previous position where it is the human's turn to make a move. To make the buttons move only one half-move, change the game mode to *Edit/re-play game* or *analysis mode*.
@@ -139,21 +147,35 @@ A *Quick Play* dialog is also available for one-tap game setup. It provides stre
 
 For engines that can reduce their playing strength using the UCI_LimitStrength and UCI_Elo options, it is possible to specify the engine playing strength by opening the *Left drawer menu* and selecting *Set Engine Strength*.
 
-Stockfish 19 and Rodent IV support strength limiting via the UCI_LimitStrength and UCI_Elo options. Patricia does not advertise these controls and uses full strength in Quick Play. Rodent IV is particularly suited for weaker play as it offers personality profiles that simulate different playing styles.
+Stockfish 19 and Rodent IV support strength limiting via the UCI_LimitStrength and UCI_Elo options. The available Elo range is different for different engines:
 
-The available Elo range can be different for different engines. Stockfish 19 supports a range of 1320-3190 Elo.
-
-### Patricia: XtremeEAS mode
-
-Patricia evaluates with three neural networks and picks between them during the search: a middlegame net, an endgame net, and a *sacrifice* net used when it senses attacking chances. The **XtremeEAS** option (off by default) pins the sacrifice net for the entire search instead, producing markedly more aggressive, sacrifice-happy play.
-
-This trades strength for excitement — roughly **70 Elo weaker**, in exchange for the highest aggression score of any engine measured by [Stefan Pohl's EAS tool](https://www.sp-cc.de/patricia_eas_engine.htm) (751k vs. 644k for standard Patricia 5). Enable it under *Set Engine Options* when you want sharp, attacking games rather than the strongest play.
+| Engine | Range |
+|---|---|
+| Stockfish 19 | 1320-3190 Elo |
+| Rodent IV | 800-2800 Elo |
+| Patricia 5.1 | No Elo setting. Quick Play and *Set Engine Strength* leave it at full strength. Its own option *Skill_Level* (1-21, 21 is full strength) is in *Left drawer menu -> Manage Chess Engines -> Set options*. |
 
 The selected playing strength is shown in the title bar after the engine name.
 
 Playing strength changes take effect the next time the engine starts to think about a move.
 
 The playing strength setting is only used in game playing mode. When the engine is in analysis mode, full strength is always used.
+
+### Rodent IV: playing styles
+
+Rodent IV can play in a chosen style. Select Rodent IV as the engine, open *Left drawer menu -> Manage Chess Engines -> Set options* and choose a style in the *Personality* list. The list has styles such as *Defender*, *Partisan* and *Pawnsacker*, and styles modelled on famous players, from *Anderssen* and *Morphy* to *Kasparov* and *Anand*. The info button next to the list describes them.
+
+- `---` means no style: Rodent's normal play.
+- *PersonalityB* sets a second style for the black side, for *Computer vs computer* games. Leave it at `---` to use one style for both sides.
+- The style is saved with the engine's other options. Strength and style are set separately.
+
+Rodent IV also has an opening book of its own, which it uses when *UseBook* is on in the same dialog.
+
+### Patricia: XtremeEAS mode
+
+Patricia evaluates with three neural networks and picks between them during the search: a middlegame net, an endgame net, and a *sacrifice* net used when it senses attacking chances. The **XtremeEAS** option (off by default) pins the sacrifice net for the entire search instead, producing markedly more aggressive, sacrifice-happy play.
+
+This trades strength for excitement — roughly **70 Elo weaker**, in exchange for the highest aggression score of any engine measured by [Stefan Pohl's EAS tool](https://www.sp-cc.de/patricia_eas_engine.htm) (751k vs. 644k for standard Patricia 5). Enable it under *Left drawer menu -> Manage Chess Engines -> Set options* when you want sharp, attacking games rather than the strongest play.
 
 ---
 
@@ -206,7 +228,7 @@ Tap and hold the move text area to open a menu with the following actions:
 
 ## 8. Hints about the current position
 
-*DroidFish* can display different kinds of hints to improve the user's understanding of the current position on the board.
+*Pawncraft* can display different kinds of hints to improve the user's understanding of the current position on the board.
 
 ### 8.1 Engine analysis
 
@@ -286,7 +308,7 @@ The setting *Show ECO codes* controls when ECO codes and opening names are displ
 
 ### 8.4 Arrows
 
-*DroidFish* sometimes draws arrows on the chess board to give information about the current position.
+*Pawncraft* sometimes draws arrows on the chess board to give information about the current position.
 
 Go to *Left Drawer Menu -> Settings -> Hints -> Use Arrows* to control how many arrows to display.
 
@@ -294,7 +316,7 @@ Go to *Left Drawer Menu -> Settings -> Appearance -> Color Settings* to change t
 
 The arrows have different meanings in different circumstances. The first that applies from the following list defines what the arrows mean:
 
-1. If *DroidFish* is in analysis mode or if it is *DroidFish's* turn to move and *Show Computer Thinking* is enabled, engine search information is displayed. If *Number of Variations* is 1, the first N half-moves from the principal variation is displayed. If *Number of Variations* is larger than 1, the best N moves are displayed. (To change *Number of Variations*, tap and hold on the analysis output area while the engine is thinking.)
+1. If *Pawncraft* is in analysis mode or if it is *Pawncraft's* turn to move and *Show Computer Thinking* is enabled, engine search information is displayed. If *Number of Variations* is 1, the first N half-moves from the principal variation is displayed. If *Number of Variations* is larger than 1, the best N moves are displayed. (To change *Number of Variations*, tap and hold on the analysis output area while the engine is thinking.)
 
 2. If *Left Drawer Menu -> Settings -> Hints -> Show Book Hints* is enabled and the current position is included in the opening book, the arrows display the N best moves from the opening book.
 
@@ -327,7 +349,7 @@ A tablebase probe can produce one of three different types of scores, depending 
 
 ## 9. Claim/Offer/Accept Draw
 
-*DroidFish* does not automatically end a game when the 50-move rule or the 3-fold repetition rule is triggered. According to FIDE (International Chess Federation) rules, these conditions do not automatically end a game, they just allow a player to claim a draw if the player wants to.
+*Pawncraft* does not automatically end a game when the 50-move rule or the 3-fold repetition rule is triggered. According to FIDE (International Chess Federation) rules, these conditions do not automatically end a game, they just allow a player to claim a draw if the player wants to.
 
 To request a draw action, select *Right drawer menu -> Claim/Offer/Accept Draw*. The following happens:
 
@@ -345,7 +367,7 @@ To request a draw action, select *Right drawer menu -> Claim/Offer/Accept Draw*.
 
 The chess engine never offers a draw, but it can accept a draw offer made by the user and it can claim a draw if allowed by the rules of chess.
 
-**Note!** *DroidFish* does not implement the relatively new 75-move draw rule and 5-fold repetition rule. Those rules are primarily meant to prevent very long games where neither player would want to claim a draw. *DroidFish* does not mind if the players want to play very long games so it does not have to implement these rules.
+**Note!** *Pawncraft* does not implement the relatively new 75-move draw rule and 5-fold repetition rule. Those rules are primarily meant to prevent very long games where neither player would want to claim a draw. *Pawncraft* does not mind if the players want to play very long games so it does not have to implement these rules.
 
 ---
 
@@ -377,13 +399,13 @@ When an action is performed that causes the current game to be discarded, the ga
 
 ### 10.4 OI File Manager
 
-If the *OI File Manager* app (or a compatible file manager) is installed *DroidFish* will use the app to select files when loading/saving PGN/FEN/EPD files. This makes it possible to read files in any directory on the device where the user has read access. Removable storage like USB hard disks and SD cards do not typically allow write access from apps using normal file system operations, so *DroidFish* will only be able to read files from such locations.
+If the *OI File Manager* app (or a compatible file manager) is installed *Pawncraft* will use the app to select files when loading/saving PGN/FEN/EPD files. This makes it possible to read files in any directory on the device where the user has read access. Removable storage like USB hard disks and SD cards do not typically allow write access from apps using normal file system operations, so *Pawncraft* will only be able to read files from such locations.
 
 **Hint!** If the OI File Manager is installed, it can also be used to copy, move and delete existing files when invoked to load/save a PGN/FEN/EPD file.
 
 ### 10.5 Character encoding
 
-*DroidFish* assumes that PGN/FEN/EPD files are encoded in UTF-8 format. ASCII is a subset of UTF-8 so that will work too. Other encodings will likely cause at least some characters to be displayed incorrectly.
+*Pawncraft* assumes that PGN/FEN/EPD files are encoded in UTF-8 format. ASCII is a subset of UTF-8 so that will work too. Other encodings will likely cause at least some characters to be displayed incorrectly.
 
 ### 10.6 Setting up a position
 
@@ -409,7 +431,7 @@ To use the set up position, click the `OK` button or the device back button. Thi
 
 ### 10.7 Importing and exporting files
 
-*Left drawer menu -> File -> Import files…* opens the system file picker. Select one or more files (from the device, an SD card, a cloud drive or the Downloads folder) and *DroidFish* copies each into the matching `DroidFish` folder:
+*Left drawer menu -> File -> Import files…* opens the system file picker. Select one or more files (from the device, an SD card, a cloud drive or the Downloads folder) and *Pawncraft* copies each into the matching `DroidFish` folder:
 
 | File type | Copied to |
 |---|---|
@@ -428,7 +450,7 @@ Other file types are skipped, and a message reports how many files were imported
 
 ### 11.1 Pre-installed books
 
-*DroidFish* defaults to **Bundled Opening Book (offline)**, which combines curated
+*Pawncraft* defaults to **Bundled Opening Book (offline)**, which combines curated
 opening lines with game statistics. The former Internal Book has been replaced;
 existing Internal Book selections migrate automatically.
 
@@ -452,7 +474,7 @@ case the engine thinks as soon as your book runs out. Importing only for study
 leaves the gameplay selection unchanged.
 
 *Polyglot* (`.bin`) and *ABK* (`.abk`) books can be picked the same way: the file
-is copied into DroidFish's private storage and selected for play, with no storage
+is copied into Pawncraft's private storage and selected for play, with no storage
 permission needed. Such books appear by name in Select opening book.
 
 To use *polyglot*, *CTG* or *ABK* book files from the `DroidFish/book` folder instead:
@@ -476,10 +498,11 @@ To use *polyglot*, *CTG* or *ABK* book files from the `DroidFish/book` folder in
 
 ## 12. UCI engines
 
-In addition to the pre-installed chess engines, *DroidFish* can also use third party UCI engines:
+In addition to the pre-installed chess engines, *Pawncraft* can also use third party UCI engines:
 
 - Copy one or more UCI engine binaries to the `DroidFish/uci` directory on the external storage.
   **Note!** The binaries must be compiled for Android.
+  **Note!** Android 10 and above do not let an app run a program that was copied into it, so engine binaries only work on Android 9 and below. On newer versions use an open exchange engine (below) or an engine on your computer (12.3).
 
 - Go to *Left drawer menu -> Manage Chess Engines -> Select Chess Engine* and select the engine to use.
 
@@ -489,7 +512,7 @@ External engines are started with the current working directory set to `DroidFis
 
 ### 12.1 Open exchange engines
 
-*DroidFish* supports the *open exchange chess engine interface*, which is a way to package UCI chess engines as Android apps. If you install such an app the engine will automatically appear in the list of available engines in *DroidFish*.
+*Pawncraft* supports the *open exchange chess engine interface*, which is a way to package UCI chess engines as Android apps. If you install such an app the engine will automatically appear in the list of available engines in *Pawncraft*.
 
 ### 12.2 Changing UCI options
 
@@ -501,68 +524,55 @@ Engine settings are saved, so the next time you use the same chess engine it wil
 
 ### 12.3 Using a remote engine server
 
-*DroidFish* can connect to remote UCI engines via the Chess-UCI-Server, a Python-based server with security and management features.
+*Pawncraft* can play and analyse with a UCI engine that runs on your own computer, through the Chess-UCI-Server that is part of this project. [An engine on your computer](../guide/engine-on-your-computer.md) in the user guide leads through the setup, and the [server documentation](../../chess-uci-server/README.md) describes the server.
 
-**Connection methods:**
+In short:
 
-- **Manual entry**: *Left drawer menu -> Manage Chess Engines -> New Network Engine*. Enter hostname/IP, port, TLS toggle, and optional auth token.
-- **QR Code scanning**: Tap "Scan QR" to scan a QR code generated by the server for instant setup.
-- **mDNS auto-discovery**: Tap "Discover" to find servers on the local network automatically.
-- **Connection file import**: Tap "Import Connection File" to load a `.chessuci` file generated by the server.
+1. On the computer, run the installer in the `chess-uci-server` folder (`deploy\windows\install.bat` or `./deploy/linux/install.sh`). It sets up an engine, encryption and an access token, starts the server, tests it and shows a QR code.
+2. In the app, go to *Left drawer menu -> Manage Chess Engines -> Configure Network Server -> <New Server>*.
+3. Pair with one of the buttons under *Discovery* (see below). The app adds the server's engines and tests the connection (see 12.4).
+4. Select one of the server's engines in *Left drawer menu -> Manage Chess Engines -> Select Engine*.
 
-**Security features:**
+**The Network Server Config screen**
 
-- Optional TLS encryption for all network traffic
-- Token-based or PSK authentication
-- Reconnection with exponential backoff (up to 5 attempts, 1s-30s delay)
+*Discovery*
 
-**Single-port mode**: When the server is configured for single-port mode, DroidFish can select from multiple engines available on the same port. The "Fetch Engines" button in the config dialog retrieves the list of available engines.
+- *Scan QR Code*: scans the QR code the server shows. It holds the server's addresses, its engines, the fingerprint of its certificate and the access token.
+- *Enter Code*: pairs by a 6-digit code, for a device without a camera. The server shows the code below the QR code (in the server window: *Pair by code...*; in a terminal: `python3 chess.py pair`). A code is valid for 10 minutes and works once. At home the address can be left empty, because the app finds the server on the network. Away from home, type the server's Tailscale address, which is shown next to the code.
+- *Import Connection File*: reads a `.chessuci` file written by the server. The file contains the access token, so treat it like a password.
+- *Discover*: looks for servers on the same network and fills in the address of the one you choose. It cannot supply the access token; that comes from the QR code, the code or the connection file.
 
-**Engine configuration** is stored as a 14-line NETE file containing: name, host, port, TLS flag, auth token, certificate fingerprint, auth method, PSK, relay host, relay port, relay session, external host, mDNS name, and selected engine.
+*Connection*
 
-**Note!** With TLS and authentication enabled, remote engine connections are secure for use over the internet.
+- *Host / IP* and *Port*: the server's address on the home network.
+- *Tailscale*: optional. The server's Tailscale name or `100.x` address, used when you are away from home with Tailscale running on the device.
+- *Fetch Engines*: asks the server which engines it offers, for example after you added one on the computer, and lets you choose which to add.
 
-### 12.4 Network engine discovery
+*Security*
 
-*DroidFish* provides several methods to discover and connect to remote Chess-UCI-Server instances without manual configuration:
+- *Method*: *None*, *TLS + Token* (what the installer sets up) or *PSK* (a pre-shared key). The fields for the token, the key and the certificate fingerprint appear with the method.
+- The first time a server presents a certificate that the app has not seen, the app shows its fingerprint and asks whether to trust it. After pairing by QR code, code or file this question does not come, because the fingerprint came with the pairing. If a server later presents a different certificate, the app warns and does not connect until you have decided.
 
-**QR Code scanning**
+*Test Connection* runs the connection test described in 12.4. *Save* stores the server.
 
-The Chess-UCI-Server can generate a QR code containing connection details as a JSON payload. To use this feature:
+*Left drawer menu -> Manage Chess Engines -> Configure Network Server* lists the saved servers, with *<New Server>* and a *Setup Guide* that repeats the steps above in the app.
 
-1. On the server, run the pairing command to generate a QR code (displayed on screen or saved as an image).
-2. In DroidFish, go to *Left drawer menu -> Manage Chess Engines -> New Network Engine*.
-3. Tap the "Scan QR" button.
-4. Point the device camera at the QR code.
-5. DroidFish automatically parses the JSON payload (host, port, engines, TLS, token) and creates a network engine configuration.
+### 12.4 Connection test and lost connections
 
-The QR code payload includes all information needed for a secure connection, including TLS settings and authentication tokens.
+The connection test tries every way to reach the server and reports each one:
 
-**mDNS auto-discovery**
+| Route | Meaning |
+|---|---|
+| *Home network* | The address on your own network, found by name where possible |
+| *Tailscale* | The server's Tailscale address, for use away from home |
+| *Internet (direct)* | A port forwarded by the router, if the server is set up for that |
+| *Relay* | A relay server, if the server is set up for that |
 
-The Chess-UCI-Server advertises itself on the local network using the `_chess-uci._tcp` mDNS service type. To discover servers:
+Each route is *Works*, *In use*, *Not from here* (for example the home network while you are away), *Off* or *Failed*. For a route that failed, the test says what is wrong and what to do about it, on the device or on the computer. *Ready to play* means that the engine itself answered over one of the routes.
 
-1. In DroidFish, go to *Left drawer menu -> Manage Chess Engines -> New Network Engine*.
-2. Tap the "Discover" button.
-3. DroidFish performs a 3-second scan of the local network using Android's NsdManager.
-4. Found servers are presented in a selection dialog showing server names and addresses.
-5. Select a server to auto-fill the connection details, including host, port, TLS flag, and authentication properties extracted from the service TXT records.
+When a game or an analysis needs the engine, the app tries the routes in this order: the server found by name on the local network, its home network address, its Tailscale address, its internet address, and the relay.
 
-**Connection file import**
-
-The Chess-UCI-Server's `--pair` mode generates `.chessuci` connection files that can be shared and imported:
-
-1. Transfer the `.chessuci` file to the Android device (via email, file sharing, USB, etc.).
-2. In DroidFish, go to *Left drawer menu -> Manage Chess Engines -> New Network Engine*.
-3. Tap the "Import Connection File" button.
-4. Use the Android file picker to select the `.chessuci` file.
-5. DroidFish creates NETE configuration profiles for each engine listed in the file.
-
-The file extension is validated before import. The connection file can contain single-port mode settings, multiple engine definitions, and full security configuration.
-
-**Fetch Engines button**
-
-When connected to a server in single-port mode, the "Fetch Engines" button in the network engine configuration dialog communicates with the server using the `ENGINE_LIST` / `SELECT_ENGINE` protocol to retrieve the list of available engines. This allows selecting a specific engine from the multiple engines the server offers on a single port.
+If the connection is lost during a search, the app connects again and restarts the search with the same position, options and clock times. It does this up to three times within two minutes. If the server still does not answer, a message on the board offers *Test*, which opens the connection test.
 
 ---
 
@@ -570,7 +580,7 @@ When connected to a server in single-port mode, the "Fetch Engines" button in th
 
 ### 13.1 Syzygy
 
-*DroidFish* can use Syzygy endgame tablebases, which can be downloaded for free from the internet. To use Syzygy tablebases:
+*Pawncraft* can use Syzygy endgame tablebases, which can be downloaded for free from the internet. To use Syzygy tablebases:
 
 - Copy `.rtbw` and optionally `.rtbz` files to the `DroidFish/rtb` directory on the external storage.
 
@@ -580,7 +590,7 @@ Tablebases containing up to 7 men are supported, although it is probably impract
 
 ### 13.2 Gaviota
 
-*DroidFish* can use Gaviota endgame tablebases, which can be downloaded for free from the internet. To use Gaviota tablebases:
+*Pawncraft* can use Gaviota endgame tablebases, which can be downloaded for free from the internet. To use Gaviota tablebases:
 
 - Copy `.gtb.cp4` files to the `DroidFish/gtb` directory on the external storage.
 
@@ -602,25 +612,25 @@ To share the current position as a PNG image, tap and hold the chess board and s
 
 It is also possible to import/export PGN and FEN/EPD data from/to the clipboard. Tap and hold the chess board and select *Clipboard* to use this function. The *Paste from Clipboard* function automatically detects both PGN and FEN/EPD data.
 
-*DroidFish* will also appear in the list of target apps when you share chess data from other chess apps installed on the device.
+*Pawncraft* will also appear in the list of target apps when you share chess data from other chess apps installed on the device.
 
 ### 14.2 Scid on the go
 
-If the *Scid on the go* app is installed *DroidFish* can directly open games from Scid database files. To use this function, tap and hold the chess board, select *File* from the menu, then select *Load game from Scid file*. Select the desired file, then select the game to load from the file.
+If the *Scid on the go* app is installed *Pawncraft* can directly open games from Scid database files. To use this function, tap and hold the chess board, select *File* from the menu, then select *Load game from Scid file*. Select the desired file, then select the game to load from the file.
 
 **Hint!** If you later want to load a different game from the same Scid file, use the *folder button* to go directly to the game list for the last used file.
 
 ### 14.3 ChessOcr
 
-If the *ChessOcr* app is installed *DroidFish* can use that app to scan chess positions from magazines or books and automatically set up the scanned position in *DroidFish*. To use this function, tap and hold the chess board and select *Retrieve Position* from the menu. Select the ChessOcr app and follow the instructions in that app.
+If the *ChessOcr* app is installed *Pawncraft* can use that app to scan chess positions from magazines or books and automatically set up the scanned position in *Pawncraft*. To use this function, tap and hold the chess board and select *Retrieve Position* from the menu. Select the ChessOcr app and follow the instructions in that app.
 
-If the scanned position is valid it is set as the current board position in *DroidFish*. If the scanned position is invalid, *DroidFish* enters edit board mode with the invalid position. Correct the position to make it valid and click the `OK` button to use the position.
+If the scanned position is valid it is set as the current board position in *Pawncraft*. If the scanned position is invalid, *Pawncraft* enters edit board mode with the invalid position. Correct the position to make it valid and click the `OK` button to use the position.
 
 ---
 
 ## 15. Settings
 
-*DroidFish* has a large number of configurable settings, which can be changed by opening the *Left drawer menu* and selecting *Settings*. Some important settings not already explained are described in the following sections.
+*Pawncraft* has a large number of configurable settings, which can be changed by opening the *Left drawer menu* and selecting *Settings*. Some important settings not already explained are described in the following sections.
 
 ### 15.1 Time control
 
@@ -636,7 +646,7 @@ Time control changes take effect when a new game is started.
 
 Use *Left drawer menu -> Settings -> Engine Settings -> Hash Table* to change the hash table size used by the chess engine.
 
-In Android there is a limit for the maximum amount of Java memory an app is allowed to use. The limit depends on the device and possibly also on the Android version the device is running. *DroidFish* will not allow a chess engine to use a larger hash table than this limit. This restriction is enforced because Android is not designed to run processes requesting a lot of memory, and can become unstable or crash or reboot if it runs out of memory.
+In Android there is a limit for the maximum amount of Java memory an app is allowed to use. The limit depends on the device and possibly also on the Android version the device is running. *Pawncraft* will not allow a chess engine to use a larger hash table than this limit. This restriction is enforced because Android is not designed to run processes requesting a lot of memory, and can become unstable or crash or reboot if it runs out of memory.
 
 It is possible to disable this hash table size limit by creating a file called `.unsafehash` in the directory `DroidFish/uci`. This feature should only be used if you have determined that it does not cause your device to become unstable.
 
@@ -688,7 +698,7 @@ The three leftmost buttons can be changed by the user. Each button has a main ac
 
 If all actions for a button are disabled the button is not displayed. Note that in *settings* the buttons are named *Custom Button 1/2/3*, where button 3 is the leftmost button.
 
-The three rightmost buttons (the `M` button and the left/right arrow buttons) have predefined actions that cannot be changed by the user.
+The other buttons (the rotate board button, the `M` button and the left/right arrow buttons) have predefined actions that cannot be changed by the user.
 
 ### 15.8 Opening book settings
 
@@ -708,14 +718,14 @@ You can change aspects of the opening book from *Left drawer menu -> Settings ->
 
 - *Gambit style*: How the computer chooses moves that the opening book marks as gambits (shown in color). *Normal* follows the book statistics, so popular quiet moves are played most. *Prefer gambits* gives the gambit moves three quarters of the choice whenever the book has a gambit for the side to move. *Gambits only, when available* always plays a gambit when there is one. *Avoid gambits* never plays one unless the book has nothing else. The book hint percentages show the same probabilities. Only books with gambit marks (the bundled book, and imported PGN files with `LineType` tags) are affected.
 
-**Note!** The move percentages calculated by *DroidFish* for *CTG* books are unlikely to agree with percentages calculated by other chess programs that can use *CTG* books.
+**Note!** The move percentages calculated by *Pawncraft* for *CTG* books are unlikely to agree with percentages calculated by other chess programs that can use *CTG* books.
 
-**Note!** The move percentages calculated by *DroidFish* for *ABK* books are not always equal to percentages shown in the Arena Chess GUI, because the algorithm used by Arena to compute the percentages is unknown.
+**Note!** The move percentages calculated by *Pawncraft* for *ABK* books are not always equal to percentages shown in the Arena Chess GUI, because the algorithm used by Arena to compute the percentages is unknown.
 
 
 ## Repertoire training
 
-*Left drawer menu -> Repertoire training* quizzes you on the opening repertoire you imported in the Opening Explorer (*Import*, see [11.2](#112-installing-additional-opening-books)). *DroidFish* plays your opponent's moves from the repertoire; when it is your turn, play your prepared move on the board.
+*Left drawer menu -> Repertoire training* quizzes you on the opening repertoire you imported in the Opening Explorer (*Import*, see [11.2](#112-installing-additional-opening-books)). *Pawncraft* plays your opponent's moves from the repertoire; when it is your turn, play your prepared move on the board.
 
 - A move that is not in your repertoire is refused: try again, or tap *Show* to see your prepared move (this counts as a miss).
 - Moves marked as mistakes in your PGN (`?`, `??`, `?!` or the matching NAGs) are never accepted as your answer, but the opponent may play them, so you also practise the refutations you prepared.
@@ -726,10 +736,10 @@ The board supports TalkBack and keyboard moves in the same way as the main board
 
 ## Engine analysis and device temperature
 
-Infinite analysis can make a phone hot. With *Left drawer menu -> Settings -> Pause analysis when hot* (on by default, Android 10 and above), *DroidFish* stops infinite analysis when the device reports severe overheating and resumes it once the device has cooled down. A message is shown in both cases. Games against the computer are not affected.
+Infinite analysis can make a phone hot. With *Left drawer menu -> Settings -> Pause analysis when hot* (on by default, Android 10 and above), *Pawncraft* stops infinite analysis when the device reports severe overheating and resumes it once the device has cooled down. A message is shown in both cases. Games against the computer are not affected.
 
 ## Accessible play board
 
 With TalkBack, explore squares with one finger to hear the coordinate and piece (or empty). Double-tap a piece to select it, then explore legal destinations and double-tap the destination. Selection and move/capture/promotion/check/mate feedback are announced; the usual promotion chooser applies. Move actions are disabled during an engine turn.
 
-With a keyboard, Tab to the board, move focus with the arrow keys, and activate a source and destination with Enter, D-pad center or Space. The focus outline is separate from the selected piece. Both board orientations are supported. See [the board accessibility guide](board-accessibility.md) for scope and [current verification](current-status.md) for device qualification.
+With a keyboard, Tab to the board, move focus with the arrow keys, and activate a source and destination with Enter, D-pad center or Space. The focus outline is separate from the selected piece. Both board orientations are supported. See [the board accessibility guide](../guide/accessibility.md) for scope and [current verification](../development/current-status.md) for device qualification.

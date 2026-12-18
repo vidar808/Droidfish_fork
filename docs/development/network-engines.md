@@ -1,4 +1,6 @@
-# Integration Guide
+# Network engines: how the app connects to the server
+
+For developers. To set up a server and pair a phone, read [An engine on your computer](../guide/engine-on-your-computer.md); for the messages on the wire, the [protocol](../../chess-uci-server/docs/protocol.md).
 
 ## How DroidFish Connects to Chess-UCI-Server
 
@@ -246,9 +248,9 @@ Example with config:
 
 ## Setup Instructions
 
-Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-server/`, then scan the QR code in the app under "Manage Chess Engines" → "Configure Network Server" → "New Server" → "Scan QR Code". The [server README](../chess-uci-server/README.md) describes this, who can connect, and use by scripts and agents. For Docker see the [Linux guide](../chess-uci-server/deploy/linux/README.md#docker).
+Run `deploy\windows\install.bat` or `deploy/linux/install.sh` in `chess-uci-server/`, then scan the QR code in the app under "Manage Chess Engines" → "Configure Network Server" → "New Server" → "Scan QR Code". The [server README](../../chess-uci-server/README.md) describes this, who can connect, and use by scripts and agents. For Docker see the [Linux guide](../../chess-uci-server/deploy/linux/README.md#docker).
 
-Without a camera, choose "Enter Code" and type the 6 digits that the server shows with the QR code (`python3 chess.py pair`, or "Pair by code..." in the server window). The code is not sent over the network; see [Pairing by Code](../chess-uci-server/docs/protocol.md#pairing-by-code). Or copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
+Without a camera, choose "Enter Code" and type the 6 digits that the server shows with the QR code (`python3 chess.py pair`, or "Pair by code..." in the server window). The code is not sent over the network; see [Pairing by Code](../../chess-uci-server/docs/protocol.md#pairing-by-code). Or copy `connection.chessuci` to the device and choose "Import Connection File". Servers can also be found with "Discover" or typed in, but the app then has to be given the access token by hand.
 
 ### Verifying the Connection
 
@@ -268,14 +270,14 @@ In DroidFish, the engine name should appear and analysis should begin.
 
 ## Troubleshooting
 
-Run `python3 chess.py doctor` in the directory of the installer. It tests the engines, the server and every route, shows who was refused and why, and says what to do. More cases are in the [troubleshooting guide](../chess-uci-server/docs/troubleshooting.md).
+Run `python3 chess.py doctor` in the directory of the installer. It tests the engines, the server and every route, shows who was refused and why, and says what to do. More cases are in the [troubleshooting guide](../../chess-uci-server/docs/troubleshooting.md).
 
 ---
 
 ## Network Requirements
 
 - Both devices on the same network (LAN), or
-- Both devices on the same [Tailscale](../chess-uci-server/docs/tailscale.md) tailnet (recommended for remote play: no port forwarding), or
+- Both devices on the same [Tailscale](../../chess-uci-server/docs/tailscale.md) tailnet (recommended for remote play: no port forwarding), or
 - The relay server, or port forwarding on the router (with a token and TLS)
 - Typical bandwidth: ~1-10 KB/s (UCI text is very lightweight)
 - Latency: <100ms recommended for responsive analysis

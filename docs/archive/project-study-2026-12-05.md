@@ -2,7 +2,7 @@
 
 > Links to test evidence and source snapshots that are not part of this repository were removed; their names are kept.
 
-> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
+> **Historical evidence:** This report describes its named source snapshot. Later fixes and current acceptance are recorded in [current project status](../development/current-status.md). Its original failures and test counts remain unchanged. Public work is tracked in [GitHub Issues](https://github.com/vidar808/Droidfish_fork/issues).
 
 **Status: completed source and bounded executable study.** Reviewed on 5 December 2026 UTC. Main subject: [vidar808/Droidfish_fork](https://github.com/vidar808/Droidfish_fork), checked out at `/var/opt/CHESS`. Other chess projects on the machine are excluded.
 
@@ -398,7 +398,7 @@ The shipped example binds all interfaces, disables trusted-source checks and aut
 
 Ship an explicit local-only profile and a separately configured authenticated remote profile. Make public exposure an informed setup choice, show effective transport/auth state, and avoid creating a port mapping for a service that has no access control. Test the actual installer/example path rather than only a minimal test config.
 
-Evidence: Linux example config, [root example config](../chess-uci-server/example_config.json), UPnP defaults.
+Evidence: Linux example config, [root example config](../../chess-uci-server/example_config.json), UPnP defaults.
 
 ### Additional server and relay improvements
 
@@ -524,7 +524,7 @@ Examples include:
 
 Keep a concise feature matrix with implemented behavior, user entry point, verification, platform scope, and remaining limitation. Retain historical investigations with a dated status rather than making each document an independent current roadmap. Define a version/tag and changelog for releases, with artifact checksums and a minimal reproducible setup.
 
-Evidence: README, current server keys, [improvement plan](improvement-plan.md), [strengths/weaknesses](strengths-weaknesses.md), service file.
+Evidence: README, current server keys, [improvement plan](../development/roadmap.md), [strengths/weaknesses](strengths-weaknesses.md), service file.
 
 ### Licensing and dependency maintenance
 

@@ -76,7 +76,7 @@ The fork is distributed under its own name so it is not mistaken for Peter
 
 ## Current follow-up
 
-The play board exposes 64 virtual square nodes, square/piece labels, selection and legal destinations. TalkBack and keyboard actions use the same controller path as taps, with move/capture/check/mate announcements. Regression tests cover both board orientations, legality, final animation frames and mate-analysis display. See [current verification](../docs/current-status.md) for executed scope and remaining device gates.
+The play board exposes 64 virtual square nodes, square/piece labels, selection and legal destinations. TalkBack and keyboard actions use the same controller path as taps, with move/capture/check/mate announcements. Regression tests cover both board orientations, legality, final animation frames and mate-analysis display. See [current verification](../docs/development/current-status.md) for executed scope and remaining device gates.
 
 Server follow-up `7bca1fc` wakes idle SIGTERM shutdown through the event-loop wakeup pipe and recovers stale container PID files; another live owner is refused with a nonzero exit. Real CLI regressions and Compose qualification are recorded under [issue #4](https://github.com/vidar808/Droidfish_fork/issues/4).
 
@@ -130,7 +130,7 @@ QA now compares hydrated Git LFS model bytes with their committed payload OID an
     joke lines. Only those 14 rows changed; the rebuild is reproducible.
 - Validation: 83 JVM tests, five compiler regressions and 19 Android 34
   emulator checks pass; the emulator had no active network. Existing native
-  binaries were reused. See [implementation details and receipts](../docs/enhanced-opening-book.md#offline-opening-explorer).
+  binaries were reused. See [implementation details and receipts](../docs/reference/opening-book.md#offline-opening-explorer).
   After the bring-your-own-book work: 89 JVM tests and 23 Android 34 emulator
   checks (book suite plus bundled engines) pass.
 
@@ -251,8 +251,15 @@ Major extension of the upstream network engine:
 
 ## Documentation
 
-- **`docs/droidfish_manual.md`**: Full markdown manual (converted from PDF, updated for fork)
-- **`docs/droidfish_manual.pdf`**: Regenerated 15-page PDF from markdown
+- **[`docs/README.md`](../docs/README.md)**: documentation home, by what the reader wants to do
+- **`docs/guide/`**: user guide by task (getting started, playing, analysis, openings, games and files,
+  engines, an engine on your computer, accessibility, problems and answers)
+- **`docs/reference/manual.md`** and **`manual.pdf`**: the full manual, by screen (from the DroidFish manual,
+  updated for this fork)
+- **`docs/reference/`**, **`docs/development/`**, **`docs/archive/`**: reference pages, notes for developers,
+  and finished reports
+- The About page and the welcome tip in the app point to the user guide and say how to start a game
+- `qa/system/test_docs.py` fails when a link in the documentation leads nowhere
 
 ## Bug Fixes
 
