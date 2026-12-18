@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.drawerlayout.widget.DrawerLayout;
 
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.Assume;
 import org.junit.Test;
@@ -135,7 +136,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
         TestWindows.awaitFocus(instrumentation, activity);
         board = activity.findViewById(R.id.chessboard);
         assertNotSame(old, board);
-        awaitWindow(board);
+        awaitRotatedWindow(board, portrait);
     }
 
     private void rotatePlayBoard() {
@@ -390,7 +391,7 @@ public class TalkBackBoardTest extends BoardTestFixture {
             TestWindows.awaitFocus(instrumentation, editor);
             ChessBoardEdit view = editor.findViewById(R.id.eb_chessboard);
             assertNotSame("Expected a rotated editor", start, view);
-            awaitWindow(view);
+            awaitRotatedWindow(view, portrait);
             main(() -> {
                 assertEquals(sq("e4"), view.accessibilityFocus());
                 assertEquals(Piece.WKNIGHT, view.pos.getPiece(sq("e4")));
@@ -438,6 +439,47 @@ public class TalkBackBoardTest extends BoardTestFixture {
             SystemClock.sleep(50);
         } while (SystemClock.uptimeMillis() < deadline);
         fail("TalkBack did not reach " + target.getClass().getSimpleName());
+    }
+
+    // Focus may survive a rotation in the same window ID even before Android
+    // starts the display transition. Observe the new geometry through a quiet
+    // interval, restarting it when the window manager reports another change.
+    private void awaitRotatedWindow(ChessBoard target, boolean wasPortrait) {
+        awaitWindow(target);
+        int window = windowId(target);
+        long start = SystemClock.uptimeMillis();
+        AtomicLong changed = new AtomicLong(start);
+        Rect previous = new Rect();
+        automation.setOnAccessibilityEventListener(event -> {
+            int type = event.getEventType();
+            if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                    type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                changed.set(SystemClock.uptimeMillis());
+        });
+        try {
+            do {
+                AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+                Rect bounds = new Rect();
+                if (root != null) {
+                    if (root.getWindowId() == window && activity.getPackageName().equals(root.getPackageName()))
+                        root.getBoundsInScreen(bounds);
+                    root.recycle();
+                }
+                boolean rotated = wasPortrait ? bounds.width() > bounds.height() : bounds.height() > bounds.width();
+                if (bounds.isEmpty() || !rotated || !bounds.equals(previous)) {
+                    previous.set(bounds);
+                    changed.set(SystemClock.uptimeMillis());
+                } else if (SystemClock.uptimeMillis() - changed.get() >= 500) {
+                    trace("Rotated window " + window + " stable at " + bounds + " after " +
+                            (SystemClock.uptimeMillis() - start) + " ms");
+                    return;
+                }
+                SystemClock.sleep(50);
+            } while (SystemClock.uptimeMillis() - start < 8000);
+            fail("Rotated window " + window + " did not settle, last bounds " + previous);
+        } finally {
+            automation.setOnAccessibilityEventListener(null);
+        }
     }
 
     // The service can already be enabled and the application window active
