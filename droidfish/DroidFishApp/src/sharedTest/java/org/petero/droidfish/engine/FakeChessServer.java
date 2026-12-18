@@ -40,6 +40,7 @@ public final class FakeChessServer implements AutoCloseable {
     public final List<String> received = Collections.synchronizedList(new ArrayList<>());
 
     private final ServerSocket socket;
+    private final Thread acceptor;
     private final List<Socket> clients = Collections.synchronizedList(new ArrayList<>());
 
     public FakeChessServer() throws IOException {
@@ -54,10 +55,14 @@ public final class FakeChessServer implements AutoCloseable {
     public FakeChessServer(int port, boolean allAddresses) throws IOException {
         socket = allAddresses ? new ServerSocket(port, 20)
                               : new ServerSocket(port, 20, InetAddress.getByName("127.0.0.1"));
-        Thread t = new Thread(() -> {
+        acceptor = new Thread(() -> {
             try {
                 while (true) {
                     Socket s = socket.accept();
+                    if (socket.isClosed()) { // Arrived while close() was under way
+                        s.close();
+                        break;
+                    }
                     clients.add(s);
                     Thread client = new Thread(() -> serve(s));
                     client.setDaemon(true);
@@ -66,17 +71,27 @@ public final class FakeChessServer implements AutoCloseable {
             } catch (IOException ignore) {
             }
         });
-        t.setDaemon(true);
-        t.start();
+        acceptor.setDaemon(true);
+        acceptor.start();
     }
 
     public int port() {
         return socket.getLocalPort();
     }
 
+    /** Stop the server. When this returns, the port refuses connections.
+     *
+     *  Closing the socket is not enough for that: the system keeps it listening
+     *  until the thread that waits in accept() has left that call, and on a busy
+     *  machine a connection made in between is still accepted. */
     @Override
     public void close() throws IOException {
         socket.close();
+        try {
+            acceptor.join(10000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         for (Socket s : clients.toArray(new Socket[0]))
             s.close();
     }
