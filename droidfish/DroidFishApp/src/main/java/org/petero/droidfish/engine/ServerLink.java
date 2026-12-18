@@ -12,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -78,6 +79,13 @@ public final class ServerLink implements Closeable {
         RELAY_ERROR,
         /** The server did not start TLS through the relay. */
         RELAY_NO_ENCRYPTION,
+        /** The server shows no code to pair by, or the code has been used. */
+        PAIRING_CLOSED,
+        /** The server does not know the code that was typed, or it is not the server
+         *  that shows the code. */
+        PAIRING_WRONG_CODE,
+        /** The server does not know pairing by code. */
+        PAIRING_UNSUPPORTED,
         /** close() was called. */
         CANCELLED,
     }
@@ -110,6 +118,11 @@ public final class ServerLink implements Closeable {
 
     private static final String TAG = "NetworkEngine";
 
+    /** Number of digits of the code to pair by. */
+    public static final int PAIRING_CODE_DIGITS = CodePairing.DIGITS;
+    /** The port of a server that was set up without choosing one. */
+    public static final int USUAL_PORT = 9998;
+
     static final String NO_AUTH_GREETING = "info string Chess-UCI-Server auth disabled";
     /** Followed by the reason: "address" or "full". */
     static final String REFUSED_GREETING = "info string Chess-UCI-Server refused ";
@@ -124,6 +137,9 @@ public final class ServerLink implements Closeable {
     private final Finder finder;
     private final int replyTimeoutMs;
     private final NetworkFileLogger fileLog;
+
+    /** Only to pair by a code: accept any certificate, since pair() checks it. */
+    private final boolean pairing;
 
     private volatile Route route;
     private volatile boolean closed;
@@ -146,10 +162,28 @@ public final class ServerLink implements Closeable {
 
     ServerLink(NetworkProfile profile, Finder finder, int replyTimeoutMs,
                NetworkFileLogger fileLog) {
+        this(profile, finder, replyTimeoutMs, fileLog, false);
+    }
+
+    private ServerLink(NetworkProfile profile, Finder finder, int replyTimeoutMs,
+                       NetworkFileLogger fileLog, boolean pairing) {
         this.fileLog = fileLog;
         this.profile = profile;
         this.finder = finder;
         this.replyTimeoutMs = replyTimeoutMs;
+        this.pairing = pairing;
+    }
+
+    /** A link to pair with the server at an address by the code it shows: see
+     *  pair(). It can do nothing else. */
+    public static ServerLink forPairing(String host, int port, int replyTimeoutMs) {
+        return forPairing(host, port, replyTimeoutMs, NetworkFileLogger.getInstance());
+    }
+
+    static ServerLink forPairing(String host, int port, int replyTimeoutMs,
+                                 NetworkFileLogger fileLog) {
+        String[] lines = { "NETE", host, Integer.toString(port), "tls" };
+        return new ServerLink(NetworkProfile.parse(lines), null, replyTimeoutMs, fileLog, true);
     }
 
     /** The route in use, with the address that was found if it was MDNS. */
@@ -305,6 +339,8 @@ public final class ServerLink implements Closeable {
                     if (certs == null || certs.length == 0)
                         throw new CertificateException("No certificate");
                     presentedFingerprint = fingerprintOf(certs[0]);
+                    if (pairing)
+                        return; // pair() finds out whether it is the server with the code
                     if (trusted.isEmpty())
                         throw new CertificateException("Certificate not trusted yet");
                     if (!trusted.equalsIgnoreCase(presentedFingerprint))
@@ -406,8 +442,72 @@ public final class ServerLink implements Closeable {
     // Talking to the server
     // ---------------------------------------------------------------
 
+    /** Pair with the server by the code it shows and the user typed.
+     *
+     *  The code is not sent. Both sides prove to each other that they know it,
+     *  together with the certificate of this connection: see CodePairing. So a
+     *  wrong code, a server that shows another code and someone in between who
+     *  decrypts the connection all end the same way, with PAIRING_WRONG_CODE,
+     *  and each uses up one of the few tries the server allows for a code.
+     *
+     *  @return what the server's QR code contains */
+    public String pair(String code) throws Failure {
+        if (!pairing)
+            throw new IllegalStateException("Not a link for pairing");
+        List<Route> routes = profile.routes();
+        if (routes.isEmpty())
+            throw new Failure(Problem.NOT_CONFIGURED, null, "No server address", null);
+        try {
+            open(routes.get(0));
+            String greeting = answer();
+            checkRefusal(greeting);
+            if (!greeting.startsWith("AUTH_REQUIRED")) // Nothing to hand over
+                throw failure(Problem.PAIRING_UNSUPPORTED, null, "The server has no login");
+            CodePairing exchange = new CodePairing(code);
+            request("PAIR " + exchange.message());
+            String[] reply = answer().split(" ");
+            if ("PAIR_CLOSED".equals(reply[0]))
+                throw failure(Problem.PAIRING_CLOSED, null, "No code is open");
+            if ("AUTH_FAIL".equals(reply[0])) // It took PAIR for a login
+                throw failure(Problem.PAIRING_UNSUPPORTED, null, "The server is too old");
+            if (!"PAIR_REPLY".equals(reply[0]) || reply.length != 3)
+                throw failure(Problem.NO_ANSWER, null, printable(reply[0]));
+            String proof = exchange.confirm(reply[1], reply[2], presentedFingerprint.replace(":", ""));
+            if (proof == null)
+                throw failure(Problem.PAIRING_WRONG_CODE, null, "The server's proof does not fit");
+            request("PAIR_CONFIRM " + proof);
+            String[] result = answer().split(" ");
+            byte[] payload = result.length == 2 ? CodePairing.unhex(result[1]) : null;
+            if (!"PAIR_OK".equals(result[0]) || payload == null)
+                throw failure(Problem.NO_ANSWER, null, printable(result[0]));
+            log("Paired by code");
+            return new String(payload, StandardCharsets.UTF_8);
+        } finally {
+            close();
+        }
+    }
+
+    /** The next line as the server sent it, without the handling of its first line
+     *  that login() and readLine() do. */
+    private String answer() throws Failure {
+        try {
+            String line = in.readLine();
+            if (line == null)
+                throw failure(closed ? Problem.CANCELLED : Problem.CLOSED, null,
+                              "Closed instead of an answer");
+            greeted = true;
+            return line.trim();
+        } catch (Failure e) {
+            throw e;
+        } catch (IOException e) {
+            throw lost(e);
+        }
+    }
+
     /** Log in with the token or PSK of the profile, if it has one. */
     public void login() throws Failure {
+        if (pairing)
+            throw new IllegalStateException("A link for pairing");
         if (!profile.hasToken() && !profile.hasPsk())
             return; // If the server wants a login, the first readLine() finds out
         String line;

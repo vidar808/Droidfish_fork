@@ -49,8 +49,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -113,6 +115,10 @@ public class NetworkEngineConfig extends AppCompatActivity {
     private Runnable discoveryTimeout;
     /** Connection in progress, closed in onDestroy() */
     private ServerLink serverLink;
+    /** Pairing by code in progress, cancelled in onDestroy() */
+    private CodePairingRun codePairing;
+    private String lastPairingCode = "";
+    private String lastPairingAddress;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -276,6 +282,9 @@ public class NetworkEngineConfig extends AppCompatActivity {
             intent.setType("*/*");
             startActivityForResult(intent, REQUEST_IMPORT_FILE);
         });
+
+        // Pair by a code that the server shows
+        findViewById(R.id.net_config_enter_code).setOnClickListener(v -> askPairingCode());
 
         // Discover
         discoverButton.setOnClickListener(v -> startDiscovery());
@@ -578,6 +587,8 @@ public class NetworkEngineConfig extends AppCompatActivity {
         }
         if (serverLink != null)
             serverLink.close();
+        if (codePairing != null)
+            codePairing.cancel();
         super.onDestroy();
     }
 
@@ -601,6 +612,219 @@ public class NetworkEngineConfig extends AppCompatActivity {
             .setItems(items, (dialog, which) -> useDiscoveredEngine(engines.get(which)))
             .setNegativeButton(R.string.cancel, null)
             .show();
+    }
+
+    // ---------------------------------------------------------------
+    // Pairing by code
+    // ---------------------------------------------------------------
+
+    /** Ask for the code that the server shows, and where the server is if the app
+     *  cannot find it. */
+    private void askPairingCode() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_pair_by_code, null);
+        final EditText code = view.findViewById(R.id.pair_code);
+        final EditText address = view.findViewById(R.id.pair_address);
+        code.setText(lastPairingCode);
+        address.setText(lastPairingAddress != null ? lastPairingAddress : text(hostView));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.pair_code_title)
+            .setView(view)
+            .setPositiveButton(R.string.pair_code_pair, null) // Set below: it may refuse
+            .setNegativeButton(R.string.cancel, null)
+            .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+            String digits = code.getText().toString().replaceAll("[^0-9]", "");
+            if (digits.length() != ServerLink.PAIRING_CODE_DIGITS) {
+                code.setError(getString(R.string.pair_code_digits));
+                return;
+            }
+            lastPairingCode = digits;
+            lastPairingAddress = address.getText().toString().trim();
+            dialog.dismiss();
+            codePairing = new CodePairingRun(digits);
+            codePairing.start(lastPairingAddress);
+        }));
+        // Typing the code is all there is to do here
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        code.requestFocus();
+        dialog.show();
+    }
+
+    /** One run of pairing by code: find the server, unless its address was typed,
+     *  then try the code there. */
+    private final class CodePairingRun {
+        private static final int SEARCH_MS = 4000;
+        /** Long enough to hear from a second server after the first one answered */
+        private static final int QUIET_MS = 700;
+        private static final int POLL_MS = 200;
+
+        private final String code;
+        private final AlertDialog progress;
+        private final long started = SystemClock.uptimeMillis();
+        private NetworkDiscovery search;
+        private int found;
+        private long foundAt;
+        private volatile boolean cancelled;
+        private volatile ServerLink link;
+
+        CodePairingRun(String code) {
+            this.code = code;
+            progress = new AlertDialog.Builder(NetworkEngineConfig.this)
+                .setTitle(R.string.pair_code_title)
+                .setMessage(R.string.pair_code_searching)
+                .setNegativeButton(R.string.cancel, (d, which) -> cancel())
+                .setCancelable(false)
+                .create();
+        }
+
+        void start(String address) {
+            progress.show();
+            if (!address.isEmpty()) {
+                tryServers(Collections.singletonList(new Server(address)));
+                return;
+            }
+            search = new NetworkDiscovery(NetworkEngineConfig.this);
+            search.startDiscovery(new NetworkDiscovery.DiscoveryListener() {
+                @Override
+                public void onEngineFound(NetworkDiscovery.DiscoveredEngine engine) {}
+                @Override
+                public void onEngineRemoved(String serviceName) {}
+                @Override
+                public void onDiscoveryError(String message) {
+                    foundAt = -SEARCH_MS; // Ends the search at the next look
+                }
+            });
+            discoveryHandler.postDelayed(this::look, POLL_MS);
+        }
+
+        /** Go on when the servers on the network have had time to answer. */
+        private void look() {
+            if (cancelled)
+                return;
+            long now = SystemClock.uptimeMillis();
+            List<NetworkDiscovery.DiscoveredEngine> engines = search.getDiscoveredEngines();
+            if (engines.size() != found) {
+                found = engines.size();
+                foundAt = now;
+            }
+            boolean enough = found > 0 && now - foundAt >= QUIET_MS;
+            if (!enough && now - started < SEARCH_MS && foundAt >= 0) {
+                discoveryHandler.postDelayed(this::look, POLL_MS);
+                return;
+            }
+            search.stopDiscovery();
+            List<Server> servers = new ArrayList<>();
+            List<String> hosts = new ArrayList<>();
+            for (NetworkDiscovery.DiscoveredEngine engine : engines) {
+                // A server with a port for each engine pairs on any of them
+                if (!hosts.contains(engine.host)) {
+                    hosts.add(engine.host);
+                    servers.add(new Server(engine.host, engine.port));
+                }
+            }
+            if (servers.isEmpty())
+                failed(getString(R.string.pair_code_not_found));
+            else
+                tryServers(servers);
+        }
+
+        /** Try the code on each server until one takes it. A server that shows no
+         *  code says so, which costs nothing; a wrong code costs one of its tries,
+         *  so nothing else is tried after that. */
+        private void tryServers(final List<Server> servers) {
+            new Thread(() -> {
+                ServerLink.Failure failure = null;
+                for (final Server server : servers) {
+                    if (cancelled)
+                        return;
+                    runOnUiThread(() -> progress.setMessage(
+                            getString(R.string.pair_code_pairing, server.host)));
+                    ServerLink l = ServerLink.forPairing(server.host, server.port, REPLY_TIMEOUT_MS);
+                    link = l;
+                    try {
+                        final String payload = l.pair(code);
+                        runOnUiThread(() -> paired(payload));
+                        return;
+                    } catch (ServerLink.Failure e) {
+                        if (failure == null || rank(e.problem) > rank(failure.problem))
+                            failure = e;
+                        if (e.problem == ServerLink.Problem.PAIRING_WRONG_CODE)
+                            break;
+                    }
+                }
+                final ServerLink.Failure result = failure;
+                runOnUiThread(() -> failed(ConnectionAdvice.failure(NetworkEngineConfig.this, result)));
+            }).start();
+        }
+
+        /** Which failure to report if several servers were tried. */
+        private int rank(ServerLink.Problem problem) {
+            switch (problem) {
+            case PAIRING_WRONG_CODE:  return 3;
+            case PAIRING_CLOSED:      return 2;
+            case PAIRING_UNSUPPORTED: return 1;
+            default:                  return 0;
+            }
+        }
+
+        private void paired(String payload) {
+            if (cancelled || isFinishing() || isDestroyed())
+                return;
+            progress.dismiss();
+            lastPairingCode = ""; // It worked once
+            handleQrScanResult(payload);
+        }
+
+        private void failed(String message) {
+            if (cancelled || isFinishing() || isDestroyed())
+                return;
+            progress.dismiss();
+            new AlertDialog.Builder(NetworkEngineConfig.this)
+                .setTitle(R.string.pair_code_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.pair_code_try_again, (d, which) -> askPairingCode())
+                .setNegativeButton(R.string.conn_close, null)
+                .show();
+        }
+
+        void cancel() {
+            cancelled = true;
+            if (search != null)
+                search.stopDiscovery();
+            ServerLink l = link;
+            if (l != null)
+                l.close();
+            progress.dismiss();
+        }
+    }
+
+    /** Where to pair. */
+    private static final class Server {
+        final String host;
+        final int port;
+
+        Server(String host, int port) {
+            this.host = host;
+            this.port = port;
+        }
+
+        /** From "host" or "host:port" as the user typed it. An IPv6 address has
+         *  several colons and is taken as a host. */
+        Server(String address) {
+            int colon = address.lastIndexOf(':');
+            int typedPort = 0;
+            if (colon > 0 && address.indexOf(':') == colon) {
+                try {
+                    typedPort = Integer.parseInt(address.substring(colon + 1).trim());
+                    address = address.substring(0, colon);
+                } catch (NumberFormatException ignore) {
+                }
+            }
+            host = address.trim();
+            port = typedPort > 0 && typedPort <= 65535 ? typedPort : ServerLink.USUAL_PORT;
+        }
     }
 
     // ---------------------------------------------------------------

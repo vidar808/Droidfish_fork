@@ -136,6 +136,12 @@ public final class ConnectionAdvice {
             return context.getString(R.string.conn_relay_no_server);
         case RELAY_IN_USE:
             return context.getString(R.string.conn_relay_in_use);
+        case PAIRING_CLOSED:
+            return context.getString(R.string.pair_code_closed);
+        case PAIRING_WRONG_CODE:
+            return context.getString(R.string.pair_code_wrong);
+        case PAIRING_UNSUPPORTED:
+            return context.getString(R.string.pair_code_unsupported);
         default:
             return context.getString(R.string.conn_other, detail == null ? problem.name() : detail);
         }

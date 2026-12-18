@@ -31,6 +31,12 @@ public final class FakeChessServer implements AutoCloseable {
     public boolean engineStarts = true;
     public String relay = "";               // Session served by the relay
     public String relayError = "";
+    /** The code to pair by; none is open if empty. null: a server from before pairing by code. */
+    public String pairingCode = "";
+    public String pairingPayload = "{}";
+    /** The certificate the server thinks it has; differs if someone sits in between. */
+    public String pairingFingerprint = "";
+    public volatile int pairingTries = 5;
     public final List<String> received = Collections.synchronizedList(new ArrayList<>());
 
     private final ServerSocket socket;
@@ -41,7 +47,13 @@ public final class FakeChessServer implements AutoCloseable {
     }
 
     public FakeChessServer(int port) throws IOException {
-        socket = new ServerSocket(port, 20, InetAddress.getByName("127.0.0.1"));
+        this(port, false);
+    }
+
+    /** @param allAddresses also reachable by the addresses of the device's networks */
+    public FakeChessServer(int port, boolean allAddresses) throws IOException {
+        socket = allAddresses ? new ServerSocket(port, 20)
+                              : new ServerSocket(port, 20, InetAddress.getByName("127.0.0.1"));
         Thread t = new Thread(() -> {
             try {
                 while (true) {
@@ -130,6 +142,41 @@ public final class FakeChessServer implements AutoCloseable {
         }
     }
 
+    /** As pair_by_code() in chess.py. */
+    private void pair(Socket s, BufferedReader in, String message) throws IOException {
+        if (pairingCode.isEmpty() || pairingTries <= 0) {
+            send(s, "PAIR_CLOSED");
+            return;
+        }
+        pairingTries--;
+        java.math.BigInteger secret = CodePairing.secret(pairingCode);
+        java.math.BigInteger exponent = java.math.BigInteger.valueOf(987654321L);
+        java.math.BigInteger client = new java.math.BigInteger(message, 16);
+        java.math.BigInteger shared = CodePairing.shared(secret, exponent, client, CodePairing.M);
+        if (shared == null) {
+            send(s, "PAIR_FAILED");
+            return;
+        }
+        java.math.BigInteger server = CodePairing.message(secret, exponent, CodePairing.N);
+        String fingerprint;
+        try {
+            fingerprint = pairingFingerprint.isEmpty() ? fingerprint(keyStore) : pairingFingerprint;
+        } catch (Exception e) {
+            throw new IOException(e);
+        }
+        String[] proofs = CodePairing.proofs(secret, client, server, shared,
+                fingerprint.replace(":", "").toLowerCase(java.util.Locale.ROOT));
+        send(s, "PAIR_REPLY " + server.toString(16) + " " + proofs[0]);
+        String confirm = in.readLine();
+        if (!("PAIR_CONFIRM " + proofs[1]).equals(confirm)) {
+            if (confirm != null)
+                send(s, "PAIR_FAILED");
+            return;
+        }
+        pairingCode = "";
+        send(s, "PAIR_OK " + CodePairing.hex(pairingPayload.getBytes("UTF-8")));
+    }
+
     private void talk(Socket s) throws IOException {
         if (!refusal.isEmpty()) {
             if (!"silently".equals(refusal))
@@ -143,6 +190,10 @@ public final class FakeChessServer implements AutoCloseable {
             send(s, "AUTH_REQUIRED");
             String login = in.readLine();
             received.add(login);
+            if (login != null && login.startsWith("PAIR ") && pairingCode != null) {
+                pair(s, in, login.substring(5));
+                return;
+            }
             if (!("AUTH " + token).equals(login)) {
                 send(s, "AUTH_FAIL");
                 return;

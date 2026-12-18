@@ -44,7 +44,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class NetworkDiscovery {
     private static final String TAG = "NetworkDiscovery";
-    private static final String SERVICE_TYPE = "_chess-uci._tcp.";
+    /** What chess servers announce themselves as. Tests look for a type of their
+     *  own, so that servers on the network of the test device take no part. */
+    public static volatile String serviceType = "_chess-uci._tcp.";
 
     private final NsdManager nsdManager;
     private final CopyOnWriteArrayList<DiscoveredEngine> engines = new CopyOnWriteArrayList<>();
@@ -165,7 +167,7 @@ public class NetworkDiscovery {
             }
         };
 
-        nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, nsdListener);
+        nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, nsdListener);
         discovering = true;
     }
 

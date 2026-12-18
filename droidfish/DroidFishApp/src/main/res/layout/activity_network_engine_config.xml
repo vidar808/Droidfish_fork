@@ -23,7 +23,7 @@
             android:orientation="horizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp">
+            android:layout_marginBottom="4dp">
 
             <Button
                 android:id="@+id/net_config_scan_qr"
@@ -33,6 +33,28 @@
                 android:text="@string/scan_qr_code" />
 
             <Button
+                android:id="@+id/net_config_enter_code"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="@string/pair_code_button" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/net_config_import_file"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="2"
+                android:text="@string/net_config_import_file" />
+
+            <Button
                 android:id="@+id/net_config_discover"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -40,13 +62,6 @@
                 android:layout_marginStart="4dp"
                 android:text="@string/discover_servers" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/net_config_import_file"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:text="@string/net_config_import_file" />
 
         <!-- Server engines list (hidden by default, shown after discovery) -->
         <ListView
